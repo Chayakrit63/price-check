@@ -44,6 +44,8 @@ import {
   buildSohLookupIndex,
   findSohInIndex,
   fixedWindowThrottleAction,
+  stockCountFlushNeedsRetry,
+  stockCountReconcileDiffStatus,
   stockCountCountedMap,
   stockCountApplyCountedDelta,
   formatStockCountSohStatus,
@@ -824,17 +826,36 @@ test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status"
   assert.equal(neg0.status, "neg");
   assert.equal(neg0.className, "miss");
   assert.equal(neg0.text, "POS \u22122 (ติดลบ)");
+  assert.equal(neg0.over, 2); // counted - pos = +2
   assert.ok(!/เกิน/.test(neg0.text));
 
   var negOver = formatStockCountSohStatus(-2, 3);
   assert.equal(negOver.status, "over");
-  assert.equal(negOver.over, 3);
+  assert.equal(negOver.over, 5); // 3 - (−2) = +5
   assert.match(negOver.text, /ติดลบ/);
-  assert.match(negOver.text, /เกิน 3/);
+  assert.match(negOver.text, /เกิน 5/);
 
   // Lightweight payload: only non-zero rows (616-like vs 14404)
   assert.ok(r.zeroSkipped + r.skuCount === 5);
   assert.ok(Array.isArray(r.rawRows) && r.rawRows.length >= 5);
+});
+
+test("reconcile: neg POS diff = counted - pos (matches scOverSum)", () => {
+  var a = stockCountReconcileDiffStatus(-2, 3, true);
+  assert.equal(a.diff, 5);
+  assert.equal(a.status, "Over");
+  var b = stockCountReconcileDiffStatus(-2, 0, true);
+  assert.equal(b.diff, 2);
+  assert.equal(b.status, "Over"); // flagged, not Not counted
+  var c = stockCountReconcileDiffStatus(5, 0, true);
+  assert.equal(c.diff, -5);
+  assert.equal(c.status, "Not counted");
+  var d = stockCountReconcileDiffStatus(0, 4, false);
+  assert.equal(d.diff, 4);
+  assert.equal(d.status, "Not in POS");
+  var e = stockCountReconcileDiffStatus(5, 5, true);
+  assert.equal(e.diff, 0);
+  assert.equal(e.status, "Match");
 });
 
 test("fixed-window throttle: pending timer never restarts", () => {
@@ -849,6 +870,17 @@ test("fixed-window throttle: pending timer never restarts", () => {
   assert.equal(fixedWindowThrottleAction(pending, false), "skip");
   assert.equal(fixedWindowThrottleAction(pending, false), "skip");
   assert.equal(fixedWindowThrottleAction(pending, true), "write-now");
+});
+
+test("flush retry: reschedule when queue or pendingSoh remains", () => {
+  assert.equal(stockCountFlushNeedsRetry([], null), false);
+  assert.equal(stockCountFlushNeedsRetry([{ sessionNo: "1", lines: [] }], null), false);
+  assert.equal(stockCountFlushNeedsRetry([{ sessionNo: "1", lines: [{ sku: "A" }] }], null), true);
+  assert.equal(stockCountFlushNeedsRetry([], { type: "soh", rows: [] }), true);
+  assert.equal(
+    stockCountFlushNeedsRetry([{ sessionNo: "1", lines: [{ sku: "B" }] }], { type: "soh" }),
+    true
+  );
 });
 
 test("shared barcode: SKU miss must not inherit sibling POS (L2941301/L2941300)", () => {

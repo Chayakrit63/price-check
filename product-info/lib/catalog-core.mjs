@@ -36,6 +36,46 @@ export function fixedWindowThrottleAction(timerPending, force) {
 }
 
 /**
+ * After scFlush finishes, retry if lines/SOH arrived during the sync.
+ * @param {Array<{lines?: any[]}>|null|undefined} queue
+ * @param {any} pendingSoh
+ * @returns {boolean}
+ */
+export function stockCountFlushNeedsRetry(queue, pendingSoh) {
+  if (pendingSoh) return true;
+  return (queue || []).some(function (q) {
+    return q && q.lines && q.lines.length;
+  });
+}
+
+/**
+ * Reconcile diff + status for one SOH/count row.
+ * diff is always counted - pos (matches scOverSum / export).
+ * Negative POS is never "Not counted" — uncounted neg POS is Over with +|pos|.
+ * @param {number} pos
+ * @param {number} counted
+ * @param {boolean} inSoh
+ * @returns {{diff:number,status:string}}
+ */
+export function stockCountReconcileDiffStatus(pos, counted, inSoh) {
+  var p = Number(pos);
+  if (!isFinite(p)) p = 0;
+  var c = Number(counted) || 0;
+  if (!inSoh) return { diff: c, status: "Not in POS" };
+  var diff = c - p;
+  if (p < 0) {
+    return {
+      diff: diff,
+      status: diff === 0 ? "Match" : diff < 0 ? "Short" : "Over",
+    };
+  }
+  if (c === 0) return { diff: diff, status: "Not counted" };
+  if (diff === 0) return { diff: diff, status: "Match" };
+  if (diff < 0) return { diff: diff, status: "Short" };
+  return { diff: diff, status: "Over" };
+}
+
+/**
  * Strong tester signals that may override a master group of STOCK
  * (not override / GWPS / OTH). Whole-word TST — not inside TSTUDIO etc.
  */
@@ -1422,25 +1462,25 @@ export function formatStockCountSohStatus(posQty, countedQty, opts) {
   if (pos < 0) {
     // Unicode minus so UI shows "POS −2 (ติดลบ)" not ASCII hyphen
     var posLabel = "POS \u2212" + Math.abs(pos) + " (ติดลบ)";
+    var negDiff = counted - pos; // matches reconcile / scOverSum (e.g. −2→3 = +5)
     if (counted === 0) {
       return {
         status: "neg",
         pos: pos,
         counted: 0,
-        left: 0,
-        over: 0,
+        left: -negDiff,
+        over: negDiff,
         text: posLabel,
         className: "miss",
       };
     }
-    // Any count vs negative POS is over relative to 0
     return {
       status: "over",
       pos: pos,
       counted: counted,
-      left: -counted,
-      over: counted,
-      text: posLabel + " · นับแล้ว " + counted + " · เกิน " + counted,
+      left: -negDiff,
+      over: negDiff,
+      text: posLabel + " · นับแล้ว " + counted + " · เกิน " + negDiff,
       className: "over",
     };
   }
@@ -3474,6 +3514,8 @@ if (typeof window !== "undefined") {
   window.CatalogCore = {
     VERSION: VERSION,
     fixedWindowThrottleAction: fixedWindowThrottleAction,
+    stockCountFlushNeedsRetry: stockCountFlushNeedsRetry,
+    stockCountReconcileDiffStatus: stockCountReconcileDiffStatus,
     itemTypeBucket: itemTypeBucket,
     rowTypeBucket: rowTypeBucket,
     lookupMasterForSohRow: lookupMasterForSohRow,

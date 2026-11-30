@@ -5433,11 +5433,18 @@ function scRebuildCountedMap(){
     ?CatalogCore.stockCountCountedMap(lines)
     :null;
 }
-/** Set active session and rebuild indexes (never inherit prior session maps). */
+/** Set active session and rebuild indexes (never inherit prior session maps).
+ * Full UI reset (lineLimit / lastScan) only when session number changes. */
 function scSetSession(session, soh, lines){
+  var prevNo=SC.sess&&SC.sess.sessionNo;
+  var nextNo=session&&session.sessionNo;
+  var sessionChanged=!session||String(prevNo||"")!==String(nextNo||"");
   SC.sess=session||null;
-  SC.lineLimit=80;
-  SC.lastScanSku="";
+  if(sessionChanged){
+    SC.lineLimit=80;
+    SC.lastScanSku="";
+    SC.scrollPinAfterScan=false;
+  }
   if(!SC.sess){
     SC.sohIndex=null;
     SC.countedMap=null;
@@ -5457,7 +5464,9 @@ function scCountedOf(sku){
   return net[k]?Number(net[k].qty)||0:0;
 }
 function scSohStatusFor(sku, barcode, counted){
-  var rec=scFindSoh(sku, barcode);
+  // NOT-IN-MASTER (no SKU): never inherit POS via barcode — treat as missing / POS 0
+  var hasSku=!!String(sku||"").trim();
+  var rec=hasSku?scFindSoh(sku, ""):null;
   var c=counted!=null?counted:scCountedOf(sku||barcode);
   if(window.CatalogCore&&CatalogCore.formatStockCountSohStatus){
     return CatalogCore.formatStockCountSohStatus(rec?rec.qty:0, c, {missing:!rec});
@@ -5466,8 +5475,9 @@ function scSohStatusFor(sku, barcode, counted){
   var pos=Number(rec.qty)||0;
   if(pos<0){
     var negLabel="POS \u2212"+Math.abs(pos)+" (ติดลบ)";
-    if(!c) return {status:"neg",text:negLabel,className:"miss",pos:pos,counted:0};
-    return {status:"over",text:negLabel+" · นับแล้ว "+c+" · เกิน "+c,className:"over",pos:pos,counted:c};
+    var negDiff=c-pos;
+    if(!c) return {status:"neg",text:negLabel,className:"miss",pos:pos,counted:0,over:negDiff};
+    return {status:"over",text:negLabel+" · นับแล้ว "+c+" · เกิน "+negDiff,className:"over",pos:pos,counted:c,over:negDiff};
   }
   var diff=c-pos;
   if(diff>0) return {status:"over",text:"POS "+pos+" · นับแล้ว "+c+" · เกิน "+diff,className:"over",pos:pos,counted:c};
@@ -5781,13 +5791,22 @@ function scFlush(){
       scPersist(true);
     });
   });
-  return chain.then(function(){SC.flushing=false;if($("sc-unsync")) $("sc-unsync").textContent="";}).catch(function(){SC.flushing=false;if($("sc-unsync")) $("sc-unsync").textContent="ซิงก์ไม่สำเร็จ — จะลองใหม่";});
+  return chain.then(function(){
+    SC.flushing=false;
+    if($("sc-unsync")) $("sc-unsync").textContent="";
+    // Lines scanned during a slow sync stay in the queue — schedule another flush
+    var needsRetry=window.CatalogCore&&CatalogCore.stockCountFlushNeedsRetry
+      ?CatalogCore.stockCountFlushNeedsRetry(SC.queue, SC.pendingSoh)
+      :!!(SC.pendingSoh||(SC.queue||[]).some(function(q){return q.lines&&q.lines.length;}));
+    if(needsRetry) scScheduleFlush();
+  }).catch(function(){SC.flushing=false;if($("sc-unsync")) $("sc-unsync").textContent="ซิงก์ไม่สำเร็จ — จะลองใหม่";});
 }
 function scPull(){
   if(!SC.sess) return;
   var no=SC.sess.sessionNo;
   apiGet({api:"session",no:no}).then(function(r){
     if(!r||!r.ok) return;
+    // Same session: rebuild indexes only (keep lineLimit / last-scanned). Full reset if number changed.
     scSetSession(r.session, r.soh||[], r.lines||[]);
     scMergeQueue();
     if(SC.view==="work"){scRenderHead(); if(SC.work==="count"||SC.work==="rec") scRenderFilt(); if(SC.work==="over") scRenderOver(); if(SC.work==="count") scRenderCount(); if(SC.work==="rec") scRenderRec(); if(SC.work==="log") scRenderLog();}
@@ -6291,6 +6310,7 @@ function scAccept(c, raw, opt){
   opt=opt||{};
   var rec={eventId:uid(),kind:"count",refEventId:"",ts:scTime(),user:scBy(),location:($("sc-loc")&&$("sc-loc").value.trim())||SC.loc,mode:SC.mode,scanned:raw,sku:c.sku||"",barcode:c.barcode||"",desc:c.desc||"",qty:1,flag:opt.flag||(!c.sku?"NOT IN MASTER":""),group:c.group||""};
   SC.lastScanSku=String(rec.sku||rec.scanned||"").trim().toUpperCase();
+  SC.scrollPinAfterScan=true;
   if(SC.mode==="key"){SC.stage=rec;scRenderStage();return;}
   scQueueLines([rec]);
   scMarkAccepted(raw);
@@ -6320,6 +6340,8 @@ function scRenderStage(){
     var n=Number(inp.value); if(!isFinite(n)||n===0){toast("ใส่จำนวน");return;}
     var rec=Object.assign({},SC.stage,{qty:n,eventId:uid(),ts:scTime()});
     SC.stage=null; show(el,false);
+    SC.lastScanSku=String(rec.sku||rec.scanned||"").trim().toUpperCase();
+    SC.scrollPinAfterScan=true;
     scQueueLines([rec]);
     scMarkAccepted(rec.scanned);
     toast((rec.sku||rec.scanned)+" × "+n);
@@ -6379,8 +6401,12 @@ function scRenderCount(){
   $("sc-lines").innerHTML=html;
   var more=$("sc-lines-more");
   if(more) more.onclick=function(){SC.lineLimit=(SC.lineLimit||80)+80;scRenderCount();};
-  var pinEl=$("sc-lines")&&$("sc-lines").querySelector(".sc-line-pin");
-  if(pinEl) try{pinEl.scrollIntoView({block:"nearest",behavior:"smooth"});}catch(e){}
+  // Scroll to pin only right after a scan — not after edit / pull / filter
+  if(SC.scrollPinAfterScan){
+    SC.scrollPinAfterScan=false;
+    var pinEl=$("sc-lines")&&$("sc-lines").querySelector(".sc-line-pin");
+    if(pinEl) try{pinEl.scrollIntoView({block:"nearest",behavior:"smooth"});}catch(e){}
+  }
 }
 function scLineClick(e){
   var line=e.target.closest(".sc-line"); if(!line) return;
@@ -6420,17 +6446,11 @@ function scReconcile(allRows){
   function push(rec, n, inSoh){
     var sku=rec.sku||rec.SKU||(n&&n.sku)||"", barcode=rec.barcode||(n&&n.barcode)||"", desc=rec.desc||rec.Description||(n&&n.desc)||"", brand=scBrandOf(rec);
     var pos=Number(rec.qty)||0, counted=n?n.qty:0;
-    // Over = counted > POS only when POS >= 0; neg POS: any count is over vs 0
-    var diff, st;
-    if(!inSoh){ diff=counted; st="Not in POS"; }
-    else if(pos<0){
-      diff=counted; // vs zero baseline
-      st=counted===0?"Not counted":"Over";
-    }else{
-      diff=counted-pos;
-      st=counted===0?"Not counted":(diff===0?"Match":(diff<0?"Short":"Over"));
-    }
-    var row={sku:sku,barcode:barcode,brand:brand,desc:desc,pos:pos,counted:counted,diff:diff,status:st,group:rec.group,groupOverride:rec.groupOverride,location:n?n.location:""};
+    // diff always counted-pos (matches scOverSum / export); neg POS → Over with +|pos| when uncounted
+    var ds=window.CatalogCore&&CatalogCore.stockCountReconcileDiffStatus
+      ?CatalogCore.stockCountReconcileDiffStatus(pos, counted, inSoh)
+      :{diff:counted-pos,status:!inSoh?"Not in POS":(pos<0?(counted-pos===0?"Match":(counted-pos<0?"Short":"Over")):(counted===0?"Not counted":(counted-pos===0?"Match":(counted-pos<0?"Short":"Over"))))};
+    var row={sku:sku,barcode:barcode,brand:brand,desc:desc,pos:pos,counted:counted,diff:ds.diff,status:ds.status,group:rec.group,groupOverride:rec.groupOverride,location:n?n.location:""};
     if(!allRows&&!scPassFilters(row)) return;
     rows.push(row);
   }
