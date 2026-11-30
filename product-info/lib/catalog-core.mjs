@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261127m";
+export var VERSION = "20261127n";
 
 /**
  * Strong tester signals that may override a master group of STOCK
@@ -1167,6 +1167,326 @@ export function parsePosInventoryAoa(aoa, fileName) {
     zeroSkipped: zeroSkipped,
     noSku: noSku,
   };
+}
+
+var SC_SOH_HEADERS = {
+  sku: POS_SOH_HEADERS.sku,
+  barcode: POS_SOH_HEADERS.barcode,
+  brand: ["หมวดหมู่", "brand", "category", "หมวด"],
+  desc: POS_SOH_HEADERS.desc,
+  qty: POS_SOH_HEADERS.qty,
+  avgCost: ["ราคาทุนเฉลี่ย", "avg cost", "average cost", "cost"],
+  value: ["มูลค่ารวม", "value", "amount", "มูลค่า"],
+};
+
+function guessStockCountSohMap(header) {
+  var map = {};
+  var used = {};
+  Object.keys(SC_SOH_HEADERS).forEach(function (k) {
+    for (var i = 0; i < header.length; i++) {
+      if (used[i]) continue;
+      var h = sohNormHeader(header[i]);
+      if (
+        SC_SOH_HEADERS[k].some(function (a) {
+          return h === a || h.indexOf(a) >= 0;
+        })
+      ) {
+        map[k] = i;
+        used[i] = 1;
+        return;
+      }
+    }
+  });
+  return map;
+}
+
+/**
+ * Parse Stock Count POS SOH AOA: drop qty===0 (keep negatives), strip ticks,
+ * prefer timestamp cell (row1 col E) as asOf.
+ */
+export function parseStockCountSohAoa(aoa, fileName) {
+  var rows = aoa || [];
+  var headerI = -1;
+  var i;
+  for (i = 0; i < Math.min(rows.length, 12); i++) {
+    var joined = (rows[i] || []).map(sohNormHeader).join("|");
+    if (/รหัสสินค้า|barcode|\bsku\b/.test(joined) && /จำนวน|qty|soh|on hand/.test(joined)) {
+      headerI = i;
+      break;
+    }
+  }
+  if (headerI < 0) {
+    return {
+      ok: false,
+      error: "ไม่พบแถวหัวตาราง SKU/จำนวน",
+      fileName: fileName || "",
+      title: "",
+      reportName: "",
+      asOf: "",
+      rows: [],
+      brands: [],
+      brandCounts: {},
+      header: [],
+      map: {},
+      skuCount: 0,
+      pcs: 0,
+      zeroSkipped: 0,
+      issues: { noSku: 0, badQty: 0 },
+    };
+  }
+  var header = (rows[headerI] || []).map(function (h) {
+    return String(h || "")
+      .replace(/\s+/g, " ")
+      .trim();
+  });
+  var titleRow = headerI > 0 ? rows[0] || [] : [];
+  var meta = extractPosSohMeta(titleRow, titleRow[4]);
+  var map = guessStockCountSohMap(header);
+  var out = [];
+  var brands = {};
+  var pcs = 0;
+  var zeroSkipped = 0;
+  var issues = { noSku: 0, badQty: 0 };
+  for (i = headerI + 1; i < rows.length; i++) {
+    var r = rows[i] || [];
+    function cell(k) {
+      return map[k] == null ? "" : stripLeadingTick(r[map[k]]);
+    }
+    var sku = cell("sku");
+    var barcode = cell("barcode");
+    var desc = cell("desc");
+    var brand = cell("brand");
+    var qtyS = cell("qty");
+    var qty = Number(String(qtyS).replace(/,/g, ""));
+    if (!sku && !barcode && !desc) continue;
+    if (!sku) issues.noSku++;
+    if (!isFinite(qty)) {
+      qty = 0;
+      issues.badQty++;
+    }
+    if (qty === 0) {
+      zeroSkipped++;
+      continue;
+    }
+    if (brand) brands[brand] = (brands[brand] || 0) + 1;
+    pcs += qty;
+    out.push({
+      sku: sku,
+      barcode: barcode,
+      brand: brand,
+      desc: desc,
+      qty: qty,
+      avgCost: Number(String(cell("avgCost")).replace(/,/g, "")) || 0,
+      value: Number(String(cell("value")).replace(/,/g, "")) || 0,
+      line: out.length + 1,
+    });
+  }
+  var brandList = Object.keys(brands).sort(function (a, b) {
+    return brands[b] - brands[a] || a.localeCompare(b);
+  });
+  return {
+    ok: true,
+    fileName: fileName || "",
+    title: meta.title,
+    reportName: meta.reportName,
+    asOf: meta.asOf || "",
+    header: header,
+    map: map,
+    rows: out,
+    brands: brandList,
+    brandCounts: brands,
+    issues: issues,
+    headerIndex: headerI,
+    skuCount: out.length,
+    pcs: pcs,
+    zeroSkipped: zeroSkipped,
+  };
+}
+
+/** O(1) SOH lookup index by SKU and barcode (uppercased). */
+export function buildSohLookupIndex(sohRows) {
+  var bySku = Object.create(null);
+  var byBarcode = Object.create(null);
+  (sohRows || []).forEach(function (r) {
+    if (!r) return;
+    var sku = String(r.sku || r.SKU || "")
+      .trim()
+      .toUpperCase();
+    var bc = String(r.barcode || r.Barcode || r.ean || r.EAN || "")
+      .trim()
+      .toUpperCase();
+    if (sku && !bySku[sku]) bySku[sku] = r;
+    if (bc && !byBarcode[bc]) byBarcode[bc] = r;
+  });
+  return { bySku: bySku, byBarcode: byBarcode };
+}
+
+export function findSohInIndex(index, sku, barcode) {
+  if (!index) return null;
+  var su = String(sku || "")
+    .trim()
+    .toUpperCase();
+  if (su && index.bySku[su]) return index.bySku[su];
+  var bu = String(barcode || "")
+    .trim()
+    .toUpperCase();
+  if (bu && index.byBarcode[bu]) return index.byBarcode[bu];
+  return null;
+}
+
+/**
+ * Net counted qty per SKU from stock-count event lines (voids subtract).
+ * @returns {Record<string, number>}
+ */
+export function stockCountCountedMap(lines) {
+  var map = Object.create(null);
+  (lines || []).forEach(function (l) {
+    var k = String((l && (l.sku || l.scanned)) || "")
+      .trim()
+      .toUpperCase();
+    if (!k) return;
+    map[k] = (map[k] || 0) + (Number(l.qty) || 0);
+  });
+  return map;
+}
+
+/**
+ * Apply one event onto a counted map (mutates + returns map).
+ */
+export function stockCountApplyCountedDelta(map, line) {
+  map = map || Object.create(null);
+  var k = String((line && (line.sku || line.scanned)) || "")
+    .trim()
+    .toUpperCase();
+  if (!k) return map;
+  map[k] = (map[k] || 0) + (Number(line.qty) || 0);
+  return map;
+}
+
+/**
+ * Realtime Stock Count POS vs counted status (grey/green/red/yellow).
+ * @param {number} posQty
+ * @param {number} countedQty
+ * @param {{ missing?: boolean }} [opts]
+ */
+export function formatStockCountSohStatus(posQty, countedQty, opts) {
+  opts = opts || {};
+  var counted = Number(countedQty) || 0;
+  if (opts.missing) {
+    return {
+      status: "missing",
+      pos: 0,
+      counted: counted,
+      left: -counted,
+      over: counted > 0 ? counted : 0,
+      text: "⚠ ไม่มีใน POS · นับแล้ว " + counted,
+      className: "miss",
+    };
+  }
+  var pos = Number(posQty);
+  if (!isFinite(pos)) pos = 0;
+  var diff = counted - pos;
+  if (diff > 0) {
+    return {
+      status: "over",
+      pos: pos,
+      counted: counted,
+      left: -diff,
+      over: diff,
+      text: "POS " + pos + " · นับแล้ว " + counted + " · เกิน " + diff,
+      className: "over",
+    };
+  }
+  if (diff === 0 && (pos !== 0 || counted !== 0)) {
+    return {
+      status: "done",
+      pos: pos,
+      counted: counted,
+      left: 0,
+      over: 0,
+      text: "✓ POS " + pos + " · นับแล้ว " + counted + " · เหลือ 0",
+      className: "done",
+    };
+  }
+  return {
+    status: "ok",
+    pos: pos,
+    counted: counted,
+    left: pos - counted,
+    over: 0,
+    text: "POS " + pos + " · นับแล้ว " + counted + " · เหลือ " + (pos - counted),
+    className: "ok",
+  };
+}
+
+/** Type chip counts for Stock Count import rows (sku + pcs). */
+export function stockCountImportTypeCounts(rows, bucketFn) {
+  bucketFn = bucketFn || rowTypeBucket;
+  var out = {
+    ALL: { sku: 0, qty: 0 },
+    STOCK: { sku: 0, qty: 0 },
+    TESTER: { sku: 0, qty: 0 },
+    GWPS: { sku: 0, qty: 0 },
+    OTH: { sku: 0, qty: 0 },
+  };
+  (rows || []).forEach(function (r) {
+    if (!r) return;
+    var q = Number(r.qty) || 0;
+    out.ALL.sku++;
+    out.ALL.qty += q;
+    var t = String(
+      r.type ||
+        bucketFn({
+          sku: r.sku,
+          desc: r.desc,
+          group: r.group || r.masterGroup || "",
+          groupOverride: r.groupOverride || "",
+        }) ||
+        "STOCK"
+    ).toUpperCase();
+    if (t === "OTHER") t = "OTH";
+    if (!out[t]) t = "OTH";
+    out[t].sku++;
+    out[t].qty += q;
+  });
+  return out;
+}
+
+/**
+ * Filter Stock Count import rows by selected brands + typeCat.
+ * Empty selBrands with brandsPresent=false → all rows.
+ */
+export function filterStockCountImportRows(rows, opts) {
+  opts = opts || {};
+  var tc = String(opts.typeCat || "ALL")
+    .trim()
+    .toUpperCase();
+  if (tc === "OTHER") tc = "OTH";
+  var sel = opts.selBrands;
+  var brandFilter = Array.isArray(sel) && sel.length > 0;
+  var allow = {};
+  if (brandFilter) sel.forEach(function (b) {
+    allow[String(b)] = 1;
+  });
+  var bucketFn = opts.bucketFn || rowTypeBucket;
+  return (rows || []).filter(function (r) {
+    if (brandFilter && !allow[r.brand]) return false;
+    if (tc && tc !== "ALL") {
+      var t = String(
+        r.type ||
+          bucketFn({
+            sku: r.sku,
+            desc: r.desc,
+            group: r.group || r.masterGroup || "",
+            groupOverride: r.groupOverride || "",
+          }) ||
+          "STOCK"
+      ).toUpperCase();
+      if (t === "OTHER") t = "OTH";
+      if (t !== tc) return false;
+    }
+    return true;
+  });
 }
 
 /** Map packing lines → { SKU_UPPER: totalQty } across all boxes. */
@@ -3135,6 +3455,14 @@ if (typeof window !== "undefined") {
     stripLeadingTick: stripLeadingTick,
     extractPosSohMeta: extractPosSohMeta,
     parsePosInventoryAoa: parsePosInventoryAoa,
+    parseStockCountSohAoa: parseStockCountSohAoa,
+    buildSohLookupIndex: buildSohLookupIndex,
+    findSohInIndex: findSohInIndex,
+    stockCountCountedMap: stockCountCountedMap,
+    stockCountApplyCountedDelta: stockCountApplyCountedDelta,
+    formatStockCountSohStatus: formatStockCountSohStatus,
+    stockCountImportTypeCounts: stockCountImportTypeCounts,
+    filterStockCountImportRows: filterStockCountImportRows,
     packingSkuQtyMap: packingSkuQtyMap,
     sohMapFromRows: sohMapFromRows,
     packingSohCheck: packingSohCheck,
