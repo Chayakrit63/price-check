@@ -49,6 +49,15 @@ import {
   stockCountCountedMap,
   stockCountApplyCountedDelta,
   formatStockCountSohStatus,
+  stockCheckLookup,
+  stockCheckPushHistory,
+  smartNorm,
+  smartTokens,
+  smartStockTier,
+  buildSmartSearchIndex,
+  smartSearchApplySoh,
+  smartExactIdHit,
+  smartSearch,
   stockCountImportTypeCounts,
   filterStockCountImportRows,
   packingSkuQtyMap,
@@ -176,7 +185,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261127n");
+  assert.equal(VERSION, "20261127o");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -883,6 +892,357 @@ test("flush retry: reschedule when queue or pendingSoh remains", () => {
   );
 });
 
+test("smartSearch: exact, prefix, token-order, typo, POS-first ranking", () => {
+  assert.equal(smartNorm("AB-12 34"), "ab1234");
+  assert.deepEqual(smartTokens("Creed  Aventus"), ["creed", "aventus"]);
+  assert.equal(smartStockTier(5, true), 0);
+  assert.equal(smartStockTier(null, false), 1);
+  assert.equal(smartStockTier(0, true), 1);
+  assert.equal(smartStockTier(-2, true), 2);
+
+  var catalog = [
+    { sku: "H0D7010000", brand: "CREED", desc: "CREED AVENTUS EDP 50ML", group: "STOCK", eans: ["3508441001111"] },
+    { sku: "H0D7020000", brand: "CREED", desc: "CREED SILVER MOUNTAIN WATER", group: "STOCK", eans: ["3508441002222"] },
+    { sku: "L2941300", brand: "DIOR", desc: "DIOR SAUVAGE EDT 7 X 2ML", group: "STOCK", eans: ["3614273264565"] },
+    { sku: "L2941301", brand: "DIOR", desc: "DIOR SAUVAGE PARFUM", group: "STOCK", eans: ["3614273264565"] },
+    { sku: "NOSTOCK1", brand: "ACME", desc: "ACME SAMPLE NO STOCK", group: "STOCK", eans: [] },
+    { sku: "TYPOTEST", brand: "BRAND", desc: "LAVENDER MIST SPRAY", group: "STOCK", eans: [] },
+    { sku: "CACH001", brand: "CACHAREL", desc: "CACHAREL ANAIS ANAIS EDT", group: "STOCK", eans: ["3360374507206"] },
+    { sku: "CACH002", brand: "CACHAREL", desc: "CACHAREL YES EDT", group: "STOCK", eans: [] },
+    { sku: "VR-SPICE", brand: "VIKTOR&ROLF", desc: "VIKTOR&ROLF SPICEBOMB EDT", group: "STOCK", eans: ["3349668515653"] },
+  ];
+  var soh = [
+    { sku: "H0D7020000", barcode: "3508441002222", desc: "CREED SILVER MOUNTAIN WATER", qty: 8, brand: "CREED", group: "STOCK" },
+    { sku: "L2941300", barcode: "3614273264565", desc: "DIOR SAUVAGE EDT 7 X 2ML", qty: -2, brand: "DIOR", group: "STOCK" },
+    { sku: "H0D7010000", barcode: "3508441001111", desc: "CREED AVENTUS EDP 50ML", qty: 3, brand: "CREED", group: "STOCK" },
+    { sku: "VR-SPICE", barcode: "3349668515653", qty: 5 },
+  ];
+  var idx = buildSmartSearchIndex(catalog, soh);
+  assert.ok(idx.size >= 5);
+
+  // Exact SKU
+  var exact = smartSearch(idx, "H0D7010000", { limit: 5 });
+  assert.equal(exact[0].sku, "H0D7010000");
+  assert.equal(exact[0].rank, 0);
+
+  // Exact barcode
+  var bc = smartSearch(idx, "3508441002222", { limit: 5 });
+  assert.equal(bc[0].sku, "H0D7020000");
+  assert.equal(bc[0].rank, 0);
+
+  // Prefix SKU
+  var pref = smartSearch(idx, "H0D70", { limit: 10 });
+  assert.ok(pref.every(function (h) {
+    return String(h.sku).toUpperCase().indexOf("H0D70") === 0;
+  }));
+  assert.ok(pref[0].rank <= 1);
+
+  // Token any order: "aventus creed" matches CREED AVENTUS
+  var tok = smartSearch(idx, "aventus creed", { limit: 10 });
+  assert.ok(tok.some(function (h) {
+    return h.sku === "H0D7010000";
+  }));
+
+  // Typo: lavendar → lavender (edit distance 1, token ≥4)
+  var typo = smartSearch(idx, "lavendar", { limit: 10 });
+  assert.ok(typo.some(function (h) {
+    return h.sku === "TYPOTEST";
+  }));
+
+  // Short product words must NOT prefix-match junk queries
+  assert.equal(smartSearch(idx, "xyzqq", { limit: 20 }).length, 0);
+
+  // Fuzzy brand typo → CACHAREL
+  var cach = smartSearch(idx, "cacharle", { limit: 10 });
+  assert.ok(cach.length >= 1);
+  assert.ok(cach.every(function (h) {
+    return /CACHAREL/i.test(h.brand + " " + h.desc);
+  }));
+
+  // spicebmb → SPICEBOMB
+  var spice = smartSearch(idx, "spicebmb", { limit: 10 });
+  assert.ok(spice.some(function (h) {
+    return h.sku === "VR-SPICE";
+  }));
+
+  // Exact SKU Enter path helper
+  var exactHit = smartExactIdHit(idx, "L2941301");
+  assert.ok(exactHit);
+  assert.equal(exactHit.entries[0].sku, "L2941301");
+
+  // Exact pinned at top even without POS, ahead of on-hand non-exact
+  var pinned = smartSearch(idx, "L2941301", { limit: 10 });
+  assert.equal(pinned[0].sku, "L2941301");
+  assert.equal(pinned[0].rank, 0);
+
+  // Apply SOH without rebuilding tokens
+  smartSearchApplySoh(idx, [{ sku: "L2941301", qty: 7 }]);
+  assert.equal(idx.bySku["L2941301"].pos, 7);
+
+  // POS > 0 before missing before negative
+  var orderIdx = buildSmartSearchIndex(
+    [
+      { sku: "AAA-EXACT", brand: "X", desc: "WIDGET ALPHA", group: "STOCK", eans: [] },
+      { sku: "BBB-POS", brand: "X", desc: "WIDGET BETA HAS STOCK", group: "STOCK", eans: [] },
+      { sku: "CCC-NEG", brand: "X", desc: "WIDGET GAMMA NEG", group: "STOCK", eans: [] },
+      { sku: "DDD-MISS", brand: "X", desc: "WIDGET DELTA NONE", group: "STOCK", eans: [] },
+    ],
+    [
+      { sku: "BBB-POS", qty: 12, desc: "WIDGET BETA HAS STOCK" },
+      { sku: "CCC-NEG", qty: -3, desc: "WIDGET GAMMA NEG" },
+    ]
+  );
+  var ordered = smartSearch(orderIdx, "widget", { limit: 20 });
+  assert.equal(ordered.length, 4);
+  assert.equal(ordered[0].sku, "BBB-POS");
+  var skus = ordered.map(function (h) {
+    return h.sku;
+  });
+  assert.ok(skus.indexOf("BBB-POS") < skus.indexOf("AAA-EXACT"));
+  assert.ok(skus.indexOf("DDD-MISS") < skus.indexOf("CCC-NEG"));
+  assert.equal(ordered[ordered.length - 1].sku, "CCC-NEG");
+
+  // Perf smoke: 18k rows, query under 10ms (allow warm-up slack in CI)
+  var big = [];
+  for (var i = 0; i < 18000; i++) {
+    big.push({
+      sku: "SKU" + i,
+      brand: i % 50 === 0 ? "CACHAREL" : "BRAND" + (i % 200),
+      desc: (i % 17 === 0 ? "SPICEBOMB " : "") + "ITEM " + i + " 7 X 2ML EDT",
+      group: "STOCK",
+      eans: ["390" + String(i).padStart(10, "0")],
+    });
+  }
+  var bigIdx = buildSmartSearchIndex(big, [{ sku: "SKU100", qty: 4 }]);
+  var t0 = Date.now();
+  var r1 = smartSearch(bigIdx, "spicebmb", { limit: 20 });
+  var r2 = smartSearch(bigIdx, "xyzqq", { limit: 20 });
+  var r3 = smartSearch(bigIdx, "SKU12345", { limit: 20 });
+  var ms = Date.now() - t0;
+  assert.equal(r2.length, 0);
+  assert.ok(r3[0] && r3[0].sku === "SKU12345");
+  assert.ok(r1.some(function (h) {
+    return /SPICEBOMB/i.test(h.desc);
+  }));
+  assert.ok(ms < 80, "3 queries on 18k should be snappy, got " + ms + "ms");
+});
+
+test("smartSearchApplySoh: SOH-only shells searchable; prior shells cleared", () => {
+  var catalog = [
+    { sku: "INCAT1", brand: "CREED", desc: "IN CATALOG ITEM", group: "STOCK", eans: ["111"] },
+  ];
+  var soh1 = [
+    { sku: "7021693", barcode: "8900001", desc: "SOH ONLY ONE", brand: "BRANDX", qty: 2, group: "STOCK" },
+    { sku: "CRP01-R71", barcode: "8900002", desc: "CREED REFILL R71", brand: "CREED", qty: 1, group: "STOCK" },
+    { sku: "FRV00490DNEEU", barcode: "8900003", desc: "FRV SAMPLE DNEEU", brand: "FRV", qty: 3, group: "STOCK" },
+    { sku: "ZEROONLY", barcode: "8900004", desc: "ZERO QTY SKIP", brand: "Z", qty: 0, group: "STOCK" },
+    { sku: "INCAT1", barcode: "111", desc: "IN CATALOG ITEM", brand: "CREED", qty: 5, group: "STOCK" },
+  ];
+  var idx = buildSmartSearchIndex(catalog, soh1);
+  assert.equal(idx.bySku["INCAT1"].sohShell, false);
+  assert.equal(idx.bySku["INCAT1"].pos, 5);
+  assert.equal(idx.bySku["ZEROONLY"], undefined, "qty==0 must not create a shell");
+  ["7021693", "CRP01-R71", "FRV00490DNEEU"].forEach(function (sku) {
+    var e = idx.bySku[sku.toUpperCase()];
+    assert.ok(e, "shell missing for " + sku);
+    assert.equal(e.sohShell, true);
+    assert.ok(e.hasPos);
+    var hits = smartSearch(idx, sku, { limit: 5 });
+    assert.ok(hits.length >= 1 && hits[0].sku === sku, sku + " must appear in suggestions");
+  });
+  var creedHits = smartSearch(idx, "CRP01", { limit: 10 });
+  assert.ok(creedHits.some(function (h) {
+    return h.sku === "CRP01-R71";
+  }));
+
+  // New SOH: previous shells removed, no stale carry-over
+  smartSearchApplySoh(idx, [
+    { sku: "NEWSHELL99", barcode: "990099", desc: "NEW SOH ONLY", brand: "NEWB", qty: 4 },
+    { sku: "INCAT1", qty: 1 },
+  ]);
+  assert.equal(idx.bySku["7021693"], undefined);
+  assert.equal(idx.bySku["CRP01-R71"], undefined);
+  assert.equal(idx.bySku["FRV00490DNEEU"], undefined);
+  assert.equal(smartSearch(idx, "7021693", { limit: 5 }).length, 0);
+  var neu = idx.bySku["NEWSHELL99"];
+  assert.ok(neu && neu.sohShell);
+  assert.equal(neu.pos, 4);
+  assert.equal(neu.desc, "NEW SOH ONLY");
+  assert.equal(idx.bySku["INCAT1"].sohShell, false);
+  assert.equal(idx.bySku["INCAT1"].pos, 1);
+  assert.ok(smartSearch(idx, "NEWSHELL99", { limit: 5 })[0].sku === "NEWSHELL99");
+});
+
+test("smartSearch: uppercase SKU map keeps 12099 vs 120.99 distinct", () => {
+  assert.equal(smartNorm("12099"), smartNorm("120.99"));
+  var idx = buildSmartSearchIndex(
+    [
+      { sku: "12099", brand: "A", desc: "PLAIN 12099", group: "STOCK", eans: ["100"] },
+      { sku: "120.99", brand: "B", desc: "DOTTED 120.99", group: "STOCK", eans: ["200"] },
+      { sku: "T_EXT0026", brand: "C", desc: "UNDERSCORE EXT", group: "STOCK", eans: [] },
+      { sku: "T-EXT0026", brand: "D", desc: "DASH EXT", group: "STOCK", eans: [] },
+    ],
+    [
+      { sku: "12099", qty: 5 },
+      { sku: "120.99", qty: 9 },
+    ]
+  );
+  assert.ok(idx.bySku["12099"]);
+  assert.ok(idx.bySku["120.99"]);
+  assert.notEqual(idx.bySku["12099"], idx.bySku["120.99"]);
+  assert.equal(idx.bySku["12099"].pos, 5);
+  assert.equal(idx.bySku["120.99"].pos, 9);
+  assert.equal(idx.bySkuNorm[smartNorm("12099")].length, 2);
+
+  var dotted = smartSearch(idx, "120.99", { limit: 5 });
+  assert.equal(dotted[0].sku, "120.99");
+  assert.equal(dotted[0].rank, 0);
+  assert.equal(dotted[0].pos, 9);
+
+  var plain = smartSearch(idx, "12099", { limit: 5 });
+  assert.equal(plain[0].sku, "12099");
+  assert.equal(plain[0].rank, 0);
+  assert.equal(plain[0].pos, 5);
+
+  assert.equal(smartExactIdHit(idx, "120.99").entries[0].sku, "120.99");
+  assert.equal(smartExactIdHit(idx, "12099").entries[0].sku, "12099");
+  assert.ok(idx.bySku["T_EXT0026"]);
+  assert.ok(idx.bySku["T-EXT0026"]);
+  assert.notEqual(idx.bySku["T_EXT0026"], idx.bySku["T-EXT0026"]);
+});
+
+test("smartSearchApplySoh: same SOH ref is no-op; 14k re-apply stays fast", () => {
+  var catalog = [];
+  var i;
+  for (i = 0; i < 18000; i++) {
+    catalog.push({
+      sku: "SKU" + i,
+      brand: "BRAND" + (i % 40),
+      desc: "ITEM " + i,
+      group: "STOCK",
+      eans: ["390" + String(i).padStart(10, "0")],
+    });
+  }
+  var soh = [];
+  for (i = 0; i < 14000; i++) {
+    soh.push({ sku: "SKU" + i, qty: (i % 7) + 1, barcode: "390" + String(i).padStart(10, "0") });
+  }
+  // A few SOH-only shells + zeros that must be skipped
+  for (i = 0; i < 20; i++) {
+    soh.push({ sku: "SHELLONLY" + i, qty: 2, desc: "SHELL " + i, brand: "X" });
+  }
+  soh.push({ sku: "SHELLZERO", qty: 0, desc: "SKIP", brand: "X" });
+
+  var idx = buildSmartSearchIndex(catalog, soh);
+  var genAfterBuild = idx._sohGen;
+  assert.ok(genAfterBuild >= 1);
+  assert.equal(idx.bySku["SHELLZERO"], undefined);
+  assert.ok(idx.bySku["SHELLONLY0"] && idx.bySku["SHELLONLY0"].sohShell);
+
+  var t0 = Date.now();
+  smartSearchApplySoh(idx, soh);
+  var noopMs = Date.now() - t0;
+  assert.equal(idx._sohGen, genAfterBuild, "same SOH ref+length must be a no-op");
+  assert.ok(noopMs < 5, "no-op apply should be instant, got " + noopMs + "ms");
+
+  var soh2 = soh.slice();
+  t0 = Date.now();
+  smartSearchApplySoh(idx, soh2);
+  var swapMs = Date.now() - t0;
+  assert.equal(idx._sohGen, genAfterBuild + 1);
+  assert.ok(idx.bySku["SHELLONLY0"] && idx.bySku["SHELLONLY0"].pos === 2);
+  assert.equal(idx.bySku["SKU100"].pos, (100 % 7) + 1);
+  assert.ok(swapMs < 50, "14k SOH re-apply should be <50ms, got " + swapMs + "ms");
+});
+
+test("stockCheckLookup: shared barcode + negative POS (read-only check)", () => {
+  var rows = [
+    { sku: "L2941300", barcode: "3614273264565", desc: "Sibling", brand: "BR", qty: 12, group: "STOCK" },
+    { sku: "SKU-NEG", barcode: "999", desc: "Neg", brand: "BR", qty: -2, group: "STOCK" },
+    { sku: "JLBBLL102", barcode: "3700135021143", desc: "Lip A", brand: "BR", qty: 10, group: "STOCK" },
+    { sku: "JLBBLL102L", barcode: "3700135021143", desc: "Lip B", brand: "BR", qty: 1, group: "STOCK" },
+  ];
+  var idx = buildSohLookupIndex(rows);
+  var counted = { L2941300: 3, "SKU-NEG": 0 };
+
+  // Known SKU — POS from index; counted from map
+  var a = stockCheckLookup({
+    sohIndex: idx,
+    countedMap: counted,
+    sku: "L2941300",
+    barcode: "3614273264565",
+    desc: "Sibling",
+    brand: "BR",
+    group: "STOCK",
+    inMaster: true,
+  });
+  assert.equal(a.pos, 12);
+  assert.equal(a.counted, 3);
+  assert.equal(a.inSoh, true);
+  assert.equal(a.flag, "");
+  assert.equal(a.status.status, "ok");
+  assert.match(a.status.text, /เหลือ 9/);
+
+  // Dropped zero-SKU with sibling barcode — must NOT inherit POS 12
+  var miss = stockCheckLookup({
+    sohIndex: idx,
+    countedMap: counted,
+    sku: "L2941301",
+    barcode: "3614273264565",
+    inMaster: true,
+  });
+  assert.equal(miss.inSoh, false);
+  assert.equal(miss.pos, 0);
+  assert.equal(miss.status.status, "missing");
+  assert.match(miss.status.text, /ไม่มีใน POS/);
+
+  // Negative POS uncounted → amber label
+  var neg = stockCheckLookup({
+    sohIndex: idx,
+    countedMap: counted,
+    sku: "SKU-NEG",
+    barcode: "999",
+    inMaster: true,
+  });
+  assert.equal(neg.pos, -2);
+  assert.equal(neg.status.status, "neg");
+  assert.equal(neg.status.className, "miss");
+  assert.equal(neg.status.text, "POS \u22122 (ติดลบ)");
+
+  // Barcode-only shared → sharedBarcode, no POS invent
+  var shared = stockCheckLookup({
+    sohIndex: idx,
+    countedMap: {},
+    sku: "",
+    barcode: "3700135021143",
+    inMaster: false,
+  });
+  assert.equal(shared.sharedBarcode, true);
+  assert.equal(shared.inSoh, false);
+  assert.equal(shared.status.status, "shared");
+  assert.equal(shared.flag, "NOT IN MASTER");
+
+  // Unique barcode, no SKU → SOH hit but NOT IN MASTER
+  var bcOnly = stockCheckLookup({
+    sohIndex: idx,
+    countedMap: {},
+    sku: "",
+    barcode: "999",
+    inMaster: false,
+  });
+  assert.equal(bcOnly.inSoh, true);
+  assert.equal(bcOnly.sku, "SKU-NEG");
+  assert.equal(bcOnly.flag, "NOT IN MASTER");
+  assert.equal(bcOnly.pos, -2);
+
+  var hist = stockCheckPushHistory([], a, 10);
+  hist = stockCheckPushHistory(hist, miss, 10);
+  assert.equal(hist.length, 2);
+  assert.equal(hist[0].sku, "L2941301");
+  for (var i = 0; i < 12; i++) hist = stockCheckPushHistory(hist, a, 10);
+  assert.equal(hist.length, 10);
+});
+
 test("shared barcode: SKU miss must not inherit sibling POS (L2941301/L2941300)", () => {
   // Real-world: POS-0 SKU dropped; shared EAN would wrongly show sibling's 12
   var rows = [
@@ -1408,7 +1768,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261127n");
+  assert.equal(VERSION, "20261127o");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -1782,7 +2142,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261127n");
+  assert.equal(VERSION, "20261127o");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
