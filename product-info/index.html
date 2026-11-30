@@ -187,6 +187,18 @@ table.sc-over-br tbody tr:active{background:#f8efe3}
 .sc-chips button.on{background:#f1e3cf;border-color:#c9a36a;color:#8b0f14;font-weight:500}
 .sc-stage{background:#fffdf9;border:1px solid #e3cfae;border-radius:12px;padding:10px 12px;margin:0 0 10px}
 .sc-stage .nm{font-weight:500}
+.sc-stage .sc-soh{display:block;margin-top:6px;font:600 12.5px Prompt}
+.sc-stage .sc-soh.ok{color:#9a8670}
+.sc-stage .sc-soh.done{color:#2e7d32}
+.sc-stage .sc-soh.over{color:#a3161c}
+.sc-stage .sc-soh.miss{color:#9a5b00}
+.sc-gchip{display:inline-block;margin-left:4px;background:#f1e3cf;color:#8b0f14;font-size:10px;border-radius:8px;padding:0 5px;font-weight:500}
+.sc-line .sc-soh{display:block;margin-top:3px;font:500 11.5px Prompt}
+.sc-line .sc-soh.ok{color:#9a8670}
+.sc-line .sc-soh.done{color:#2e7d32}
+.sc-line .sc-soh.over{color:#a3161c}
+.sc-line .sc-soh.miss{color:#9a5b00}
+.sc-more{display:block;width:100%;margin:8px 0;border:1px solid #e3cfae;background:#fff;border-radius:12px;padding:10px;font:500 13px Prompt;color:#8b0f14;cursor:pointer}
 .sc-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 0}
 .sc-pad button{background:#fff;border:1px solid #e3cfae;border-radius:10px;padding:12px 0;font:500 18px Prompt;color:#2a1a17;cursor:pointer}
 .sc-pad button.ok{background:#8b0f14;color:#fff;border-color:#8b0f14}
@@ -413,6 +425,7 @@ body.typing .tabbar{display:none}
 .toast{position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);max-width:92vw;background:#2a1a17;color:#fff;padding:10px 16px;border-radius:14px;font-size:13.5px;z-index:90;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;text-align:center}
 .toast.show{opacity:.96;transform:translateX(-50%) translateY(0)}
 .toast.ok{background:#2e7d32}
+.toast.warn{background:#9a5b00}
 .toast.err{background:#a3161c}
 /* label */
 .pk-lbl{margin:14px 12px 24px}
@@ -724,6 +737,8 @@ body.typing .tabbar{display:none}
       <div id="sc-imap" class="hidden">
         <div class="sc-map" id="sc-map"></div>
         <div id="sc-imp-info" class="meta" style="margin:6px 0;font-size:12.5px;color:#9a8670"></div>
+        <div class="sc-flab" style="margin:8px 0 4px">ประเภท · Type</div>
+        <div class="sc-chips" id="sc-imp-groups" style="margin:0 0 8px"></div>
         <div style="margin:8px 0 4px;font-size:13px">เลือกแบรนด์ที่จะนำเข้า</div>
         <div class="sc-actions" style="margin:0 0 6px"><button type="button" class="btn2" id="sc-br-all" style="flex:none">เลือกทั้งหมด</button><button type="button" class="btn2" id="sc-br-none" style="flex:none">ไม่เลือก</button></div>
         <div class="sc-brands" id="sc-brands"></div>
@@ -767,10 +782,10 @@ body.typing .tabbar{display:none}
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261127m"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261127m"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261127n"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261127n"></script>
 <script>
-var APP_VER="20261127m";
+var APP_VER="20261127n";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -3761,7 +3776,7 @@ function pkParseSohFile(buf, name){
     return {
       ok:true, fileName:name, title:legacy.title||meta.title, reportName:meta.reportName||legacy.title||"",
       asOf:meta.asOf||"", rows:nonzero.map(function(r){return {sku:r.sku,barcode:r.barcode,desc:r.desc,qty:Number(r.qty)||0};}),
-      skuCount:nonzero.length, pcs:pcs, zeroSkipped:(legacy.rows||[]).length-nonzero.length
+      skuCount:nonzero.length, pcs:pcs, zeroSkipped:(legacy.zeroSkipped||0)+Math.max(0,(legacy.rows||[]).length-nonzero.length)
     };
   };
   if(needXlsx&&typeof XLSX==="undefined") return scLoadXlsx().then(run);
@@ -5350,7 +5365,8 @@ function selectedCsv(){
 
 
 var SCKEY="productInfo.count.v1", SCNAME="productInfo.count.by";
-var SC={sessions:[],cur:"",view:"home",work:"count",mode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false};
+var SC={sessions:[],cur:"",view:"home",work:"count",mode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,lineLimit:80,impTypeCat:"ALL"};
+var SC_PERSIST_MS=1200;
 var scLastScan="", scLastAt=0, scScanLock=false;
 var SC_C1H=["No","ItemNo FDA","EAN CODE Packaging","QTY","Location","EAN CODE","SKU","ItemDescription","Group","Check SKU","Check BarCode","TimeStamp"];
 function parseScScan(text){
@@ -5366,8 +5382,107 @@ function scLoadStore(){
     if(d){SC.queue=d.queue||[];SC.pendingSoh=d.pendingSoh||null;SC.mode=d.mode||"scan";SC.loc=d.loc||"";SC.hideZero=d.hideZero!==false;SC.eanMem=d.eanMem||{};}
   }catch(e){}
 }
-function scPersist(){
-  try{localStorage.setItem(SCKEY,JSON.stringify({queue:SC.queue,pendingSoh:SC.pendingSoh,mode:SC.mode,loc:SC.loc,hideZero:SC.hideZero,eanMem:SC.eanMem}));}catch(e){}
+function scPersist(force){
+  function write(){
+    scPersist.t=null;
+    try{
+      var pending=SC.pendingSoh;
+      // Keep payload rows only (never raw 14k import). Cap eanMem keys.
+      var eanMem=SC.eanMem||{};
+      var eanKeys=Object.keys(eanMem);
+      if(eanKeys.length>200){
+        eanMem={};
+        eanKeys.slice(-200).forEach(function(k){eanMem[k]=SC.eanMem[k];});
+        SC.eanMem=eanMem;
+      }
+      localStorage.setItem(SCKEY,JSON.stringify({queue:SC.queue,pendingSoh:pending,mode:SC.mode,loc:SC.loc,hideZero:SC.hideZero,eanMem:eanMem}));
+    }catch(e){}
+  }
+  var action=window.CatalogCore&&CatalogCore.fixedWindowThrottleAction
+    ?CatalogCore.fixedWindowThrottleAction(!!scPersist.t, !!force)
+    :(force?"write-now":(scPersist.t?"skip":"schedule"));
+  if(action==="write-now"){
+    clearTimeout(scPersist.t);
+    scPersist.t=null;
+    write();
+    return;
+  }
+  if(action==="skip") return;
+  scPersist.t=setTimeout(write, SC_PERSIST_MS);
+}
+function scScheduleFlush(){
+  // Fixed-window: max wait 2.5s from first dirty event (don't restart on each scan)
+  var action=window.CatalogCore&&CatalogCore.fixedWindowThrottleAction
+    ?CatalogCore.fixedWindowThrottleAction(!!scScheduleFlush.t, false)
+    :(scScheduleFlush.t?"skip":"schedule");
+  if(action!=="schedule") return;
+  scScheduleFlush.t=setTimeout(function(){
+    scScheduleFlush.t=null;
+    scFlush();
+  }, 2500);
+}
+function scRebuildSohIndex(){
+  var soh=(SC.sess&&SC.sess.soh)||[];
+  SC.sohIndex=window.CatalogCore&&CatalogCore.buildSohLookupIndex
+    ?CatalogCore.buildSohLookupIndex(soh)
+    :null;
+}
+function scRebuildCountedMap(){
+  var lines=(SC.sess&&SC.sess.lines)||[];
+  SC.countedMap=window.CatalogCore&&CatalogCore.stockCountCountedMap
+    ?CatalogCore.stockCountCountedMap(lines)
+    :null;
+}
+/** Set active session and rebuild indexes (never inherit prior session maps).
+ * Full UI reset (lineLimit / lastScan) only when session number changes. */
+function scSetSession(session, soh, lines){
+  var prevNo=SC.sess&&SC.sess.sessionNo;
+  var nextNo=session&&session.sessionNo;
+  var sessionChanged=!session||String(prevNo||"")!==String(nextNo||"");
+  SC.sess=session||null;
+  if(sessionChanged){
+    SC.lineLimit=80;
+    SC.lastScanSku="";
+    SC.scrollPinAfterScan=false;
+  }
+  if(!SC.sess){
+    SC.sohIndex=null;
+    SC.countedMap=null;
+    return;
+  }
+  SC.sess.soh=soh!=null?soh:(SC.sess.soh||[]);
+  SC.sess.lines=lines!=null?lines:(SC.sess.lines||[]);
+  scNormSohBrands();
+  scRebuildSohIndex();
+  scRebuildCountedMap();
+}
+function scCountedOf(sku){
+  var k=String(sku||"").trim().toUpperCase();
+  if(!k) return 0;
+  if(SC.countedMap&&SC.countedMap[k]!=null) return Number(SC.countedMap[k])||0;
+  var net=scNet();
+  return net[k]?Number(net[k].qty)||0:0;
+}
+function scSohStatusFor(sku, barcode, counted){
+  // NOT-IN-MASTER (no SKU): never inherit POS via barcode — treat as missing / POS 0
+  var hasSku=!!String(sku||"").trim();
+  var rec=hasSku?scFindSoh(sku, ""):null;
+  var c=counted!=null?counted:scCountedOf(sku||barcode);
+  if(window.CatalogCore&&CatalogCore.formatStockCountSohStatus){
+    return CatalogCore.formatStockCountSohStatus(rec?rec.qty:0, c, {missing:!rec});
+  }
+  if(!rec) return {status:"missing",text:"⚠ ไม่มีใน POS · นับแล้ว "+c,className:"miss",pos:0,counted:c};
+  var pos=Number(rec.qty)||0;
+  if(pos<0){
+    var negLabel="POS \u2212"+Math.abs(pos)+" (ติดลบ)";
+    var negDiff=c-pos;
+    if(!c) return {status:"neg",text:negLabel,className:"miss",pos:pos,counted:0,over:negDiff};
+    return {status:"over",text:negLabel+" · นับแล้ว "+c+" · เกิน "+negDiff,className:"over",pos:pos,counted:c,over:negDiff};
+  }
+  var diff=c-pos;
+  if(diff>0) return {status:"over",text:"POS "+pos+" · นับแล้ว "+c+" · เกิน "+diff,className:"over",pos:pos,counted:c};
+  if(diff===0) return {status:"done",text:"✓ POS "+pos+" · นับแล้ว "+c+" · เหลือ 0",className:"done",pos:pos,counted:c};
+  return {status:"ok",text:"POS "+pos+" · นับแล้ว "+c+" · เหลือ "+(pos-c),className:"ok",pos:pos,counted:c};
 }
 function scBy(){var n="";try{n=localStorage.getItem(SCNAME)||"";}catch(e){} return n||(SC.sess&&SC.sess.countedBy)||packedByName()||"";}
 function scParkScan(on){
@@ -5389,22 +5504,55 @@ function scOnFilt(){
   else if(SC.work==="rec") scRenderRec();
   else scRenderFilt();
 }
+function scTypeCountsForFilt(){
+  var rows=[];
+  if(SC.work==="rec"){
+    rows=scReconcile(true);
+  }else{
+    var net=scNet(), soh=(SC.sess&&SC.sess.soh)||[];
+    soh.forEach(function(r){
+      var k=String(r.sku||"").toUpperCase();
+      var c=net[k]?net[k].qty:0;
+      rows.push({sku:r.sku,desc:r.desc,brand:r.brand,group:r.group,groupOverride:r.groupOverride,pos:Number(r.qty)||0,counted:c});
+    });
+    Object.keys(net).forEach(function(k){
+      // SKU-only lookup — don't inherit another SKU's POS via shared barcode
+      if(scFindSoh(net[k].sku, "")) return;
+      rows.push({sku:net[k].sku,desc:net[k].desc,brand:"",group:"",pos:0,counted:net[k].qty});
+    });
+  }
+  var out={ALL:{sku:0,counted:0,pos:0},STOCK:{sku:0,counted:0,pos:0},TESTER:{sku:0,counted:0,pos:0},GWPS:{sku:0,counted:0,pos:0},OTH:{sku:0,counted:0,pos:0}};
+  rows.forEach(function(r){
+    if(!scZeroOk({pos:Number(r.pos)||0,counted:Number(r.counted)||0})) return;
+    if(SC.brands&&SC.brands.length&&r.brand&&SC.brands.indexOf(r.brand)<0) return;
+    var counted=Number(r.counted)||0, pos=Number(r.pos)||0;
+    out.ALL.sku++; out.ALL.counted+=counted; out.ALL.pos+=pos;
+    var t=scRowBucket(r); if(t==="OTHER") t="OTH"; if(!out[t]) t="OTH";
+    out[t].sku++; out[t].counted+=counted; out[t].pos+=pos;
+  });
+  return out;
+}
 function scRenderFilt(){
   var cat=$("sc-cat"), br=$("sc-brandf"); if(!cat||!br) return;
   SC.cat=SC.cat||"ALL";
-  cat.innerHTML=[["ALL","ทั้งหมด"],["STOCK","Stock"],["TESTER","Tester"],["GWPS","GWPs"],["OTH","OTH"]].map(function(x){return '<button type="button" data-c="'+x[0]+'"'+(SC.cat===x[0]?' class="on"':"")+">"+x[1]+"</button>";}).join("");
-  cat.onclick=function(e){var b=e.target.closest("[data-c]");if(!b)return;SC.cat=b.getAttribute("data-c");scOnFilt();};
+  var counts=scTypeCountsForFilt();
+  cat.innerHTML=[["ALL","ทั้งหมด"],["STOCK","Stock"],["TESTER","Tester"],["GWPS","GWPs"],["OTH","OTH"]].map(function(x){
+    var c=counts[x[0]]||{sku:0,counted:0,pos:0};
+    return '<button type="button" data-c="'+x[0]+'"'+(SC.cat===x[0]?' class="on"':"")+">"+x[1]+" "+c.sku+" · นับ "+c.counted+" / POS "+c.pos+"</button>";
+  }).join("");
+  cat.onclick=function(e){var b=e.target.closest("[data-c]");if(!b)return;SC.cat=b.getAttribute("data-c");SC.lineLimit=80;scOnFilt();};
   var all=scCountBrands(), act=scActiveBrands(), allOn=!SC.brands||!SC.brands.length;
   if(!all.length){ br.innerHTML='<div class="sc-brand-empty">นำเข้า SOH แล้วจะมีตัวกรองแบรนด์ที่นี่</div>'; br.onclick=null; return; }
   br.innerHTML='<button type="button" data-b="__ALL__"'+(allOn?' class="on"':"")+'>ทั้งหมด</button>'+all.map(function(b){return '<button type="button" data-b="'+esc(b)+'"'+(!allOn&&act.indexOf(b)>=0?' class="on"':"")+">"+esc(b)+"</button>";}).join("");
   br.onclick=function(e){
     var b=e.target.closest("[data-b]"); if(!b) return;
     var name=b.getAttribute("data-b");
-    if(name==="__ALL__"){ SC.brands=[]; scOnFilt(); return; }
+    if(name==="__ALL__"){ SC.brands=[]; SC.lineLimit=80; scOnFilt(); return; }
     var cur=SC.brands&&SC.brands.length?SC.brands.slice():[];
-    if(!cur.length){ SC.brands=[name]; scOnFilt(); return; }
+    if(!cur.length){ SC.brands=[name]; SC.lineLimit=80; scOnFilt(); return; }
     var on=cur.indexOf(name)>=0, next=on?cur.filter(function(x){return x!==name;}):cur.concat([name]);
     SC.brands=(!next.length||next.length===all.length)?[]:next;
+    SC.lineLimit=80;
     scOnFilt();
   };
 }
@@ -5470,7 +5618,11 @@ function scInit(){
   $("sc-x-log").onclick=function(){scExport("log");};
   $("sc-lines").addEventListener("click",scLineClick);
   $("sc-rfilt").addEventListener("click",function(e){var b=e.target.closest("button[data-f]");if(!b)return;SC.rfilt=b.getAttribute("data-f");scRenderRec();});
-  document.addEventListener("visibilitychange",function(){if(document.hidden) scFlush(); else if(MODE==="count"&&scCur()) scPull();});
+  document.addEventListener("visibilitychange",function(){
+    if(document.hidden){ scPersist(true); scFlush(); }
+    else if(MODE==="count"&&scCur()) scPull();
+  });
+  window.addEventListener("pagehide",function(){ scPersist(true); });
   scRefreshList("");
 }
 function scShow(v){
@@ -5538,7 +5690,7 @@ function scFormSubmit(){
   toast("กำลังสร้างรอบนับ…");
   apiPost({action:"newsess",session:{counterCode:ctr.code,counterName:ctr.name,countDate:date,countedBy:by,clientId:client}}).then(function(r){
     if(!r||!r.ok||!r.session){toast((r&&r.error)||"สร้างไม่สำเร็จ");return;}
-    SC.sess=r.session; SC.sess.soh=SC.sess.soh||[]; SC.sess.lines=SC.sess.lines||[];
+    scSetSession(r.session, [], []);
     scShow("work"); scWork("import");
     toast("ได้เลข "+r.session.sessionNo);
   }).catch(function(){toast("ออฟไลน์ — ลองอีกครั้ง");});
@@ -5566,7 +5718,7 @@ function scRefreshList(q){
 function scDelete(no){
   if(!confirm("ลบรอบนับ "+no+" ? (soft delete)")) return;
   apiPost({action:"deletesess",sessionNo:no,deletedBy:scBy()}).then(function(r){
-    if(SC.sess&&SC.sess.sessionNo===no){SC.sess=null;scShow("home");}
+    if(SC.sess&&SC.sess.sessionNo===no){scSetSession(null);scShow("home");}
     scRefreshList($("sc-q").value.trim());
     toast(r&&r.ok?"ลบแล้ว":((r&&r.error)||"ลบไม่สำเร็จ"));
   });
@@ -5577,8 +5729,7 @@ function scOpen(no){
   setTab("count",true);
   apiGet({api:"session",no:no}).then(function(r){
     if(!r||!r.ok){toast((r&&r.error)||"ไม่พบรอบนับ");scShow("home");return;}
-    SC.sess=r.session; SC.sess.soh=r.soh||[]; SC.sess.lines=r.lines||[];
-    scNormSohBrands();
+    scSetSession(r.session, r.soh||[], r.lines||[]);
     scMergeQueue();
     scShow("work"); scWork(SC.sess.soh&&SC.sess.soh.length?"over":"import");
     scFlush();
@@ -5592,16 +5743,25 @@ function scMergeQueue(){
     if(q.sessionNo!==no) return;
     (q.lines||[]).forEach(function(l){if(!l.eventId||!have[l.eventId]){SC.sess.lines.push(l);if(l.eventId) have[l.eventId]=1;}});
   });
+  scRebuildCountedMap();
 }
 function scQueueLines(lines){
   if(!SC.sess||!lines||!lines.length) return;
   var no=SC.sess.sessionNo;
   var q=SC.queue.filter(function(x){return x.sessionNo===no;})[0];
   if(!q){q={sessionNo:no,lines:[]};SC.queue.push(q);}
-  lines.forEach(function(l){q.lines.push(l);SC.sess.lines.push(l);});
+  lines.forEach(function(l){
+    q.lines.push(l);
+    SC.sess.lines.push(l);
+    if(window.CatalogCore&&CatalogCore.stockCountApplyCountedDelta){
+      SC.countedMap=CatalogCore.stockCountApplyCountedDelta(SC.countedMap||Object.create(null), l);
+    }else{
+      scRebuildCountedMap();
+    }
+  });
   scPersist();
   scRenderCount(); scRenderHead();
-  clearTimeout(scQueueLines.t); scQueueLines.t=setTimeout(scFlush,2500);
+  scScheduleFlush();
 }
 function scFlush(){
   if(SC.flushing) return Promise.resolve();
@@ -5628,18 +5788,26 @@ function scFlush(){
         }).filter(function(q){return q.lines&&q.lines.length;});
         if(r.session) Object.assign(SC.sess||{},r.session);
       }
-      scPersist();
+      scPersist(true);
     });
   });
-  return chain.then(function(){SC.flushing=false;if($("sc-unsync")) $("sc-unsync").textContent="";}).catch(function(){SC.flushing=false;if($("sc-unsync")) $("sc-unsync").textContent="ซิงก์ไม่สำเร็จ — จะลองใหม่";});
+  return chain.then(function(){
+    SC.flushing=false;
+    if($("sc-unsync")) $("sc-unsync").textContent="";
+    // Lines scanned during a slow sync stay in the queue — schedule another flush
+    var needsRetry=window.CatalogCore&&CatalogCore.stockCountFlushNeedsRetry
+      ?CatalogCore.stockCountFlushNeedsRetry(SC.queue, SC.pendingSoh)
+      :!!(SC.pendingSoh||(SC.queue||[]).some(function(q){return q.lines&&q.lines.length;}));
+    if(needsRetry) scScheduleFlush();
+  }).catch(function(){SC.flushing=false;if($("sc-unsync")) $("sc-unsync").textContent="ซิงก์ไม่สำเร็จ — จะลองใหม่";});
 }
 function scPull(){
   if(!SC.sess) return;
   var no=SC.sess.sessionNo;
   apiGet({api:"session",no:no}).then(function(r){
     if(!r||!r.ok) return;
-    SC.sess=r.session; SC.sess.soh=r.soh||[]; SC.sess.lines=r.lines||[];
-    scNormSohBrands();
+    // Same session: rebuild indexes only (keep lineLimit / last-scanned). Full reset if number changed.
+    scSetSession(r.session, r.soh||[], r.lines||[]);
     scMergeQueue();
     if(SC.view==="work"){scRenderHead(); if(SC.work==="count"||SC.work==="rec") scRenderFilt(); if(SC.work==="over") scRenderOver(); if(SC.work==="count") scRenderCount(); if(SC.work==="rec") scRenderRec(); if(SC.work==="log") scRenderLog();}
   }).catch(function(){});
@@ -5697,17 +5865,23 @@ function scParseCsv(text){
   return rows;
 }
 function scRowsToSoh(rows, fileName){
+  if(window.CatalogCore&&CatalogCore.parseStockCountSohAoa){
+    return CatalogCore.parseStockCountSohAoa(rows, fileName);
+  }
   var headerI=-1, i, j;
   for(i=0;i<Math.min(rows.length,8);i++){
     var joined=rows[i].map(scNormH).join("|");
     if(/รหัสสินค้า|barcode|\bsku\b/.test(joined)&&(/จำนวน|qty|soh|on hand/.test(joined))){headerI=i;break;}
   }
-  if(headerI<0) return {ok:false,error:"ไม่พบแถวหัวตาราง SKU/จำนวน",fileName:fileName,rows:[],header:[],map:{},title:"",brands:[]};
+  if(headerI<0) return {ok:false,error:"ไม่พบแถวหัวตาราง SKU/จำนวน",fileName:fileName,rows:[],header:[],map:{},title:"",asOf:"",brands:[],zeroSkipped:0};
   var header=rows[headerI].map(function(h){return String(h||"").replace(/\s+/g," ").trim();});
+  var titleRow=headerI>0?(rows[0]||[]):[];
   var title="";
-  for(j=0;j<headerI;j++){var t=rows[j].filter(function(x){return String(x||"").trim();}).join(" "); if(t){title=t;break;}}
+  for(j=0;j<titleRow.length;j++){var t=String(titleRow[j]||"").replace(/\s+/g," ").trim(); if(t){title=t;break;}}
+  var asOf=String(titleRow[4]||"").replace(/\s+/g," ").trim();
+  if(!asOf){var m=/(\d{1,2}\/\d{1,2}\/\d{2,4}(?:\s+\d{1,2}:\d{2})?)\s*$/.exec(title); if(m) asOf=m[1];}
   var map=scGuessMap(header);
-  var out=[], brands={}, issues={noSku:0,badQty:0};
+  var out=[], brands={}, issues={noSku:0,badQty:0}, zeroSkipped=0, pcs=0;
   for(i=headerI+1;i<rows.length;i++){
     var r=rows[i]||[];
     function cell(k){return map[k]==null?"":scStripTick(r[map[k]]); }
@@ -5715,12 +5889,14 @@ function scRowsToSoh(rows, fileName){
     if(!sku&&!cell("barcode")&&!cell("desc")) continue;
     if(!sku) issues.noSku++;
     if(!isFinite(qty)){qty=0;issues.badQty++;}
+    if(qty===0){zeroSkipped++;continue;}
     var brand=cell("brand");
     if(brand) brands[brand]=(brands[brand]||0)+1;
+    pcs+=qty;
     out.push({sku:sku,barcode:cell("barcode"),brand:brand,desc:cell("desc"),qty:qty,avgCost:Number(String(cell("avgCost")).replace(/,/g,""))||0,value:Number(String(cell("value")).replace(/,/g,""))||0,line:out.length+1});
   }
   var brandList=Object.keys(brands).sort(function(a,b){return brands[b]-brands[a]||a.localeCompare(b);});
-  return {ok:true,fileName:fileName||"",title:title,header:header,map:map,rows:out,brands:brandList,brandCounts:brands,issues:issues,headerIndex:headerI};
+  return {ok:true,fileName:fileName||"",title:title,asOf:asOf,header:header,map:map,rows:out,brands:brandList,brandCounts:brands,issues:issues,headerIndex:headerI,skuCount:out.length,pcs:pcs,zeroSkipped:zeroSkipped,rawRows:rows};
 }
 function parsePosSoh(input, fileName){
   fileName=fileName||"";
@@ -5780,9 +5956,15 @@ function scOnFile(ev){
       var r=parsePosSoh(typeof buf==="string"?buf:new Uint8Array(buf), name);
       if(!r.ok){toast(r.error||"อ่านไฟล์ไม่ได้");return;}
       if(/POS019/i.test(name)&&$("sc-f-ctr")&&!$("sc-f-ctr").value){}
-      SC.imp=r; SC.imp.selBrands=r.brands.slice();
+      SC.imp=r; SC.imp.selBrands=r.brands.slice(); SC.impTypeCat="ALL";
+      // Assign type buckets once for import chips (master group when catalog loaded)
+      (SC.imp.rows||[]).forEach(function(x){
+        x.masterGroup=scMasterGroup(x.sku);
+        x.type=scBucket(x.sku,x.desc,x.masterGroup,"");
+      });
       scRenderImport();
-      toast("พบ "+r.rows.length+" รายการ · "+r.brands.length+" แบรนด์");
+      var z=r.zeroSkipped||0;
+      toast("พบ "+r.rows.length+" SKU · "+(r.pcs||0)+" ชิ้น"+(z?(" (ข้าม "+z+" แถวที่ = 0)"):"")+" · "+r.brands.length+" แบรนด์");
     };
     if(needXlsx&&typeof XLSX==="undefined") scLoadXlsx().then(go).catch(function(){toast("โหลด SheetJS ไม่ได้");});
     else go();
@@ -5798,42 +5980,141 @@ function scRenderImport(){
   var opts='<option value="">—</option>'+r.header.map(function(h,i){return '<option value="'+i+'">'+esc(h||("(col "+(i+1)+")"))+"</option>";}).join("");
   $("sc-map").innerHTML=fields.map(function(k){return '<label>'+labels[k]+'<select data-k="'+k+'">'+opts+"</select></label>";}).join("");
   [].forEach.call($("sc-map").querySelectorAll("select"),function(sel){if(r.map[sel.getAttribute("data-k")]!=null) sel.value=String(r.map[sel.getAttribute("data-k")]); sel.onchange=scRemapImport;});
-  var pcs=r.rows.reduce(function(n,x){return n+x.qty;},0);
-  $("sc-imp-info").textContent=(r.title?r.title+" · ":"")+r.rows.length+" SKU · "+pcs+" ชิ้น"+(r.issues&&r.issues.noSku?" · ไม่มี SKU "+r.issues.noSku:"");
   $("sc-brands").innerHTML=r.brands.map(function(b){var on=r.selBrands.indexOf(b)>=0; return '<label><input type="checkbox"'+(on?" checked":"")+' data-b="'+esc(b)+'"> '+esc(b)+" <span style=\"color:#9a8670\">("+(r.brandCounts[b]||0)+")</span></label>";}).join("")||'<div class="sc-empty">ไฟล์นี้ไม่มีคอลัมน์หมวดหมู่</div>';
   $("sc-brands").onchange=function(e){var c=e.target; if(c&&c.getAttribute("data-b")){var b=c.getAttribute("data-b"); if(c.checked){if(r.selBrands.indexOf(b)<0) r.selBrands.push(b);} else r.selBrands=r.selBrands.filter(function(x){return x!==b;}); scRenderImportPreview();}};
+  var groups=$("sc-imp-groups");
+  if(groups){
+    groups.onclick=function(ev){
+      var btn=ev.target.closest("button[data-t]"); if(!btn) return;
+      SC.impTypeCat=btn.getAttribute("data-t")||"ALL";
+      scRenderImportPreview();
+    };
+  }
   scRenderImportPreview();
 }
 function scRemapImport(){
   var r=SC.imp; if(!r) return;
   [].forEach.call($("sc-map").querySelectorAll("select"),function(sel){var k=sel.getAttribute("data-k"), v=sel.value; if(v==="") delete r.map[k]; else r.map[k]=Number(v);});
-  // rebuild rows from raw? we only stored mapped rows. Keep first mapping unless we stored raw tables.
+  // Rebuild from in-memory raw AOA (not localStorage) so remap stays live
+  if(r.rawRows&&r.rawRows.length){
+    var map=r.map||{}, headerI=r.headerIndex!=null?r.headerIndex:0;
+    var out=[], brands={}, issues={noSku:0,badQty:0}, zeroSkipped=0, pcs=0;
+    for(var i=headerI+1;i<r.rawRows.length;i++){
+      var row=r.rawRows[i]||[];
+      function cell(k){return map[k]==null?"":scStripTick(row[map[k]]);}
+      var sku=cell("sku"), qtyS=cell("qty"), qty=Number(String(qtyS).replace(/,/g,""));
+      if(!sku&&!cell("barcode")&&!cell("desc")) continue;
+      if(!sku) issues.noSku++;
+      if(!isFinite(qty)){qty=0;issues.badQty++;}
+      if(qty===0){zeroSkipped++;continue;}
+      var brand=cell("brand");
+      if(brand) brands[brand]=(brands[brand]||0)+1;
+      pcs+=qty;
+      out.push({sku:sku,barcode:cell("barcode"),brand:brand,desc:cell("desc"),qty:qty,avgCost:Number(String(cell("avgCost")).replace(/,/g,""))||0,value:Number(String(cell("value")).replace(/,/g,""))||0,line:out.length+1});
+    }
+    r.rows=out; r.brandCounts=brands; r.brands=Object.keys(brands).sort(function(a,b){return brands[b]-brands[a]||a.localeCompare(b);});
+    r.issues=issues; r.zeroSkipped=zeroSkipped; r.pcs=pcs; r.skuCount=out.length;
+    if(!r.selBrands||!r.selBrands.length) r.selBrands=r.brands.slice();
+    else r.selBrands=r.selBrands.filter(function(b){return brands[b];});
+    (r.rows||[]).forEach(function(x){ x.masterGroup=scMasterGroup(x.sku); x.type=scBucket(x.sku,x.desc,x.masterGroup,""); });
+    $("sc-brands").innerHTML=r.brands.map(function(b){var on=r.selBrands.indexOf(b)>=0; return '<label><input type="checkbox"'+(on?" checked":"")+' data-b="'+esc(b)+'"> '+esc(b)+" <span style=\"color:#9a8670\">("+(r.brandCounts[b]||0)+")</span></label>";}).join("")||'<div class="sc-empty">ไฟล์นี้ไม่มีคอลัมน์หมวดหมู่</div>';
+  }
   scRenderImportPreview();
 }
 function scTickBrands(on){if(!SC.imp)return;SC.imp.selBrands=on?SC.imp.brands.slice():[];scRenderImport();}
 function scImportFiltered(){
   var r=SC.imp; if(!r) return [];
-  if(!r.brands.length) return r.rows.slice();
-  var allow={}; (r.selBrands||[]).forEach(function(b){allow[b]=1;});
-  return r.rows.filter(function(x){return allow[x.brand];});
+  if(r.brands.length&&!(r.selBrands&&r.selBrands.length)) return [];
+  var sel=r.brands.length?r.selBrands:null;
+  if(window.CatalogCore&&CatalogCore.filterStockCountImportRows){
+    return CatalogCore.filterStockCountImportRows(r.rows,{
+      selBrands:sel,
+      typeCat:SC.impTypeCat||"ALL",
+      bucketFn:function(row){return scBucket(row.sku,row.desc,row.masterGroup||scMasterGroup(row.sku),row.groupOverride||""); }
+    });
+  }
+  var rows=r.rows.slice();
+  if(sel&&sel.length){
+    var allow={}; sel.forEach(function(b){allow[b]=1;});
+    rows=rows.filter(function(x){return allow[x.brand];});
+  }
+  var tc=String(SC.impTypeCat||"ALL").toUpperCase();
+  if(tc&&tc!=="ALL"){
+    rows=rows.filter(function(x){
+      var t=String(x.type||scBucket(x.sku,x.desc,x.masterGroup||"", "")).toUpperCase();
+      return t===tc;
+    });
+  }
+  return rows;
 }
 function scRenderImportPreview(){
-  var rows=scImportFiltered().slice(0,25), pcs=scImportFiltered().reduce(function(n,x){return n+x.qty;},0);
-  var z=scImportFiltered().filter(function(x){return !x.qty;}).length;
-  $("sc-imp-info").textContent=((SC.imp&&SC.imp.title)?SC.imp.title+" · ":"")+(scImportFiltered().length)+" SKU ที่เลือก · "+pcs+" ชิ้น"+(z?(" · "+z+" รายการที่ POS = 0"):"");
-  $("sc-prev").innerHTML="<thead><tr><th>SKU</th><th>Barcode</th><th>Brand</th><th>Desc</th><th>Qty</th></tr></thead><tbody>"+rows.map(function(x){return "<tr><td class='c'>"+esc(x.sku)+"</td><td class='c'>"+esc(x.barcode)+"</td><td>"+esc(x.brand)+"</td><td>"+esc(x.desc)+"</td><td>"+x.qty+"</td></tr>";}).join("")+"</tbody>";
+  var r=SC.imp; if(!r) return;
+  var filtered=scImportFiltered();
+  var rows=filtered.slice(0,25);
+  var pcs=filtered.reduce(function(n,x){return n+(Number(x.qty)||0);},0);
+  var z=r.zeroSkipped||0;
+  var asOf=r.asOf||"";
+  var headBits=[];
+  if(asOf) headBits.push("ณ "+asOf);
+  else if(r.title) headBits.push(r.title);
+  headBits.push(filtered.length+" SKU · "+pcs+" ชิ้น");
+  if(z) headBits.push("ข้าม "+z+" แถวที่ = 0");
+  $("sc-imp-info").textContent=headBits.join(" · ");
+  // Recompute master group each paint (catalog may finish loading after file pick)
+  (r.rows||[]).forEach(function(x){
+    x.masterGroup=scMasterGroup(x.sku);
+    x.type=scBucket(x.sku,x.desc,x.masterGroup,"");
+  });
+  var brandRows=r.rows;
+  if(r.brands.length&&r.selBrands&&r.selBrands.length){
+    var allow={}; r.selBrands.forEach(function(b){allow[b]=1;});
+    brandRows=r.rows.filter(function(x){return allow[x.brand];});
+  }
+  var typeCounts;
+  if(window.CatalogCore&&CatalogCore.stockCountImportTypeCounts){
+    typeCounts=CatalogCore.stockCountImportTypeCounts(brandRows, function(row){return scBucket(row.sku,row.desc,row.masterGroup||"",row.groupOverride||"");});
+  }else{
+    typeCounts={ALL:{sku:0,qty:0},STOCK:{sku:0,qty:0},TESTER:{sku:0,qty:0},GWPS:{sku:0,qty:0},OTH:{sku:0,qty:0}};
+    brandRows.forEach(function(x){
+      var q=Number(x.qty)||0;
+      typeCounts.ALL.sku++; typeCounts.ALL.qty+=q;
+      var t=String(x.type||scBucket(x.sku,x.desc,x.masterGroup||"","")||"STOCK").toUpperCase();
+      if(t==="OTHER") t="OTH"; if(!typeCounts[t]) t="OTH";
+      typeCounts[t].sku++; typeCounts[t].qty+=q;
+    });
+  }
+  var groups=$("sc-imp-groups");
+  if(groups){
+    var tc=SC.impTypeCat||"ALL";
+    groups.innerHTML=[["ALL","ทั้งหมด"],["STOCK","Stock"],["TESTER","Tester"],["GWPS","GWPs"],["OTH","OTH"]].map(function(x){
+      var c=typeCounts[x[0]]||{sku:0,qty:0};
+      return '<button type="button" data-t="'+x[0]+'" class="'+(tc===x[0]?"on":"")+'">'+x[1]+" "+c.sku+(c.qty?" · "+c.qty:"")+"</button>";
+    }).join("");
+  }
+  $("sc-prev").innerHTML="<thead><tr><th>SKU</th><th>Barcode</th><th>Brand</th><th>Type</th><th>Desc</th><th>Qty</th></tr></thead><tbody>"+rows.map(function(x){
+    var t=x.type||scBucket(x.sku,x.desc,x.masterGroup||"","");
+    return "<tr><td class='c'>"+esc(x.sku)+"</td><td class='c'>"+esc(x.barcode)+"</td><td>"+esc(x.brand)+"</td><td>"+esc(t)+"</td><td>"+esc(x.desc)+"</td><td>"+x.qty+"</td></tr>";
+  }).join("")+"</tbody>";
 }
 function scSaveImport(){
   if(!SC.sess||!SC.imp){toast("ยังไม่มีไฟล์หรือเซสชัน");return;}
   var rows=scImportFiltered();
-  if(!rows.length){toast("ยังไม่ได้เลือกแบรนด์");return;}
-  rows=rows.map(function(x,i){var g=scBucket(x.sku,x.desc,scMasterGroup(x.sku),""); return Object.assign({},x,{line:i+1,group:g,groupOverride:""});});
+  if(!rows.length){toast("ยังไม่ได้เลือกแบรนด์/ประเภท");return;}
+  // Recompute group from master at save; keep avgCost/value for backend sheet columns
+  rows=rows.map(function(x,i){
+    var master=scMasterGroup(x.sku);
+    var g=scBucket(x.sku,x.desc,master,"");
+    return {sku:x.sku,barcode:x.barcode||"",brand:x.brand||"",desc:x.desc||"",qty:Number(x.qty)||0,avgCost:Number(x.avgCost)||0,value:Number(x.value)||0,line:i+1,group:g,groupOverride:""};
+  });
   var brands=SC.imp.selBrands&&SC.imp.selBrands.length?SC.imp.selBrands.slice():[];
-  var payload={type:"soh",sessionNo:SC.sess.sessionNo,sohFile:SC.imp.fileName,sohAsOf:SC.imp.title||SC.sess.countDate,brands:brands,countBrands:brands,rows:rows};
+  var asOf=SC.imp.asOf||SC.imp.title||SC.sess.countDate||"";
+  var payload={type:"soh",sessionNo:SC.sess.sessionNo,sohFile:SC.imp.fileName,sohAsOf:asOf,brands:brands,countBrands:brands,rows:rows};
   SC.pendingSoh=payload;
   SC.sess.soh=rows; SC.sess.brands=brands.join(", "); SC.sess.countBrands=brands.join(", "); SC.sess.sohRows=rows.length; SC.sess.sohQty=rows.reduce(function(n,x){return n+x.qty;},0);
   scNormSohBrands();
-  scPersist();
+  scRebuildSohIndex();
+  SC.imp=null; show($("sc-imap"),false);
+  scPersist(true);
   toast("กำลังบันทึก "+rows.length+" รายการ…");
   scFlush().then(function(){toast("นำเข้าแล้ว "+rows.length+" รายการ"); scWork("over");});
 }
@@ -5923,10 +6204,24 @@ function scNet(){
   return map;
 }
 function scFindSoh(sku, barcode){
-  var soh=(SC.sess&&SC.sess.soh)||[], su=String(sku||"").toUpperCase(), bu=String(barcode||"").toUpperCase();
-  var hit=soh.filter(function(r){return su&&String(r.sku).toUpperCase()===su;})[0];
-  if(hit) return hit;
-  if(bu) return soh.filter(function(r){return String(r.barcode).toUpperCase()===bu;})[0]||null;
+  // When index exists: trust it. SKU miss must NOT fall back to barcode (shared EAN / dropped zeros).
+  if(SC.sohIndex&&window.CatalogCore&&CatalogCore.findSohInIndex){
+    return CatalogCore.findSohInIndex(SC.sohIndex, sku, barcode);
+  }
+  var soh=(SC.sess&&SC.sess.soh)||[], su=String(sku||"").trim().toUpperCase(), bu=String(barcode||"").trim().toUpperCase();
+  if(su){
+    for(var i=0;i<soh.length;i++){
+      if(String(soh[i].sku).toUpperCase()===su) return soh[i];
+    }
+    return null;
+  }
+  if(bu){
+    var hits=[];
+    for(var j=0;j<soh.length;j++){
+      if(String(soh[j].barcode).toUpperCase()===bu) hits.push(soh[j]);
+    }
+    if(hits.length===1) return hits[0];
+  }
   return null;
 }
 function scScanCode(text){
@@ -6013,23 +6308,40 @@ function scPick(res, onPick){
 }
 function scAccept(c, raw, opt){
   opt=opt||{};
-  var rec={eventId:uid(),kind:"count",refEventId:"",ts:scTime(),user:scBy(),location:($("sc-loc")&&$("sc-loc").value.trim())||SC.loc,mode:SC.mode,scanned:raw,sku:c.sku||"",barcode:c.barcode||"",desc:c.desc||"",qty:1,flag:opt.flag||(!c.sku?"NOT IN MASTER":"")};
+  var rec={eventId:uid(),kind:"count",refEventId:"",ts:scTime(),user:scBy(),location:($("sc-loc")&&$("sc-loc").value.trim())||SC.loc,mode:SC.mode,scanned:raw,sku:c.sku||"",barcode:c.barcode||"",desc:c.desc||"",qty:1,flag:opt.flag||(!c.sku?"NOT IN MASTER":""),group:c.group||""};
+  SC.lastScanSku=String(rec.sku||rec.scanned||"").trim().toUpperCase();
+  SC.scrollPinAfterScan=true;
   if(SC.mode==="key"){SC.stage=rec;scRenderStage();return;}
   scQueueLines([rec]);
   scMarkAccepted(raw);
-  toast((rec.sku||rec.scanned)+" +1");
+  var after=scCountedOf(rec.sku||rec.scanned);
+  var st=scSohStatusFor(rec.sku, rec.barcode||raw, after);
+  toast((rec.sku||rec.scanned)+" +1 · "+st.text, st.status==="over"||st.status==="missing"||st.status==="neg"?"warn":"ok");
 }
 function scRenderStage(){
   var el=$("sc-stage"); if(!el) return;
   if(!SC.stage){show(el,false);return;}
   var s=SC.stage;
+  var already=scCountedOf(s.sku||s.scanned);
+  var st=scSohStatusFor(s.sku, s.barcode||s.scanned, already);
+  var g=scBucket(s.sku,s.desc,s.group||scMasterGroup(s.sku),"");
   show(el,true);
-  el.innerHTML='<div class="nm">'+esc(s.sku||s.scanned)+" · "+esc(s.desc||"ไม่พบในมาสเตอร์")+'</div><div style="margin-top:6px">จำนวน <input id="sc-qty" type="number" inputmode="numeric" value="" style="width:100px;font-size:20px;font-weight:700"></div><div class="sc-pad">'+[1,2,3,4,5,6,7,8,9,"⌫",0,"Enter"].map(function(k){return '<button type="button" data-k="'+k+'"'+(k==="Enter"?' class="ok"':"")+">"+k+"</button>";}).join("")+"</div><button type='button' class='btn2' id='sc-stage-x' style='margin-top:8px;width:100%'>ยกเลิก</button>";
+  el.innerHTML='<div class="nm">'+esc(s.sku||s.scanned)+" · "+esc(s.desc||"ไม่พบในมาสเตอร์")+' <span class="sc-gchip">'+esc(g)+'</span></div>'+
+    '<div class="sc-soh '+esc(st.className)+'" id="sc-stage-soh">'+esc(st.text)+'</div>'+
+    '<div style="margin-top:6px">จำนวน <input id="sc-qty" type="number" inputmode="numeric" value="" style="width:100px;font-size:20px;font-weight:700"></div><div class="sc-pad">'+[1,2,3,4,5,6,7,8,9,"⌫",0,"Enter"].map(function(k){return '<button type="button" data-k="'+k+'"'+(k==="Enter"?' class="ok"':"")+">"+k+"</button>";}).join("")+"</div><button type='button' class='btn2' id='sc-stage-x' style='margin-top:8px;width:100%'>ยกเลิก</button>";
   var inp=$("sc-qty"); inp.focus();
+  function refreshPreview(){
+    var typed=Number(inp.value)||0;
+    var preview=scSohStatusFor(s.sku, s.barcode||s.scanned, already+typed);
+    var sohEl=$("sc-stage-soh");
+    if(sohEl){ sohEl.className="sc-soh "+preview.className; sohEl.textContent=preview.text+(typed?(" (รวมคีย์ +"+typed+")"):""); }
+  }
   function commit(){
     var n=Number(inp.value); if(!isFinite(n)||n===0){toast("ใส่จำนวน");return;}
     var rec=Object.assign({},SC.stage,{qty:n,eventId:uid(),ts:scTime()});
     SC.stage=null; show(el,false);
+    SC.lastScanSku=String(rec.sku||rec.scanned||"").trim().toUpperCase();
+    SC.scrollPinAfterScan=true;
     scQueueLines([rec]);
     scMarkAccepted(rec.scanned);
     toast((rec.sku||rec.scanned)+" × "+n);
@@ -6038,31 +6350,63 @@ function scRenderStage(){
     var b=e.target.closest("button"); if(!b) return;
     var k=b.getAttribute("data-k");
     if(k==="Enter"){commit();return;}
-    if(k==="⌫"){inp.value=String(inp.value||"").slice(0,-1);return;}
+    if(k==="⌫"){inp.value=String(inp.value||"").slice(0,-1);refreshPreview();return;}
     inp.value=String(inp.value||"")+k;
+    refreshPreview();
   };
+  inp.oninput=refreshPreview;
   inp.onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();commit();}};
   $("sc-stage-x").onclick=function(){SC.stage=null;show(el,false);scUnlockScan();};
+}
+function scLineHtml(r, pinned){
+  var bucket=scRowBucket(r);
+  var st=scSohStatusFor(r.sku, r.barcode, r.qty);
+  return '<div class="sc-line'+(pinned?" sc-line-pin":"")+'" data-sku="'+esc(r.sku||r.barcode)+'"><div class="d"><div class="sku">'+esc(r.sku||r.barcode)+(r.flag?'<span class="sc-flag">'+esc(r.flag)+"</span>":"")+(pinned?'<span class="sc-flag" style="background:#8b0f14">ล่าสุด</span>':"")+' <span class="sc-gchip">'+esc(bucket)+"</span></div><div>"+esc(r.desc||"")+'</div><div class="sc-soh '+esc(st.className)+'">'+esc(st.text)+'</div><div class="bx-m">'+esc(r.brand||"")+(r.location?" · "+esc(r.location):"")+'</div></div><div class="q">'+r.qty+'</div><div><button type="button" class="pk-ib sc-ed">แก้</button> <button type="button" class="pk-ib sc-rm">ลบ</button><div><select class="sc-ov" data-sku="'+esc(r.sku)+'"><option value="">'+bucket+'</option><option value="STOCK">Stock</option><option value="TESTER">Tester</option><option value="GWPS">GWPs</option><option value="OTH">OTH</option></select></div></div></div>';
 }
 function scRenderCount(){
   if(!SC.sess) return;
   [].forEach.call($("sc-mode").querySelectorAll("button"),function(b){b.classList.toggle("on",b.getAttribute("data-m")===SC.mode);});
   scRenderFilt();
   scRenderStage();
-  var net=scNet(), soh=(SC.sess.soh||[]), rows=[];
+  var net=scNet(), rows=[];
   Object.keys(net).forEach(function(k){
-    var n=net[k], rec=scFindSoh(n.sku,n.barcode)||{sku:n.sku,barcode:n.barcode,desc:n.desc,brand:"",qty:0};
-    var row={sku:n.sku||rec.sku,barcode:n.barcode||rec.barcode,desc:n.desc||rec.desc,brand:rec.brand||"",group:rec.group,groupOverride:rec.groupOverride,qty:n.qty,flag:n.flag,location:n.location};
-    if(scPassFilters(row)&&n.qty!==0&&scZeroOk({pos:Number(rec.qty)||0,counted:n.qty})) rows.push(row);
+    var n=net[k], rec=scFindSoh(n.sku,"");
+    var row={sku:n.sku||"",barcode:n.barcode||(rec&&rec.barcode)||"",desc:n.desc||(rec&&rec.desc)||"",brand:(rec&&rec.brand)||"",group:rec&&rec.group,groupOverride:rec&&rec.groupOverride,qty:n.qty,flag:n.flag,location:n.location,pos:rec?Number(rec.qty)||0:0,inSoh:!!rec};
+    if(scPassFilters(row)&&n.qty!==0&&scZeroOk({pos:row.pos,counted:n.qty})) rows.push(row);
   });
   rows.sort(function(a,b){return String(a.sku||a.barcode).localeCompare(String(b.sku||b.barcode));});
   var tot=rows.reduce(function(n,r){return n+r.qty;},0);
   $("sc-ctot").textContent=rows.length+" รายการ · นับได้ "+tot+" ชิ้น";
   var uns=(SC.queue||[]).reduce(function(n,q){return n+((q.lines||[]).length);},0)+(SC.pendingSoh?1:0);
   $("sc-unsync").textContent=uns?("รอซิงก์ "+uns):"";
-  $("sc-lines").innerHTML=rows.length?rows.map(function(r){
-    return '<div class="sc-line" data-sku="'+esc(r.sku||r.barcode)+'"><div class="d"><div class="sku">'+esc(r.sku||r.barcode)+(r.flag?'<span class="sc-flag">'+esc(r.flag)+"</span>":"")+"</div><div>"+esc(r.desc||"")+'</div><div class="bx-m">'+esc(r.brand||"")+" · "+scRowBucket(r)+(r.location?" · "+esc(r.location):"")+'</div></div><div class="q">'+r.qty+'</div><div><button type="button" class="pk-ib sc-ed">แก้</button> <button type="button" class="pk-ib sc-rm">ลบ</button><div><select class="sc-ov" data-sku="'+esc(r.sku)+'"><option value="">'+scRowBucket(r)+'</option><option value="STOCK">Stock</option><option value="TESTER">Tester</option><option value="GWPS">GWPs</option><option value="OTH">OTH</option></select></div></div></div>';
-  }).join(""):'<div class="sc-empty">ยังไม่มีรายการนับ — สแกนบาร์โค้ดหรือพิมพ์รหัส</div>';
+  var lim=SC.lineLimit||80;
+  var lastKey=String(SC.lastScanSku||"").toUpperCase();
+  var pinIdx=-1;
+  if(lastKey){
+    for(var i=0;i<rows.length;i++){
+      if(String(rows[i].sku||rows[i].barcode||"").toUpperCase()===lastKey){ pinIdx=i; break; }
+    }
+  }
+  var html="";
+  if(!rows.length){
+    html='<div class="sc-empty">ยังไม่มีรายการนับ — สแกนบาร์โค้ดหรือพิมพ์รหัส</div>';
+  }else if(pinIdx>=lim){
+    // Beyond render cap: pin last-scanned at top so it stays visible + tappable
+    html+=scLineHtml(rows[pinIdx], true);
+    html+=rows.slice(0,lim).map(function(r){return scLineHtml(r, false);}).join("");
+  }else{
+    html+=rows.slice(0,lim).map(function(r,idx){return scLineHtml(r, idx===pinIdx);}).join("");
+  }
+  if(rows.length>lim) html+='<button type="button" class="sc-more" id="sc-lines-more">แสดงเพิ่ม · Show more ('+(rows.length-lim)+' เหลือ)</button>';
+  $("sc-lines").innerHTML=html;
+  var more=$("sc-lines-more");
+  if(more) more.onclick=function(){SC.lineLimit=(SC.lineLimit||80)+80;scRenderCount();};
+  // Scroll to pin only right after a scan — not after edit / pull / filter
+  if(SC.scrollPinAfterScan){
+    SC.scrollPinAfterScan=false;
+    var pinEl=$("sc-lines")&&$("sc-lines").querySelector(".sc-line-pin");
+    if(pinEl) try{pinEl.scrollIntoView({block:"nearest",behavior:"smooth"});}catch(e){}
+  }
 }
 function scLineClick(e){
   var line=e.target.closest(".sc-line"); if(!line) return;
@@ -6099,26 +6443,31 @@ function scVoidSku(sku){
 }
 function scReconcile(allRows){
   var soh=(SC.sess&&SC.sess.soh)||[], net=scNet(), seen={}, rows=[];
-  function push(rec, n){
+  function push(rec, n, inSoh){
     var sku=rec.sku||rec.SKU||(n&&n.sku)||"", barcode=rec.barcode||(n&&n.barcode)||"", desc=rec.desc||rec.Description||(n&&n.desc)||"", brand=scBrandOf(rec);
-    var pos=Number(rec.qty)||0, counted=n?n.qty:0, diff=counted-pos;
-    var st=(!rec.sku&&n&&!scFindSoh(n.sku,n.barcode))||(sku&&!soh.some(function(s){return String(s.sku).toUpperCase()===String(sku).toUpperCase();}))?"Not in POS":(counted===0?"Not counted":(diff===0?"Match":(diff<0?"Short":"Over")));
-    var row={sku:sku,barcode:barcode,brand:brand,desc:desc,pos:pos,counted:counted,diff:diff,status:st,group:rec.group,groupOverride:rec.groupOverride,location:n?n.location:""};
+    var pos=Number(rec.qty)||0, counted=n?n.qty:0;
+    // diff always counted-pos (matches scOverSum / export); neg POS → Over with +|pos| when uncounted
+    var ds=window.CatalogCore&&CatalogCore.stockCountReconcileDiffStatus
+      ?CatalogCore.stockCountReconcileDiffStatus(pos, counted, inSoh)
+      :{diff:counted-pos,status:!inSoh?"Not in POS":(pos<0?(counted-pos===0?"Match":(counted-pos<0?"Short":"Over")):(counted===0?"Not counted":(counted-pos===0?"Match":(counted-pos<0?"Short":"Over"))))};
+    var row={sku:sku,barcode:barcode,brand:brand,desc:desc,pos:pos,counted:counted,diff:ds.diff,status:ds.status,group:rec.group,groupOverride:rec.groupOverride,location:n?n.location:""};
     if(!allRows&&!scPassFilters(row)) return;
     rows.push(row);
   }
   soh.forEach(function(r){
     var k=String(r.sku).toUpperCase(); seen[k]=1;
-    push(r, net[k]);
+    push(r, net[k], true);
   });
   Object.keys(net).forEach(function(k){
     if(seen[k]) return;
-    push({sku:net[k].sku,barcode:net[k].barcode,desc:net[k].desc,brand:"",qty:0}, net[k]);
+    // SKU-only: never invent POS from another SKU's shared barcode
+    push({sku:net[k].sku,barcode:net[k].barcode,desc:net[k].desc,brand:"",qty:0}, net[k], false);
   });
   return rows;
 }
 function scRenderRec(){
   SC.rfilt=SC.rfilt||"All";
+  scRenderFilt();
   var all=scReconcile();
   var filt={All:function(){return true;},Short:function(r){return r.status==="Short";},Over:function(r){return r.status==="Over";},Match:function(r){return r.status==="Match";},"Not in POS":function(r){return r.status==="Not in POS";},"Not counted":function(r){return r.status==="Not counted";}};
   $("sc-rfilt").innerHTML=Object.keys(filt).map(function(k){return '<button type="button" data-f="'+k+'"'+(SC.rfilt===k?' class="on"':"")+">"+k+"</button>";}).join("");
@@ -6127,11 +6476,18 @@ function scRenderRec(){
   var short=all.filter(function(r){return r.status==="Short";}).reduce(function(n,r){return n+r.diff;},0);
   var over=all.filter(function(r){return r.status==="Over";}).reduce(function(n,r){return n+r.diff;},0);
   $("sc-rtot").innerHTML="<span>"+rows.length+" แถว</span><span>POS "+all.reduce(function(n,r){return n+r.pos;},0)+" · นับ "+all.reduce(function(n,r){return n+r.counted;},0)+" · ขาด "+short+" · เกิน +"+over+"</span>";
-  $("sc-rtable").innerHTML="<thead><tr><th>SKU</th><th>Desc</th><th>POS</th><th>นับ</th><th>Diff</th></tr></thead><tbody>"+rows.map(function(r){
+  var lim=SC.lineLimit||80;
+  var showRows=rows.slice(0,lim);
+  var body=showRows.map(function(r){
     var cls=r.diff<0?"neg":(r.diff>0?"pos":"");
     var d=r.diff>0?("+"+r.diff):String(r.diff);
-    return "<tr><td class=\"c\">"+esc(r.sku)+"</td><td>"+esc(r.desc)+"</td><td>"+r.pos+"</td><td>"+r.counted+"</td><td class=\"diff "+cls+"\">"+d+"</td></tr>";
-  }).join("")+"</tbody>";
+    var bucket=scRowBucket(r);
+    return "<tr><td class=\"c\">"+esc(r.sku)+' <span class="sc-gchip">'+esc(bucket)+"</span></td><td>"+esc(r.desc)+"</td><td>"+r.pos+"</td><td>"+r.counted+"</td><td class=\"diff "+cls+"\">"+d+"</td></tr>";
+  }).join("");
+  if(rows.length>lim) body+='<tr><td colspan="5"><button type="button" class="sc-more" id="sc-rec-more">แสดงเพิ่ม · Show more ('+(rows.length-lim)+')</button></td></tr>';
+  $("sc-rtable").innerHTML="<thead><tr><th>SKU</th><th>Desc</th><th>POS</th><th>นับ</th><th>Diff</th></tr></thead><tbody>"+body+"</tbody>";
+  var more=$("sc-rec-more");
+  if(more) more.onclick=function(){SC.lineLimit=(SC.lineLimit||80)+80;scRenderRec();};
 }
 function scRenderLog(){
   var lines=((SC.sess&&SC.sess.lines)||[]).slice().reverse();

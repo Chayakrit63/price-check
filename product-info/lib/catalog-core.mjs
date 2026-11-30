@@ -19,7 +19,61 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261127m";
+export var VERSION = "20261127n";
+
+/**
+ * Fixed-window throttle decision for persist/flush.
+ * Never restart a pending timer — if one is already scheduled, skip.
+ * Force → write immediately (caller clears timer).
+ * @param {boolean} timerPending
+ * @param {boolean} [force]
+ * @returns {"write-now"|"skip"|"schedule"}
+ */
+export function fixedWindowThrottleAction(timerPending, force) {
+  if (force) return "write-now";
+  if (timerPending) return "skip";
+  return "schedule";
+}
+
+/**
+ * After scFlush finishes, retry if lines/SOH arrived during the sync.
+ * @param {Array<{lines?: any[]}>|null|undefined} queue
+ * @param {any} pendingSoh
+ * @returns {boolean}
+ */
+export function stockCountFlushNeedsRetry(queue, pendingSoh) {
+  if (pendingSoh) return true;
+  return (queue || []).some(function (q) {
+    return q && q.lines && q.lines.length;
+  });
+}
+
+/**
+ * Reconcile diff + status for one SOH/count row.
+ * diff is always counted - pos (matches scOverSum / export).
+ * Negative POS is never "Not counted" — uncounted neg POS is Over with +|pos|.
+ * @param {number} pos
+ * @param {number} counted
+ * @param {boolean} inSoh
+ * @returns {{diff:number,status:string}}
+ */
+export function stockCountReconcileDiffStatus(pos, counted, inSoh) {
+  var p = Number(pos);
+  if (!isFinite(p)) p = 0;
+  var c = Number(counted) || 0;
+  if (!inSoh) return { diff: c, status: "Not in POS" };
+  var diff = c - p;
+  if (p < 0) {
+    return {
+      diff: diff,
+      status: diff === 0 ? "Match" : diff < 0 ? "Short" : "Over",
+    };
+  }
+  if (c === 0) return { diff: diff, status: "Not counted" };
+  if (diff === 0) return { diff: diff, status: "Match" };
+  if (diff < 0) return { diff: diff, status: "Short" };
+  return { diff: diff, status: "Over" };
+}
 
 /**
  * Strong tester signals that may override a master group of STOCK
@@ -1167,6 +1221,371 @@ export function parsePosInventoryAoa(aoa, fileName) {
     zeroSkipped: zeroSkipped,
     noSku: noSku,
   };
+}
+
+var SC_SOH_HEADERS = {
+  sku: POS_SOH_HEADERS.sku,
+  barcode: POS_SOH_HEADERS.barcode,
+  brand: ["หมวดหมู่", "brand", "category", "หมวด"],
+  desc: POS_SOH_HEADERS.desc,
+  qty: POS_SOH_HEADERS.qty,
+  avgCost: ["ราคาทุนเฉลี่ย", "avg cost", "average cost", "cost"],
+  value: ["มูลค่ารวม", "value", "amount", "มูลค่า"],
+};
+
+function guessStockCountSohMap(header) {
+  var map = {};
+  var used = {};
+  Object.keys(SC_SOH_HEADERS).forEach(function (k) {
+    for (var i = 0; i < header.length; i++) {
+      if (used[i]) continue;
+      var h = sohNormHeader(header[i]);
+      if (
+        SC_SOH_HEADERS[k].some(function (a) {
+          return h === a || h.indexOf(a) >= 0;
+        })
+      ) {
+        map[k] = i;
+        used[i] = 1;
+        return;
+      }
+    }
+  });
+  return map;
+}
+
+/**
+ * Parse Stock Count POS SOH AOA: drop qty===0 (keep negatives), strip ticks,
+ * prefer timestamp cell (row1 col E) as asOf.
+ */
+export function parseStockCountSohAoa(aoa, fileName) {
+  var rows = aoa || [];
+  var headerI = -1;
+  var i;
+  for (i = 0; i < Math.min(rows.length, 12); i++) {
+    var joined = (rows[i] || []).map(sohNormHeader).join("|");
+    if (/รหัสสินค้า|barcode|\bsku\b/.test(joined) && /จำนวน|qty|soh|on hand/.test(joined)) {
+      headerI = i;
+      break;
+    }
+  }
+  if (headerI < 0) {
+    return {
+      ok: false,
+      error: "ไม่พบแถวหัวตาราง SKU/จำนวน",
+      fileName: fileName || "",
+      title: "",
+      reportName: "",
+      asOf: "",
+      rows: [],
+      brands: [],
+      brandCounts: {},
+      header: [],
+      map: {},
+      skuCount: 0,
+      pcs: 0,
+      zeroSkipped: 0,
+      issues: { noSku: 0, badQty: 0 },
+    };
+  }
+  var header = (rows[headerI] || []).map(function (h) {
+    return String(h || "")
+      .replace(/\s+/g, " ")
+      .trim();
+  });
+  var titleRow = headerI > 0 ? rows[0] || [] : [];
+  var meta = extractPosSohMeta(titleRow, titleRow[4]);
+  var map = guessStockCountSohMap(header);
+  var out = [];
+  var brands = {};
+  var pcs = 0;
+  var zeroSkipped = 0;
+  var issues = { noSku: 0, badQty: 0 };
+  for (i = headerI + 1; i < rows.length; i++) {
+    var r = rows[i] || [];
+    function cell(k) {
+      return map[k] == null ? "" : stripLeadingTick(r[map[k]]);
+    }
+    var sku = cell("sku");
+    var barcode = cell("barcode");
+    var desc = cell("desc");
+    var brand = cell("brand");
+    var qtyS = cell("qty");
+    var qty = Number(String(qtyS).replace(/,/g, ""));
+    if (!sku && !barcode && !desc) continue;
+    if (!sku) issues.noSku++;
+    if (!isFinite(qty)) {
+      qty = 0;
+      issues.badQty++;
+    }
+    if (qty === 0) {
+      zeroSkipped++;
+      continue;
+    }
+    if (brand) brands[brand] = (brands[brand] || 0) + 1;
+    pcs += qty;
+    out.push({
+      sku: sku,
+      barcode: barcode,
+      brand: brand,
+      desc: desc,
+      qty: qty,
+      avgCost: Number(String(cell("avgCost")).replace(/,/g, "")) || 0,
+      value: Number(String(cell("value")).replace(/,/g, "")) || 0,
+      line: out.length + 1,
+    });
+  }
+  var brandList = Object.keys(brands).sort(function (a, b) {
+    return brands[b] - brands[a] || a.localeCompare(b);
+  });
+  return {
+    ok: true,
+    fileName: fileName || "",
+    title: meta.title,
+    reportName: meta.reportName,
+    asOf: meta.asOf || "",
+    header: header,
+    map: map,
+    rows: out,
+    brands: brandList,
+    brandCounts: brands,
+    issues: issues,
+    headerIndex: headerI,
+    skuCount: out.length,
+    pcs: pcs,
+    zeroSkipped: zeroSkipped,
+    // In-memory only (not persisted): full AOA so column remap can rebuild
+    rawRows: rows,
+  };
+}
+
+/**
+ * O(1) SOH lookup index by SKU and barcode (uppercased).
+ * byBarcode[bc] is always an array (shared EANs may map to several SKUs).
+ */
+export function buildSohLookupIndex(sohRows) {
+  var bySku = Object.create(null);
+  var byBarcode = Object.create(null);
+  (sohRows || []).forEach(function (r) {
+    if (!r) return;
+    var sku = String(r.sku || r.SKU || "")
+      .trim()
+      .toUpperCase();
+    var bc = String(r.barcode || r.Barcode || r.ean || r.EAN || "")
+      .trim()
+      .toUpperCase();
+    if (sku && !bySku[sku]) bySku[sku] = r;
+    if (bc) {
+      if (!byBarcode[bc]) byBarcode[bc] = [];
+      byBarcode[bc].push(r);
+    }
+  });
+  return { bySku: bySku, byBarcode: byBarcode };
+}
+
+/**
+ * Lookup SOH row. When SKU is known, never fall back to barcode
+ * (POS-0 SKUs dropped from SOH must not inherit another SKU's qty).
+ * Barcode fallback only when sku is empty; unique barcode → that row,
+ * shared barcode → null (caller uses picker).
+ */
+export function findSohInIndex(index, sku, barcode) {
+  if (!index) return null;
+  var su = String(sku || "")
+    .trim()
+    .toUpperCase();
+  if (su) return index.bySku[su] || null;
+  var bu = String(barcode || "")
+    .trim()
+    .toUpperCase();
+  if (!bu) return null;
+  var list = index.byBarcode[bu];
+  if (!list || !list.length) return null;
+  if (list.length === 1) return list[0];
+  return null;
+}
+
+/**
+ * Net counted qty per SKU from stock-count event lines (voids subtract).
+ * @returns {Record<string, number>}
+ */
+export function stockCountCountedMap(lines) {
+  var map = Object.create(null);
+  (lines || []).forEach(function (l) {
+    var k = String((l && (l.sku || l.scanned)) || "")
+      .trim()
+      .toUpperCase();
+    if (!k) return;
+    map[k] = (map[k] || 0) + (Number(l.qty) || 0);
+  });
+  return map;
+}
+
+/**
+ * Apply one event onto a counted map (mutates + returns map).
+ */
+export function stockCountApplyCountedDelta(map, line) {
+  map = map || Object.create(null);
+  var k = String((line && (line.sku || line.scanned)) || "")
+    .trim()
+    .toUpperCase();
+  if (!k) return map;
+  map[k] = (map[k] || 0) + (Number(line.qty) || 0);
+  return map;
+}
+
+/**
+ * Realtime Stock Count POS vs counted status (grey/green/red/amber/yellow).
+ * Negative POS (uncounted) → amber "POS −n (ติดลบ)", not red over.
+ * Over = counted > POS only when POS >= 0; any count vs negative POS is
+ * labeled as over relative to 0 with a clear ติดลบ note.
+ * @param {number} posQty
+ * @param {number} countedQty
+ * @param {{ missing?: boolean }} [opts]
+ */
+export function formatStockCountSohStatus(posQty, countedQty, opts) {
+  opts = opts || {};
+  var counted = Number(countedQty) || 0;
+  if (opts.missing) {
+    return {
+      status: "missing",
+      pos: 0,
+      counted: counted,
+      left: -counted,
+      over: counted > 0 ? counted : 0,
+      text: "⚠ ไม่มีใน POS · นับแล้ว " + counted,
+      className: "miss",
+    };
+  }
+  var pos = Number(posQty);
+  if (!isFinite(pos)) pos = 0;
+  if (pos < 0) {
+    // Unicode minus so UI shows "POS −2 (ติดลบ)" not ASCII hyphen
+    var posLabel = "POS \u2212" + Math.abs(pos) + " (ติดลบ)";
+    var negDiff = counted - pos; // matches reconcile / scOverSum (e.g. −2→3 = +5)
+    if (counted === 0) {
+      return {
+        status: "neg",
+        pos: pos,
+        counted: 0,
+        left: -negDiff,
+        over: negDiff,
+        text: posLabel,
+        className: "miss",
+      };
+    }
+    return {
+      status: "over",
+      pos: pos,
+      counted: counted,
+      left: -negDiff,
+      over: negDiff,
+      text: posLabel + " · นับแล้ว " + counted + " · เกิน " + negDiff,
+      className: "over",
+    };
+  }
+  var diff = counted - pos;
+  if (diff > 0) {
+    return {
+      status: "over",
+      pos: pos,
+      counted: counted,
+      left: -diff,
+      over: diff,
+      text: "POS " + pos + " · นับแล้ว " + counted + " · เกิน " + diff,
+      className: "over",
+    };
+  }
+  if (diff === 0 && (pos !== 0 || counted !== 0)) {
+    return {
+      status: "done",
+      pos: pos,
+      counted: counted,
+      left: 0,
+      over: 0,
+      text: "✓ POS " + pos + " · นับแล้ว " + counted + " · เหลือ 0",
+      className: "done",
+    };
+  }
+  return {
+    status: "ok",
+    pos: pos,
+    counted: counted,
+    left: pos - counted,
+    over: 0,
+    text: "POS " + pos + " · นับแล้ว " + counted + " · เหลือ " + (pos - counted),
+    className: "ok",
+  };
+}
+
+/** Type chip counts for Stock Count import rows (sku + pcs). */
+export function stockCountImportTypeCounts(rows, bucketFn) {
+  bucketFn = bucketFn || rowTypeBucket;
+  var out = {
+    ALL: { sku: 0, qty: 0 },
+    STOCK: { sku: 0, qty: 0 },
+    TESTER: { sku: 0, qty: 0 },
+    GWPS: { sku: 0, qty: 0 },
+    OTH: { sku: 0, qty: 0 },
+  };
+  (rows || []).forEach(function (r) {
+    if (!r) return;
+    var q = Number(r.qty) || 0;
+    out.ALL.sku++;
+    out.ALL.qty += q;
+    var t = String(
+      r.type ||
+        bucketFn({
+          sku: r.sku,
+          desc: r.desc,
+          group: r.group || r.masterGroup || "",
+          groupOverride: r.groupOverride || "",
+        }) ||
+        "STOCK"
+    ).toUpperCase();
+    if (t === "OTHER") t = "OTH";
+    if (!out[t]) t = "OTH";
+    out[t].sku++;
+    out[t].qty += q;
+  });
+  return out;
+}
+
+/**
+ * Filter Stock Count import rows by selected brands + typeCat.
+ * Empty selBrands with brandsPresent=false → all rows.
+ */
+export function filterStockCountImportRows(rows, opts) {
+  opts = opts || {};
+  var tc = String(opts.typeCat || "ALL")
+    .trim()
+    .toUpperCase();
+  if (tc === "OTHER") tc = "OTH";
+  var sel = opts.selBrands;
+  var brandFilter = Array.isArray(sel) && sel.length > 0;
+  var allow = {};
+  if (brandFilter) sel.forEach(function (b) {
+    allow[String(b)] = 1;
+  });
+  var bucketFn = opts.bucketFn || rowTypeBucket;
+  return (rows || []).filter(function (r) {
+    if (brandFilter && !allow[r.brand]) return false;
+    if (tc && tc !== "ALL") {
+      var t = String(
+        r.type ||
+          bucketFn({
+            sku: r.sku,
+            desc: r.desc,
+            group: r.group || r.masterGroup || "",
+            groupOverride: r.groupOverride || "",
+          }) ||
+          "STOCK"
+      ).toUpperCase();
+      if (t === "OTHER") t = "OTH";
+      if (t !== tc) return false;
+    }
+    return true;
+  });
 }
 
 /** Map packing lines → { SKU_UPPER: totalQty } across all boxes. */
@@ -3094,6 +3513,9 @@ export function formatSohChip(asOf, skuCount) {
 if (typeof window !== "undefined") {
   window.CatalogCore = {
     VERSION: VERSION,
+    fixedWindowThrottleAction: fixedWindowThrottleAction,
+    stockCountFlushNeedsRetry: stockCountFlushNeedsRetry,
+    stockCountReconcileDiffStatus: stockCountReconcileDiffStatus,
     itemTypeBucket: itemTypeBucket,
     rowTypeBucket: rowTypeBucket,
     lookupMasterForSohRow: lookupMasterForSohRow,
@@ -3135,6 +3557,14 @@ if (typeof window !== "undefined") {
     stripLeadingTick: stripLeadingTick,
     extractPosSohMeta: extractPosSohMeta,
     parsePosInventoryAoa: parsePosInventoryAoa,
+    parseStockCountSohAoa: parseStockCountSohAoa,
+    buildSohLookupIndex: buildSohLookupIndex,
+    findSohInIndex: findSohInIndex,
+    stockCountCountedMap: stockCountCountedMap,
+    stockCountApplyCountedDelta: stockCountApplyCountedDelta,
+    formatStockCountSohStatus: formatStockCountSohStatus,
+    stockCountImportTypeCounts: stockCountImportTypeCounts,
+    filterStockCountImportRows: filterStockCountImportRows,
     packingSkuQtyMap: packingSkuQtyMap,
     sohMapFromRows: sohMapFromRows,
     packingSohCheck: packingSohCheck,

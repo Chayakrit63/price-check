@@ -40,6 +40,17 @@ import {
   stripLeadingTick,
   extractPosSohMeta,
   parsePosInventoryAoa,
+  parseStockCountSohAoa,
+  buildSohLookupIndex,
+  findSohInIndex,
+  fixedWindowThrottleAction,
+  stockCountFlushNeedsRetry,
+  stockCountReconcileDiffStatus,
+  stockCountCountedMap,
+  stockCountApplyCountedDelta,
+  formatStockCountSohStatus,
+  stockCountImportTypeCounts,
+  filterStockCountImportRows,
   packingSkuQtyMap,
   sohMapFromRows,
   packingSohCheck,
@@ -165,7 +176,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261127m");
+  assert.equal(VERSION, "20261127n");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -735,6 +746,168 @@ test("POS SOH parse: apostrophe strip, qty!=0, header/as-of", () => {
   assert.equal(r.rows[1].sku, "H0D7020000");
 });
 
+test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status", () => {
+  var aoa = [
+    ["รายงานสินค้าคงคลัง : 30/11/2026", "", "", "", "30/11/2026 13:26"],
+    ["รหัสสินค้า", "รหัสบาร์โค้ด", "ชื่อสินค้า", "จำนวนสินค้าคงเหลือ", "ราคาทุนเฉลี่ย", "มูลค่ารวม"],
+    ["'SKU1", "'111", "Saleable EDT", "5", "1", "5"],
+    ["'SKU0", "'000", "Zero row", "0", "1", "0"],
+    ["'SKU-NEG", "'999", "Neg POS", "-2", "1", "-2"],
+    ["'T-SKU", "'222", "EDT TESTER 50ML", "3", "1", "3"],
+    ["'GWP1", "'333", "TOTE BAG GWP", "10", "1", "10"],
+  ];
+  var r = parseStockCountSohAoa(aoa, "export_inventory_summary_all_20261130.xlsx");
+  assert.equal(r.ok, true);
+  assert.equal(r.asOf, "30/11/2026 13:26");
+  assert.equal(r.zeroSkipped, 1);
+  assert.equal(r.skuCount, 4);
+  assert.equal(r.pcs, 5 + -2 + 3 + 10);
+  assert.ok(r.rows.every(function (x) {
+    return x.qty !== 0;
+  }));
+  assert.equal(r.rows.filter(function (x) {
+    return x.sku === "SKU-NEG";
+  })[0].qty, -2);
+  assert.equal(r.rows[0].sku, "SKU1");
+
+  // Assign types like the UI
+  r.rows.forEach(function (x) {
+    x.type = itemTypeBucket(x.sku, x.desc, /TESTER/.test(x.desc) ? "TESTER" : /GWP/.test(x.desc) ? "GWP" : "STOCK", "");
+  });
+  var counts = stockCountImportTypeCounts(r.rows);
+  assert.equal(counts.ALL.sku, 4);
+  assert.ok(counts.TESTER.sku >= 1);
+  assert.ok(counts.GWPS.sku >= 1);
+  assert.ok(counts.STOCK.sku >= 1);
+
+  var testers = filterStockCountImportRows(r.rows, { typeCat: "TESTER" });
+  assert.ok(testers.every(function (x) {
+    return x.type === "TESTER";
+  }));
+  assert.equal(testers.length, counts.TESTER.sku);
+
+  var idx = buildSohLookupIndex(r.rows);
+  assert.equal(findSohInIndex(idx, "SKU1", "").qty, 5);
+  assert.equal(findSohInIndex(idx, "", "222").sku, "T-SKU");
+  assert.equal(findSohInIndex(idx, "MISSING", "000"), null);
+
+  var counted = stockCountCountedMap([
+    { sku: "SKU1", qty: 2 },
+    { sku: "SKU1", qty: 1 },
+    { sku: "MISS", qty: 4 },
+    { sku: "SKU1", qty: -1, kind: "void" },
+  ]);
+  assert.equal(counted.SKU1, 2);
+  assert.equal(counted.MISS, 4);
+  stockCountApplyCountedDelta(counted, { sku: "SKU1", qty: 1 });
+  assert.equal(counted.SKU1, 3);
+
+  var partial = formatStockCountSohStatus(5, 3);
+  assert.equal(partial.status, "ok");
+  assert.match(partial.text, /เหลือ 2/);
+  assert.equal(partial.className, "ok");
+
+  var done = formatStockCountSohStatus(5, 5);
+  assert.equal(done.status, "done");
+  assert.equal(done.className, "done");
+
+  var over = formatStockCountSohStatus(5, 7);
+  assert.equal(over.status, "over");
+  assert.match(over.text, /เกิน 2/);
+  assert.equal(over.className, "over");
+
+  var miss = formatStockCountSohStatus(0, 4, { missing: true });
+  assert.equal(miss.status, "missing");
+  assert.match(miss.text, /ไม่มีใน POS/);
+  assert.equal(miss.className, "miss");
+
+  // Negative POS uncounted → amber label, not red "เกิน"
+  var neg0 = formatStockCountSohStatus(-2, 0);
+  assert.equal(neg0.status, "neg");
+  assert.equal(neg0.className, "miss");
+  assert.equal(neg0.text, "POS \u22122 (ติดลบ)");
+  assert.equal(neg0.over, 2); // counted - pos = +2
+  assert.ok(!/เกิน/.test(neg0.text));
+
+  var negOver = formatStockCountSohStatus(-2, 3);
+  assert.equal(negOver.status, "over");
+  assert.equal(negOver.over, 5); // 3 - (−2) = +5
+  assert.match(negOver.text, /ติดลบ/);
+  assert.match(negOver.text, /เกิน 5/);
+
+  // Lightweight payload: only non-zero rows (616-like vs 14404)
+  assert.ok(r.zeroSkipped + r.skuCount === 5);
+  assert.ok(Array.isArray(r.rawRows) && r.rawRows.length >= 5);
+});
+
+test("reconcile: neg POS diff = counted - pos (matches scOverSum)", () => {
+  var a = stockCountReconcileDiffStatus(-2, 3, true);
+  assert.equal(a.diff, 5);
+  assert.equal(a.status, "Over");
+  var b = stockCountReconcileDiffStatus(-2, 0, true);
+  assert.equal(b.diff, 2);
+  assert.equal(b.status, "Over"); // flagged, not Not counted
+  var c = stockCountReconcileDiffStatus(5, 0, true);
+  assert.equal(c.diff, -5);
+  assert.equal(c.status, "Not counted");
+  var d = stockCountReconcileDiffStatus(0, 4, false);
+  assert.equal(d.diff, 4);
+  assert.equal(d.status, "Not in POS");
+  var e = stockCountReconcileDiffStatus(5, 5, true);
+  assert.equal(e.diff, 0);
+  assert.equal(e.status, "Match");
+});
+
+test("fixed-window throttle: pending timer never restarts", () => {
+  assert.equal(fixedWindowThrottleAction(false, false), "schedule");
+  assert.equal(fixedWindowThrottleAction(true, false), "skip");
+  assert.equal(fixedWindowThrottleAction(true, true), "write-now");
+  assert.equal(fixedWindowThrottleAction(false, true), "write-now");
+  // Steady scanning: first schedules, subsequent skip until fire
+  var pending = false;
+  assert.equal(fixedWindowThrottleAction(pending, false), "schedule");
+  pending = true;
+  assert.equal(fixedWindowThrottleAction(pending, false), "skip");
+  assert.equal(fixedWindowThrottleAction(pending, false), "skip");
+  assert.equal(fixedWindowThrottleAction(pending, true), "write-now");
+});
+
+test("flush retry: reschedule when queue or pendingSoh remains", () => {
+  assert.equal(stockCountFlushNeedsRetry([], null), false);
+  assert.equal(stockCountFlushNeedsRetry([{ sessionNo: "1", lines: [] }], null), false);
+  assert.equal(stockCountFlushNeedsRetry([{ sessionNo: "1", lines: [{ sku: "A" }] }], null), true);
+  assert.equal(stockCountFlushNeedsRetry([], { type: "soh", rows: [] }), true);
+  assert.equal(
+    stockCountFlushNeedsRetry([{ sessionNo: "1", lines: [{ sku: "B" }] }], { type: "soh" }),
+    true
+  );
+});
+
+test("shared barcode: SKU miss must not inherit sibling POS (L2941301/L2941300)", () => {
+  // Real-world: POS-0 SKU dropped; shared EAN would wrongly show sibling's 12
+  var rows = [
+    { sku: "L2941300", barcode: "3614273264565", desc: "Sibling with stock", qty: 12 },
+    { sku: "JLBBLL102", barcode: "3700135021143", desc: "Sibling B", qty: 10 },
+  ];
+  var idx = buildSohLookupIndex(rows);
+  assert.ok(Array.isArray(idx.byBarcode["3614273264565"]));
+  assert.equal(idx.byBarcode["3614273264565"].length, 1);
+  // Dropped zero-SKU with same barcode as L2941300 — looking up by SKU must miss
+  assert.equal(findSohInIndex(idx, "L2941301", "3614273264565"), null);
+  assert.equal(findSohInIndex(idx, "L2941301", ""), null);
+  // Known SKU still resolves
+  assert.equal(findSohInIndex(idx, "L2941300", "3614273264565").qty, 12);
+  // Barcode-only (no SKU) unique → ok; shared → null
+  assert.equal(findSohInIndex(idx, "", "3614273264565").sku, "L2941300");
+  // Two SKUs share barcode → barcode-only returns null (picker path)
+  rows.push({ sku: "JLBBLL102L", barcode: "3700135021143", desc: "Lip sister dropped-zero twin", qty: 1 });
+  idx = buildSohLookupIndex(rows);
+  assert.equal(idx.byBarcode["3700135021143"].length, 2);
+  assert.equal(findSohInIndex(idx, "JLBBLL102L", "3700135021143").qty, 1);
+  assert.equal(findSohInIndex(idx, "MISSING_LIP", "3700135021143"), null);
+  assert.equal(findSohInIndex(idx, "", "3700135021143"), null);
+});
+
 test("packing SOH mismatch + cumulative qty across boxes", () => {
   var lines = [
     { sku: "A", qty: 2, boxSeq: 1 },
@@ -1235,7 +1408,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261127m");
+  assert.equal(VERSION, "20261127n");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -1609,7 +1782,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261127m");
+  assert.equal(VERSION, "20261127n");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
