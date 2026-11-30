@@ -1639,7 +1639,8 @@ export function buildSmartSearchIndex(catalogRows, sohRows) {
   });
   // Catalog-only entries here; SOH-only shells added in smartSearchApplySoh
   var entries = [];
-  var bySku = Object.create(null);
+  var bySku = Object.create(null); // uppercase exact SKU → entry
+  var bySkuNorm = Object.create(null); // smartNorm → entry[]
   var byBarcode = Object.create(null);
   var tokenToIds = Object.create(null);
   var tokensByLen = Object.create(null);
@@ -1654,9 +1655,11 @@ export function buildSmartSearchIndex(catalogRows, sohRows) {
       .join(" ");
     var tokens = smartTokens(tokenSrc);
     var id = entries.length;
+    var skuUpper = String(e.sku || "").trim().toUpperCase();
     var entry = {
       id: id,
       sku: e.sku,
+      skuUpper: skuUpper,
       barcode: e.barcode,
       barcodes: e.barcodes.slice(),
       desc: e.desc,
@@ -1670,9 +1673,13 @@ export function buildSmartSearchIndex(catalogRows, sohRows) {
       tokens: tokens,
     };
     entries.push(entry);
+    if (skuUpper) bySku[skuUpper] = entry;
     if (entry.nSku) {
-      bySku[entry.nSku] = entry;
-      sortedSkuKeys.push(entry.nSku);
+      if (!bySkuNorm[entry.nSku]) {
+        bySkuNorm[entry.nSku] = [];
+        sortedSkuKeys.push(entry.nSku);
+      }
+      bySkuNorm[entry.nSku].push(entry);
     }
     entry.nBcs.forEach(function (b) {
       if (!byBarcode[b]) byBarcode[b] = [];
@@ -1702,6 +1709,7 @@ export function buildSmartSearchIndex(catalogRows, sohRows) {
     entries: entries,
     byId: byId,
     bySku: bySku,
+    bySkuNorm: bySkuNorm,
     byBarcode: byBarcode,
     tokenToIds: tokenToIds,
     tokensByLen: tokensByLen,
@@ -1710,6 +1718,9 @@ export function buildSmartSearchIndex(catalogRows, sohRows) {
     sortedTokens: sortedTokens,
     size: entries.length,
     _nextId: entries.length,
+    _sohRef: null,
+    _sohLen: -1,
+    _sohGen: 0,
   };
   if (sohRows && sohRows.length) smartSearchApplySoh(index, sohRows);
   return index;
@@ -1728,47 +1739,65 @@ function smartSortedInsert(arr, value) {
   arr.splice(lo, 0, value);
 }
 
-function smartIndexUnregisterEntry(index, entry) {
-  if (!index || !entry) return;
-  var id = entry.id;
-  index.entries = index.entries.filter(function (e) {
-    return e.id !== id;
-  });
-  if (index.byId) delete index.byId[id];
-  if (entry.nSku && index.bySku[entry.nSku] === entry) delete index.bySku[entry.nSku];
-  if (entry.nSku) {
-    index.sortedSkuKeys = index.sortedSkuKeys.filter(function (k) {
-      return k !== entry.nSku;
-    });
+/** Remove every sohShell entry in one pass (no per-shell 18k list copies). */
+function smartIndexRemoveAllShells(index) {
+  var shellIds = Object.create(null);
+  var shells = [];
+  var i;
+  for (i = 0; i < index.entries.length; i++) {
+    var e = index.entries[i];
+    if (!e.sohShell) continue;
+    shellIds[e.id] = true;
+    shells.push(e);
   }
-  (entry.nBcs || []).forEach(function (b) {
-    var list = (index.byBarcode[b] || []).filter(function (e) {
-      return e.id !== id;
-    });
-    if (!list.length) {
-      delete index.byBarcode[b];
-      index.sortedBcKeys = index.sortedBcKeys.filter(function (k) {
-        return k !== b;
-      });
-    } else index.byBarcode[b] = list;
+  if (!shells.length) return;
+
+  index.entries = index.entries.filter(function (ent) {
+    return !shellIds[ent.id];
   });
-  (entry.tokens || []).forEach(function (t) {
-    var ids = (index.tokenToIds[t] || []).filter(function (x) {
-      return x !== id;
-    });
-    if (!ids.length) {
-      delete index.tokenToIds[t];
-      index.sortedTokens = index.sortedTokens.filter(function (x) {
-        return x !== t;
+
+  shells.forEach(function (entry) {
+    if (index.byId) delete index.byId[entry.id];
+    if (entry.skuUpper) delete index.bySku[entry.skuUpper];
+    if (entry.nSku && index.bySkuNorm && index.bySkuNorm[entry.nSku]) {
+      index.bySkuNorm[entry.nSku] = index.bySkuNorm[entry.nSku].filter(function (x) {
+        return !shellIds[x.id];
       });
-      var len = t.length;
-      if (index.tokensByLen[len]) {
-        index.tokensByLen[len] = index.tokensByLen[len].filter(function (x) {
-          return x !== t;
-        });
-        if (!index.tokensByLen[len].length) delete index.tokensByLen[len];
+      if (!index.bySkuNorm[entry.nSku].length) delete index.bySkuNorm[entry.nSku];
+    }
+    (entry.nBcs || []).forEach(function (b) {
+      if (!index.byBarcode[b]) return;
+      index.byBarcode[b] = index.byBarcode[b].filter(function (x) {
+        return !shellIds[x.id];
+      });
+      if (!index.byBarcode[b].length) delete index.byBarcode[b];
+    });
+    (entry.tokens || []).forEach(function (t) {
+      if (!index.tokenToIds[t]) return;
+      index.tokenToIds[t] = index.tokenToIds[t].filter(function (id) {
+        return !shellIds[id];
+      });
+      if (!index.tokenToIds[t].length) {
+        delete index.tokenToIds[t];
+        var len = t.length;
+        if (index.tokensByLen[len]) {
+          index.tokensByLen[len] = index.tokensByLen[len].filter(function (x) {
+            return x !== t;
+          });
+          if (!index.tokensByLen[len].length) delete index.tokensByLen[len];
+        }
       }
-    } else index.tokenToIds[t] = ids;
+    });
+  });
+
+  index.sortedSkuKeys = index.sortedSkuKeys.filter(function (k) {
+    return !!(index.bySkuNorm && index.bySkuNorm[k]);
+  });
+  index.sortedBcKeys = index.sortedBcKeys.filter(function (k) {
+    return !!index.byBarcode[k];
+  });
+  index.sortedTokens = index.sortedTokens.filter(function (t) {
+    return !!index.tokenToIds[t];
   });
   index.size = index.entries.length;
 }
@@ -1776,8 +1805,9 @@ function smartIndexUnregisterEntry(index, entry) {
 function smartIndexAddShell(index, row) {
   var sku = String((row && row.sku) || "").trim();
   if (!sku) return null;
+  var skuUpper = sku.toUpperCase();
+  if (index.bySku[skuUpper]) return index.bySku[skuUpper];
   var nSku = smartNorm(sku);
-  if (index.bySku[nSku]) return index.bySku[nSku];
   var barcodes = [];
   var bc = String((row && row.barcode) || "").trim();
   if (bc) barcodes.push(bc);
@@ -1791,6 +1821,7 @@ function smartIndexAddShell(index, row) {
   var entry = {
     id: id,
     sku: sku,
+    skuUpper: skuUpper,
     barcode: bc,
     barcodes: barcodes.slice(),
     desc: desc,
@@ -1806,8 +1837,15 @@ function smartIndexAddShell(index, row) {
   index.entries.push(entry);
   if (!index.byId) index.byId = Object.create(null);
   index.byId[id] = entry;
-  index.bySku[nSku] = entry;
-  smartSortedInsert(index.sortedSkuKeys, nSku);
+  index.bySku[skuUpper] = entry;
+  if (!index.bySkuNorm) index.bySkuNorm = Object.create(null);
+  if (nSku) {
+    if (!index.bySkuNorm[nSku]) {
+      index.bySkuNorm[nSku] = [];
+      smartSortedInsert(index.sortedSkuKeys, nSku);
+    }
+    index.bySkuNorm[nSku].push(entry);
+  }
   entry.nBcs.forEach(function (b) {
     if (!index.byBarcode[b]) index.byBarcode[b] = [];
     index.byBarcode[b].push(entry);
@@ -1829,30 +1867,35 @@ function smartIndexAddShell(index, row) {
 
 /**
  * Refresh on-hand qty; add SOH-only shells for SKUs missing from catalog.
- * Previous SOH shells are removed first (no stale carry-over).
+ * No-op when sohRows is the same array reference with the same length.
+ * Previous SOH shells are removed in one batch (no stale carry-over).
  */
 export function smartSearchApplySoh(index, sohRows) {
   if (!index || !index.entries) return index;
-  // Drop shells from the previous SOH apply
-  index.entries
-    .filter(function (e) {
-      return e.sohShell;
-    })
-    .forEach(function (e) {
-      smartIndexUnregisterEntry(index, e);
-    });
+  sohRows = sohRows || [];
+  if (index._sohRef === sohRows && index._sohLen === sohRows.length) return index;
+  index._sohRef = sohRows;
+  index._sohLen = sohRows.length;
+  index._sohGen = (index._sohGen || 0) + 1;
+
+  smartIndexRemoveAllShells(index);
+
   index.entries.forEach(function (e) {
     e.pos = null;
     e.hasPos = false;
   });
-  (sohRows || []).forEach(function (r) {
+  sohRows.forEach(function (r) {
     if (!r) return;
     var sku = String(r.sku || "").trim();
     if (!sku) return;
-    var e = index.bySku[smartNorm(sku)];
-    if (!e) e = smartIndexAddShell(index, r);
-    if (!e) return;
     var q = Number(r.qty);
+    var e = index.bySku[sku.toUpperCase()];
+    if (!e) {
+      // Skip qty==0 / non-finite — do not create empty shells
+      if (!isFinite(q) || q === 0) return;
+      e = smartIndexAddShell(index, r);
+    }
+    if (!e) return;
     if (!isFinite(q) || q === 0) return;
     e.pos = (e.pos == null ? 0 : e.pos) + q;
     e.hasPos = true;
@@ -1870,24 +1913,37 @@ export function smartStockTier(pos, hasPos) {
   return 1;
 }
 
-/** Exact SKU or barcode hit (normalized). Shared barcode → multiple entries. */
+/** Exact SKU or barcode hit. Prefer uppercase SKU; norm collisions → list. */
 export function smartExactIdHit(index, query) {
   if (!index) return null;
-  var qn = smartNorm(query);
+  var raw = String(query || "").trim();
+  if (!raw) return null;
+  var up = raw.toUpperCase();
+  if (index.bySku[up]) return { kind: "sku", entries: [index.bySku[up]] };
+  var qn = smartNorm(raw);
   if (!qn) return null;
-  if (index.bySku[qn]) return { kind: "sku", entries: [index.bySku[qn]] };
+  var normList = (index.bySkuNorm && index.bySkuNorm[qn]) || [];
+  if (normList.length === 1) return { kind: "sku", entries: [normList[0]] };
+  if (normList.length > 1) return { kind: "sku", entries: normList.slice() };
   var bcs = index.byBarcode[qn];
   if (bcs && bcs.length) return { kind: "barcode", entries: bcs };
   return null;
 }
 
-function smartCollectPrefixIds(index, prefix, into) {
+function smartCollectPrefixIds(index, prefix, into, qUpper) {
   if (!prefix || prefix.length < 1) return;
   var range = smartBinaryPrefixRange(index.sortedSkuKeys, prefix);
   var i;
   for (i = range[0]; i <= range[1]; i++) {
-    var e = index.bySku[index.sortedSkuKeys[i]];
-    if (e) into[e.id] = e.nSku === prefix ? 0 : 1;
+    var nKey = index.sortedSkuKeys[i];
+    var list = (index.bySkuNorm && index.bySkuNorm[nKey]) || [];
+    list.forEach(function (e) {
+      if (!e) return;
+      // Exact uppercase SKU wins; norm-full match / prefix share rank 1
+      var rk = qUpper && e.skuUpper === qUpper ? 0 : 1;
+      var prev = into[e.id];
+      if (prev == null || rk < prev) into[e.id] = rk;
+    });
   }
   range = smartBinaryPrefixRange(index.sortedBcKeys, prefix);
   for (i = range[0]; i <= range[1]; i++) {
@@ -1978,8 +2034,13 @@ export function smartSearch(index, query, opts) {
 
   // Exact + prefix via maps / sorted keys
   var idRanks = Object.create(null);
+  var qUpper = qRaw.toUpperCase();
   if (qn) {
-    smartCollectPrefixIds(index, qn, idRanks);
+    smartCollectPrefixIds(index, qn, idRanks, qUpper);
+  }
+  // Prefer literal uppercase SKU even when norm collides with another
+  if (index.bySku[qUpper]) {
+    idRanks[index.bySku[qUpper].id] = 0;
   }
 
   // Multi-token: intersection of per-token id sets
@@ -2022,8 +2083,7 @@ export function smartSearch(index, query, opts) {
   }
 
   Object.keys(idRanks).forEach(function (idStr) {
-    var id = +idStr;
-    var entry = (index.byId && index.byId[id]) || index.entries[id];
+    var entry = index.byId && index.byId[+idStr];
     consider(entry, idRanks[idStr]);
   });
 

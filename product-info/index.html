@@ -6541,7 +6541,7 @@ function scCheckRunSmartSearch(){
   var q=inp.value.trim();
   if(q.length<1){ scCheckHideSug(); return; }
   var idx=scEnsureSmartIndex();
-  // Keep suggestion POS in sync with packing fallback SOH
+  // ApplySoh no-ops when SOH array ref+length unchanged (safe on every keystroke)
   if(idx&&window.CatalogCore&&CatalogCore.smartSearchApplySoh){
     CatalogCore.smartSearchApplySoh(idx, scSmartSohRows());
   }

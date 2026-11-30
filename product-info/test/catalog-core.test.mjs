@@ -977,7 +977,7 @@ test("smartSearch: exact, prefix, token-order, typo, POS-first ranking", () => {
 
   // Apply SOH without rebuilding tokens
   smartSearchApplySoh(idx, [{ sku: "L2941301", qty: 7 }]);
-  assert.equal(idx.bySku[smartNorm("L2941301")].pos, 7);
+  assert.equal(idx.bySku["L2941301"].pos, 7);
 
   // POS > 0 before missing before negative
   var orderIdx = buildSmartSearchIndex(
@@ -1035,13 +1035,15 @@ test("smartSearchApplySoh: SOH-only shells searchable; prior shells cleared", ()
     { sku: "7021693", barcode: "8900001", desc: "SOH ONLY ONE", brand: "BRANDX", qty: 2, group: "STOCK" },
     { sku: "CRP01-R71", barcode: "8900002", desc: "CREED REFILL R71", brand: "CREED", qty: 1, group: "STOCK" },
     { sku: "FRV00490DNEEU", barcode: "8900003", desc: "FRV SAMPLE DNEEU", brand: "FRV", qty: 3, group: "STOCK" },
+    { sku: "ZEROONLY", barcode: "8900004", desc: "ZERO QTY SKIP", brand: "Z", qty: 0, group: "STOCK" },
     { sku: "INCAT1", barcode: "111", desc: "IN CATALOG ITEM", brand: "CREED", qty: 5, group: "STOCK" },
   ];
   var idx = buildSmartSearchIndex(catalog, soh1);
-  assert.equal(idx.bySku[smartNorm("INCAT1")].sohShell, false);
-  assert.equal(idx.bySku[smartNorm("INCAT1")].pos, 5);
+  assert.equal(idx.bySku["INCAT1"].sohShell, false);
+  assert.equal(idx.bySku["INCAT1"].pos, 5);
+  assert.equal(idx.bySku["ZEROONLY"], undefined, "qty==0 must not create a shell");
   ["7021693", "CRP01-R71", "FRV00490DNEEU"].forEach(function (sku) {
-    var e = idx.bySku[smartNorm(sku)];
+    var e = idx.bySku[sku.toUpperCase()];
     assert.ok(e, "shell missing for " + sku);
     assert.equal(e.sohShell, true);
     assert.ok(e.hasPos);
@@ -1058,17 +1060,99 @@ test("smartSearchApplySoh: SOH-only shells searchable; prior shells cleared", ()
     { sku: "NEWSHELL99", barcode: "990099", desc: "NEW SOH ONLY", brand: "NEWB", qty: 4 },
     { sku: "INCAT1", qty: 1 },
   ]);
-  assert.equal(idx.bySku[smartNorm("7021693")], undefined);
-  assert.equal(idx.bySku[smartNorm("CRP01-R71")], undefined);
-  assert.equal(idx.bySku[smartNorm("FRV00490DNEEU")], undefined);
+  assert.equal(idx.bySku["7021693"], undefined);
+  assert.equal(idx.bySku["CRP01-R71"], undefined);
+  assert.equal(idx.bySku["FRV00490DNEEU"], undefined);
   assert.equal(smartSearch(idx, "7021693", { limit: 5 }).length, 0);
-  var neu = idx.bySku[smartNorm("NEWSHELL99")];
+  var neu = idx.bySku["NEWSHELL99"];
   assert.ok(neu && neu.sohShell);
   assert.equal(neu.pos, 4);
   assert.equal(neu.desc, "NEW SOH ONLY");
-  assert.equal(idx.bySku[smartNorm("INCAT1")].sohShell, false);
-  assert.equal(idx.bySku[smartNorm("INCAT1")].pos, 1);
+  assert.equal(idx.bySku["INCAT1"].sohShell, false);
+  assert.equal(idx.bySku["INCAT1"].pos, 1);
   assert.ok(smartSearch(idx, "NEWSHELL99", { limit: 5 })[0].sku === "NEWSHELL99");
+});
+
+test("smartSearch: uppercase SKU map keeps 12099 vs 120.99 distinct", () => {
+  assert.equal(smartNorm("12099"), smartNorm("120.99"));
+  var idx = buildSmartSearchIndex(
+    [
+      { sku: "12099", brand: "A", desc: "PLAIN 12099", group: "STOCK", eans: ["100"] },
+      { sku: "120.99", brand: "B", desc: "DOTTED 120.99", group: "STOCK", eans: ["200"] },
+      { sku: "T_EXT0026", brand: "C", desc: "UNDERSCORE EXT", group: "STOCK", eans: [] },
+      { sku: "T-EXT0026", brand: "D", desc: "DASH EXT", group: "STOCK", eans: [] },
+    ],
+    [
+      { sku: "12099", qty: 5 },
+      { sku: "120.99", qty: 9 },
+    ]
+  );
+  assert.ok(idx.bySku["12099"]);
+  assert.ok(idx.bySku["120.99"]);
+  assert.notEqual(idx.bySku["12099"], idx.bySku["120.99"]);
+  assert.equal(idx.bySku["12099"].pos, 5);
+  assert.equal(idx.bySku["120.99"].pos, 9);
+  assert.equal(idx.bySkuNorm[smartNorm("12099")].length, 2);
+
+  var dotted = smartSearch(idx, "120.99", { limit: 5 });
+  assert.equal(dotted[0].sku, "120.99");
+  assert.equal(dotted[0].rank, 0);
+  assert.equal(dotted[0].pos, 9);
+
+  var plain = smartSearch(idx, "12099", { limit: 5 });
+  assert.equal(plain[0].sku, "12099");
+  assert.equal(plain[0].rank, 0);
+  assert.equal(plain[0].pos, 5);
+
+  assert.equal(smartExactIdHit(idx, "120.99").entries[0].sku, "120.99");
+  assert.equal(smartExactIdHit(idx, "12099").entries[0].sku, "12099");
+  assert.ok(idx.bySku["T_EXT0026"]);
+  assert.ok(idx.bySku["T-EXT0026"]);
+  assert.notEqual(idx.bySku["T_EXT0026"], idx.bySku["T-EXT0026"]);
+});
+
+test("smartSearchApplySoh: same SOH ref is no-op; 14k re-apply stays fast", () => {
+  var catalog = [];
+  var i;
+  for (i = 0; i < 18000; i++) {
+    catalog.push({
+      sku: "SKU" + i,
+      brand: "BRAND" + (i % 40),
+      desc: "ITEM " + i,
+      group: "STOCK",
+      eans: ["390" + String(i).padStart(10, "0")],
+    });
+  }
+  var soh = [];
+  for (i = 0; i < 14000; i++) {
+    soh.push({ sku: "SKU" + i, qty: (i % 7) + 1, barcode: "390" + String(i).padStart(10, "0") });
+  }
+  // A few SOH-only shells + zeros that must be skipped
+  for (i = 0; i < 20; i++) {
+    soh.push({ sku: "SHELLONLY" + i, qty: 2, desc: "SHELL " + i, brand: "X" });
+  }
+  soh.push({ sku: "SHELLZERO", qty: 0, desc: "SKIP", brand: "X" });
+
+  var idx = buildSmartSearchIndex(catalog, soh);
+  var genAfterBuild = idx._sohGen;
+  assert.ok(genAfterBuild >= 1);
+  assert.equal(idx.bySku["SHELLZERO"], undefined);
+  assert.ok(idx.bySku["SHELLONLY0"] && idx.bySku["SHELLONLY0"].sohShell);
+
+  var t0 = Date.now();
+  smartSearchApplySoh(idx, soh);
+  var noopMs = Date.now() - t0;
+  assert.equal(idx._sohGen, genAfterBuild, "same SOH ref+length must be a no-op");
+  assert.ok(noopMs < 5, "no-op apply should be instant, got " + noopMs + "ms");
+
+  var soh2 = soh.slice();
+  t0 = Date.now();
+  smartSearchApplySoh(idx, soh2);
+  var swapMs = Date.now() - t0;
+  assert.equal(idx._sohGen, genAfterBuild + 1);
+  assert.ok(idx.bySku["SHELLONLY0"] && idx.bySku["SHELLONLY0"].pos === 2);
+  assert.equal(idx.bySku["SKU100"].pos, (100 % 7) + 1);
+  assert.ok(swapMs < 50, "14k SOH re-apply should be <50ms, got " + swapMs + "ms");
 });
 
 test("stockCheckLookup: shared barcode + negative POS (read-only check)", () => {
