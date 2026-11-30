@@ -1027,6 +1027,50 @@ test("smartSearch: exact, prefix, token-order, typo, POS-first ranking", () => {
   assert.ok(ms < 80, "3 queries on 18k should be snappy, got " + ms + "ms");
 });
 
+test("smartSearchApplySoh: SOH-only shells searchable; prior shells cleared", () => {
+  var catalog = [
+    { sku: "INCAT1", brand: "CREED", desc: "IN CATALOG ITEM", group: "STOCK", eans: ["111"] },
+  ];
+  var soh1 = [
+    { sku: "7021693", barcode: "8900001", desc: "SOH ONLY ONE", brand: "BRANDX", qty: 2, group: "STOCK" },
+    { sku: "CRP01-R71", barcode: "8900002", desc: "CREED REFILL R71", brand: "CREED", qty: 1, group: "STOCK" },
+    { sku: "FRV00490DNEEU", barcode: "8900003", desc: "FRV SAMPLE DNEEU", brand: "FRV", qty: 3, group: "STOCK" },
+    { sku: "INCAT1", barcode: "111", desc: "IN CATALOG ITEM", brand: "CREED", qty: 5, group: "STOCK" },
+  ];
+  var idx = buildSmartSearchIndex(catalog, soh1);
+  assert.equal(idx.bySku[smartNorm("INCAT1")].sohShell, false);
+  assert.equal(idx.bySku[smartNorm("INCAT1")].pos, 5);
+  ["7021693", "CRP01-R71", "FRV00490DNEEU"].forEach(function (sku) {
+    var e = idx.bySku[smartNorm(sku)];
+    assert.ok(e, "shell missing for " + sku);
+    assert.equal(e.sohShell, true);
+    assert.ok(e.hasPos);
+    var hits = smartSearch(idx, sku, { limit: 5 });
+    assert.ok(hits.length >= 1 && hits[0].sku === sku, sku + " must appear in suggestions");
+  });
+  var creedHits = smartSearch(idx, "CRP01", { limit: 10 });
+  assert.ok(creedHits.some(function (h) {
+    return h.sku === "CRP01-R71";
+  }));
+
+  // New SOH: previous shells removed, no stale carry-over
+  smartSearchApplySoh(idx, [
+    { sku: "NEWSHELL99", barcode: "990099", desc: "NEW SOH ONLY", brand: "NEWB", qty: 4 },
+    { sku: "INCAT1", qty: 1 },
+  ]);
+  assert.equal(idx.bySku[smartNorm("7021693")], undefined);
+  assert.equal(idx.bySku[smartNorm("CRP01-R71")], undefined);
+  assert.equal(idx.bySku[smartNorm("FRV00490DNEEU")], undefined);
+  assert.equal(smartSearch(idx, "7021693", { limit: 5 }).length, 0);
+  var neu = idx.bySku[smartNorm("NEWSHELL99")];
+  assert.ok(neu && neu.sohShell);
+  assert.equal(neu.pos, 4);
+  assert.equal(neu.desc, "NEW SOH ONLY");
+  assert.equal(idx.bySku[smartNorm("INCAT1")].sohShell, false);
+  assert.equal(idx.bySku[smartNorm("INCAT1")].pos, 1);
+  assert.ok(smartSearch(idx, "NEWSHELL99", { limit: 5 })[0].sku === "NEWSHELL99");
+});
+
 test("stockCheckLookup: shared barcode + negative POS (read-only check)", () => {
   var rows = [
     { sku: "L2941300", barcode: "3614273264565", desc: "Sibling", brand: "BR", qty: 12, group: "STOCK" },

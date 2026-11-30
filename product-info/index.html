@@ -5519,6 +5519,10 @@ function scSetSession(session, soh, lines){
     SC.lineLimit=80;
     SC.lastScanSku="";
     SC.scrollPinAfterScan=false;
+    SC.checkCard=null;
+    SC.checkHist=[];
+    SC.checkIndex=null;
+    scCheckHideSug&&scCheckHideSug();
   }
   if(!SC.sess){
     SC.sohIndex=null;
