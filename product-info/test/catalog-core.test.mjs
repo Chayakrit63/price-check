@@ -43,6 +43,7 @@ import {
   parseStockCountSohAoa,
   buildSohLookupIndex,
   findSohInIndex,
+  fixedWindowThrottleAction,
   stockCountCountedMap,
   stockCountApplyCountedDelta,
   formatStockCountSohStatus,
@@ -818,8 +819,61 @@ test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status"
   assert.match(miss.text, /ไม่มีใน POS/);
   assert.equal(miss.className, "miss");
 
+  // Negative POS uncounted → amber label, not red "เกิน"
+  var neg0 = formatStockCountSohStatus(-2, 0);
+  assert.equal(neg0.status, "neg");
+  assert.equal(neg0.className, "miss");
+  assert.equal(neg0.text, "POS \u22122 (ติดลบ)");
+  assert.ok(!/เกิน/.test(neg0.text));
+
+  var negOver = formatStockCountSohStatus(-2, 3);
+  assert.equal(negOver.status, "over");
+  assert.equal(negOver.over, 3);
+  assert.match(negOver.text, /ติดลบ/);
+  assert.match(negOver.text, /เกิน 3/);
+
   // Lightweight payload: only non-zero rows (616-like vs 14404)
   assert.ok(r.zeroSkipped + r.skuCount === 5);
+  assert.ok(Array.isArray(r.rawRows) && r.rawRows.length >= 5);
+});
+
+test("fixed-window throttle: pending timer never restarts", () => {
+  assert.equal(fixedWindowThrottleAction(false, false), "schedule");
+  assert.equal(fixedWindowThrottleAction(true, false), "skip");
+  assert.equal(fixedWindowThrottleAction(true, true), "write-now");
+  assert.equal(fixedWindowThrottleAction(false, true), "write-now");
+  // Steady scanning: first schedules, subsequent skip until fire
+  var pending = false;
+  assert.equal(fixedWindowThrottleAction(pending, false), "schedule");
+  pending = true;
+  assert.equal(fixedWindowThrottleAction(pending, false), "skip");
+  assert.equal(fixedWindowThrottleAction(pending, false), "skip");
+  assert.equal(fixedWindowThrottleAction(pending, true), "write-now");
+});
+
+test("shared barcode: SKU miss must not inherit sibling POS (L2941301/L2941300)", () => {
+  // Real-world: POS-0 SKU dropped; shared EAN would wrongly show sibling's 12
+  var rows = [
+    { sku: "L2941300", barcode: "3614273264565", desc: "Sibling with stock", qty: 12 },
+    { sku: "JLBBLL102", barcode: "3700135021143", desc: "Sibling B", qty: 10 },
+  ];
+  var idx = buildSohLookupIndex(rows);
+  assert.ok(Array.isArray(idx.byBarcode["3614273264565"]));
+  assert.equal(idx.byBarcode["3614273264565"].length, 1);
+  // Dropped zero-SKU with same barcode as L2941300 — looking up by SKU must miss
+  assert.equal(findSohInIndex(idx, "L2941301", "3614273264565"), null);
+  assert.equal(findSohInIndex(idx, "L2941301", ""), null);
+  // Known SKU still resolves
+  assert.equal(findSohInIndex(idx, "L2941300", "3614273264565").qty, 12);
+  // Barcode-only (no SKU) unique → ok; shared → null
+  assert.equal(findSohInIndex(idx, "", "3614273264565").sku, "L2941300");
+  // Two SKUs share barcode → barcode-only returns null (picker path)
+  rows.push({ sku: "JLBBLL102L", barcode: "3700135021143", desc: "Lip sister dropped-zero twin", qty: 1 });
+  idx = buildSohLookupIndex(rows);
+  assert.equal(idx.byBarcode["3700135021143"].length, 2);
+  assert.equal(findSohInIndex(idx, "JLBBLL102L", "3700135021143").qty, 1);
+  assert.equal(findSohInIndex(idx, "MISSING_LIP", "3700135021143"), null);
+  assert.equal(findSohInIndex(idx, "", "3700135021143"), null);
 });
 
 test("packing SOH mismatch + cumulative qty across boxes", () => {

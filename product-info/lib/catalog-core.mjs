@@ -22,6 +22,20 @@ export {
 export var VERSION = "20261127n";
 
 /**
+ * Fixed-window throttle decision for persist/flush.
+ * Never restart a pending timer — if one is already scheduled, skip.
+ * Force → write immediately (caller clears timer).
+ * @param {boolean} timerPending
+ * @param {boolean} [force]
+ * @returns {"write-now"|"skip"|"schedule"}
+ */
+export function fixedWindowThrottleAction(timerPending, force) {
+  if (force) return "write-now";
+  if (timerPending) return "skip";
+  return "schedule";
+}
+
+/**
  * Strong tester signals that may override a master group of STOCK
  * (not override / GWPS / OTH). Whole-word TST — not inside TSTUDIO etc.
  */
@@ -1300,10 +1314,15 @@ export function parseStockCountSohAoa(aoa, fileName) {
     skuCount: out.length,
     pcs: pcs,
     zeroSkipped: zeroSkipped,
+    // In-memory only (not persisted): full AOA so column remap can rebuild
+    rawRows: rows,
   };
 }
 
-/** O(1) SOH lookup index by SKU and barcode (uppercased). */
+/**
+ * O(1) SOH lookup index by SKU and barcode (uppercased).
+ * byBarcode[bc] is always an array (shared EANs may map to several SKUs).
+ */
 export function buildSohLookupIndex(sohRows) {
   var bySku = Object.create(null);
   var byBarcode = Object.create(null);
@@ -1316,21 +1335,33 @@ export function buildSohLookupIndex(sohRows) {
       .trim()
       .toUpperCase();
     if (sku && !bySku[sku]) bySku[sku] = r;
-    if (bc && !byBarcode[bc]) byBarcode[bc] = r;
+    if (bc) {
+      if (!byBarcode[bc]) byBarcode[bc] = [];
+      byBarcode[bc].push(r);
+    }
   });
   return { bySku: bySku, byBarcode: byBarcode };
 }
 
+/**
+ * Lookup SOH row. When SKU is known, never fall back to barcode
+ * (POS-0 SKUs dropped from SOH must not inherit another SKU's qty).
+ * Barcode fallback only when sku is empty; unique barcode → that row,
+ * shared barcode → null (caller uses picker).
+ */
 export function findSohInIndex(index, sku, barcode) {
   if (!index) return null;
   var su = String(sku || "")
     .trim()
     .toUpperCase();
-  if (su && index.bySku[su]) return index.bySku[su];
+  if (su) return index.bySku[su] || null;
   var bu = String(barcode || "")
     .trim()
     .toUpperCase();
-  if (bu && index.byBarcode[bu]) return index.byBarcode[bu];
+  if (!bu) return null;
+  var list = index.byBarcode[bu];
+  if (!list || !list.length) return null;
+  if (list.length === 1) return list[0];
   return null;
 }
 
@@ -1364,7 +1395,10 @@ export function stockCountApplyCountedDelta(map, line) {
 }
 
 /**
- * Realtime Stock Count POS vs counted status (grey/green/red/yellow).
+ * Realtime Stock Count POS vs counted status (grey/green/red/amber/yellow).
+ * Negative POS (uncounted) → amber "POS −n (ติดลบ)", not red over.
+ * Over = counted > POS only when POS >= 0; any count vs negative POS is
+ * labeled as over relative to 0 with a clear ติดลบ note.
  * @param {number} posQty
  * @param {number} countedQty
  * @param {{ missing?: boolean }} [opts]
@@ -1385,6 +1419,31 @@ export function formatStockCountSohStatus(posQty, countedQty, opts) {
   }
   var pos = Number(posQty);
   if (!isFinite(pos)) pos = 0;
+  if (pos < 0) {
+    // Unicode minus so UI shows "POS −2 (ติดลบ)" not ASCII hyphen
+    var posLabel = "POS \u2212" + Math.abs(pos) + " (ติดลบ)";
+    if (counted === 0) {
+      return {
+        status: "neg",
+        pos: pos,
+        counted: 0,
+        left: 0,
+        over: 0,
+        text: posLabel,
+        className: "miss",
+      };
+    }
+    // Any count vs negative POS is over relative to 0
+    return {
+      status: "over",
+      pos: pos,
+      counted: counted,
+      left: -counted,
+      over: counted,
+      text: posLabel + " · นับแล้ว " + counted + " · เกิน " + counted,
+      className: "over",
+    };
+  }
   var diff = counted - pos;
   if (diff > 0) {
     return {
@@ -3414,6 +3473,7 @@ export function formatSohChip(asOf, skuCount) {
 if (typeof window !== "undefined") {
   window.CatalogCore = {
     VERSION: VERSION,
+    fixedWindowThrottleAction: fixedWindowThrottleAction,
     itemTypeBucket: itemTypeBucket,
     rowTypeBucket: rowTypeBucket,
     lookupMasterForSohRow: lookupMasterForSohRow,
