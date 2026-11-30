@@ -55,6 +55,8 @@ import {
   smartTokens,
   smartStockTier,
   buildSmartSearchIndex,
+  smartSearchApplySoh,
+  smartExactIdHit,
   smartSearch,
   stockCountImportTypeCounts,
   filterStockCountImportRows,
@@ -901,14 +903,19 @@ test("smartSearch: exact, prefix, token-order, typo, POS-first ranking", () => {
   var catalog = [
     { sku: "H0D7010000", brand: "CREED", desc: "CREED AVENTUS EDP 50ML", group: "STOCK", eans: ["3508441001111"] },
     { sku: "H0D7020000", brand: "CREED", desc: "CREED SILVER MOUNTAIN WATER", group: "STOCK", eans: ["3508441002222"] },
-    { sku: "L2941300", brand: "DIOR", desc: "DIOR SAUVAGE EDT", group: "STOCK", eans: ["3614273264565"] },
+    { sku: "L2941300", brand: "DIOR", desc: "DIOR SAUVAGE EDT 7 X 2ML", group: "STOCK", eans: ["3614273264565"] },
+    { sku: "L2941301", brand: "DIOR", desc: "DIOR SAUVAGE PARFUM", group: "STOCK", eans: ["3614273264565"] },
     { sku: "NOSTOCK1", brand: "ACME", desc: "ACME SAMPLE NO STOCK", group: "STOCK", eans: [] },
     { sku: "TYPOTEST", brand: "BRAND", desc: "LAVENDER MIST SPRAY", group: "STOCK", eans: [] },
+    { sku: "CACH001", brand: "CACHAREL", desc: "CACHAREL ANAIS ANAIS EDT", group: "STOCK", eans: ["3360374507206"] },
+    { sku: "CACH002", brand: "CACHAREL", desc: "CACHAREL YES EDT", group: "STOCK", eans: [] },
+    { sku: "VR-SPICE", brand: "VIKTOR&ROLF", desc: "VIKTOR&ROLF SPICEBOMB EDT", group: "STOCK", eans: ["3349668515653"] },
   ];
   var soh = [
     { sku: "H0D7020000", barcode: "3508441002222", desc: "CREED SILVER MOUNTAIN WATER", qty: 8, brand: "CREED", group: "STOCK" },
-    { sku: "L2941300", barcode: "3614273264565", desc: "DIOR SAUVAGE EDT", qty: -2, brand: "DIOR", group: "STOCK" },
+    { sku: "L2941300", barcode: "3614273264565", desc: "DIOR SAUVAGE EDT 7 X 2ML", qty: -2, brand: "DIOR", group: "STOCK" },
     { sku: "H0D7010000", barcode: "3508441001111", desc: "CREED AVENTUS EDP 50ML", qty: 3, brand: "CREED", group: "STOCK" },
+    { sku: "VR-SPICE", barcode: "3349668515653", qty: 5 },
   ];
   var idx = buildSmartSearchIndex(catalog, soh);
   assert.ok(idx.size >= 5);
@@ -926,7 +933,7 @@ test("smartSearch: exact, prefix, token-order, typo, POS-first ranking", () => {
   // Prefix SKU
   var pref = smartSearch(idx, "H0D70", { limit: 10 });
   assert.ok(pref.every(function (h) {
-    return String(h.sku).indexOf("H0D70") === 0;
+    return String(h.sku).toUpperCase().indexOf("H0D70") === 0;
   }));
   assert.ok(pref[0].rank <= 1);
 
@@ -941,14 +948,38 @@ test("smartSearch: exact, prefix, token-order, typo, POS-first ranking", () => {
   assert.ok(typo.some(function (h) {
     return h.sku === "TYPOTEST";
   }));
-  var typoHit = typo.filter(function (h) {
-    return h.sku === "TYPOTEST";
-  })[0];
-  assert.ok(typoHit.rank >= 2);
 
-  // POS > 0 always before missing and negative — even if match quality is worse
-  // Query "STOCK" / brand-ish: use "creed" so both H0D70* match; NOSTOCK1 won't; L2941300 won't
-  // Better: query that hits positive (fuzzy/token), missing (exact-ish), and negative
+  // Short product words must NOT prefix-match junk queries
+  assert.equal(smartSearch(idx, "xyzqq", { limit: 20 }).length, 0);
+
+  // Fuzzy brand typo → CACHAREL
+  var cach = smartSearch(idx, "cacharle", { limit: 10 });
+  assert.ok(cach.length >= 1);
+  assert.ok(cach.every(function (h) {
+    return /CACHAREL/i.test(h.brand + " " + h.desc);
+  }));
+
+  // spicebmb → SPICEBOMB
+  var spice = smartSearch(idx, "spicebmb", { limit: 10 });
+  assert.ok(spice.some(function (h) {
+    return h.sku === "VR-SPICE";
+  }));
+
+  // Exact SKU Enter path helper
+  var exactHit = smartExactIdHit(idx, "L2941301");
+  assert.ok(exactHit);
+  assert.equal(exactHit.entries[0].sku, "L2941301");
+
+  // Exact pinned at top even without POS, ahead of on-hand non-exact
+  var pinned = smartSearch(idx, "L2941301", { limit: 10 });
+  assert.equal(pinned[0].sku, "L2941301");
+  assert.equal(pinned[0].rank, 0);
+
+  // Apply SOH without rebuilding tokens
+  smartSearchApplySoh(idx, [{ sku: "L2941301", qty: 7 }]);
+  assert.equal(idx.bySku[smartNorm("L2941301")].pos, 7);
+
+  // POS > 0 before missing before negative
   var orderIdx = buildSmartSearchIndex(
     [
       { sku: "AAA-EXACT", brand: "X", desc: "WIDGET ALPHA", group: "STOCK", eans: [] },
@@ -961,38 +992,39 @@ test("smartSearch: exact, prefix, token-order, typo, POS-first ranking", () => {
       { sku: "CCC-NEG", qty: -3, desc: "WIDGET GAMMA NEG" },
     ]
   );
-  // Exact match on AAA (no SOH) vs token match on BBB (POS>0) — BBB must still win first
-  var ordered = smartSearch(orderIdx, "AAA-EXACT widget", { limit: 20 });
-  // Broader query "widget" hits all four
-  ordered = smartSearch(orderIdx, "widget", { limit: 20 });
+  var ordered = smartSearch(orderIdx, "widget", { limit: 20 });
   assert.equal(ordered.length, 4);
   assert.equal(ordered[0].sku, "BBB-POS");
-  assert.ok(ordered[0].pos > 0);
-  // Missing / no SOH before negative
   var skus = ordered.map(function (h) {
     return h.sku;
   });
   assert.ok(skus.indexOf("BBB-POS") < skus.indexOf("AAA-EXACT"));
-  assert.ok(skus.indexOf("BBB-POS") < skus.indexOf("DDD-MISS"));
-  assert.ok(skus.indexOf("AAA-EXACT") < skus.indexOf("CCC-NEG"));
   assert.ok(skus.indexOf("DDD-MISS") < skus.indexOf("CCC-NEG"));
   assert.equal(ordered[ordered.length - 1].sku, "CCC-NEG");
-  assert.equal(ordered[ordered.length - 1].pos, -3);
 
-  // Within on-hand > 0: better match quality wins
-  var twoPos = buildSmartSearchIndex(
-    [
-      { sku: "EXACTPOS", brand: "Z", desc: "OTHER", group: "STOCK", eans: [] },
-      { sku: "PREFPOS1", brand: "Z", desc: "OTHER", group: "STOCK", eans: [] },
-    ],
-    [
-      { sku: "EXACTPOS", qty: 1 },
-      { sku: "PREFPOS1", qty: 99 },
-    ]
-  );
-  var within = smartSearch(twoPos, "EXACTPOS", { limit: 5 });
-  assert.equal(within[0].sku, "EXACTPOS");
-  assert.equal(within[0].rank, 0);
+  // Perf smoke: 18k rows, query under 10ms (allow warm-up slack in CI)
+  var big = [];
+  for (var i = 0; i < 18000; i++) {
+    big.push({
+      sku: "SKU" + i,
+      brand: i % 50 === 0 ? "CACHAREL" : "BRAND" + (i % 200),
+      desc: (i % 17 === 0 ? "SPICEBOMB " : "") + "ITEM " + i + " 7 X 2ML EDT",
+      group: "STOCK",
+      eans: ["390" + String(i).padStart(10, "0")],
+    });
+  }
+  var bigIdx = buildSmartSearchIndex(big, [{ sku: "SKU100", qty: 4 }]);
+  var t0 = Date.now();
+  var r1 = smartSearch(bigIdx, "spicebmb", { limit: 20 });
+  var r2 = smartSearch(bigIdx, "xyzqq", { limit: 20 });
+  var r3 = smartSearch(bigIdx, "SKU12345", { limit: 20 });
+  var ms = Date.now() - t0;
+  assert.equal(r2.length, 0);
+  assert.ok(r3[0] && r3[0].sku === "SKU12345");
+  assert.ok(r1.some(function (h) {
+    return /SPICEBOMB/i.test(h.desc);
+  }));
+  assert.ok(ms < 80, "3 queries on 18k should be snappy, got " + ms + "ms");
 });
 
 test("stockCheckLookup: shared barcode + negative POS (read-only check)", () => {

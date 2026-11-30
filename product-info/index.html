@@ -1800,7 +1800,8 @@ function onCat(data){
   setReloading(false);
   setFooter();
   $("shot").disabled=false;
-  if(typeof scRebuildSmartIndex==="function") scRebuildSmartIndex();
+  // Smart index is lazy (built on first Check search) — catalog load must not pay for it
+  if(SC.smartIndex) SC.smartIndex=null;
   if(data&&data.counters&&data.counters.length){pkCounters=data.counters;if(typeof fillPlaceLists==="function") fillPlaceLists();}
   var prev=(/preview=([a-z]+)/.exec(location.search||"")||[])[1];
   if(prev==="result"){
@@ -5409,7 +5410,7 @@ function selectedCsv(){
 
 
 var SCKEY="productInfo.count.v1", SCNAME="productInfo.count.by";
-var SC={sessions:[],cur:"",view:"home",work:"count",mode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,lineLimit:80,impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,scrollPinAfterScan:false,lastScanSku:""};
+var SC={sessions:[],cur:"",view:"home",work:"count",mode:"scan",countMode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,lineLimit:80,impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,packSohInflight:null,packSohLoading:false,scrollPinAfterScan:false,lastScanSku:""};
 var SC_PERSIST_MS=1200;
 var scLastScan="", scLastAt=0, scScanLock=false;
 var SC_C1H=["No","ItemNo FDA","EAN CODE Packaging","QTY","Location","EAN CODE","SKU","ItemDescription","Group","Check SKU","Check BarCode","TimeStamp"];
@@ -5423,7 +5424,12 @@ function scTime(d){d=d||new Date();return formatLoadTime(d)+":"+pad(d.getSeconds
 function scLoadStore(){
   try{
     var d=JSON.parse(localStorage.getItem(SCKEY)||"null");
-    if(d){SC.queue=d.queue||[];SC.pendingSoh=d.pendingSoh||null;SC.mode=d.mode||"scan";SC.loc=d.loc||"";SC.hideZero=d.hideZero!==false;SC.eanMem=d.eanMem||{};}
+    if(d){
+      SC.queue=d.queue||[];SC.pendingSoh=d.pendingSoh||null;SC.loc=d.loc||"";SC.hideZero=d.hideZero!==false;SC.eanMem=d.eanMem||{};
+      // Never restore check mode — reopen on last counting mode (scan/key)
+      var m=d.mode==="key"?"key":"scan";
+      SC.mode=m; SC.countMode=m;
+    }
   }catch(e){}
 }
 function scPersist(force){
@@ -5439,7 +5445,9 @@ function scPersist(force){
         eanKeys.slice(-200).forEach(function(k){eanMem[k]=SC.eanMem[k];});
         SC.eanMem=eanMem;
       }
-      localStorage.setItem(SCKEY,JSON.stringify({queue:SC.queue,pendingSoh:pending,mode:SC.mode,loc:SC.loc,hideZero:SC.hideZero,eanMem:eanMem}));
+      // Never persist check mode to the phone
+      var modeSave=SC.mode==="check"?(SC.countMode||"scan"):(SC.mode==="key"?"key":"scan");
+      localStorage.setItem(SCKEY,JSON.stringify({queue:SC.queue,pendingSoh:pending,mode:modeSave,loc:SC.loc,hideZero:SC.hideZero,eanMem:eanMem}));
     }catch(e){}
   }
   var action=window.CatalogCore&&CatalogCore.fixedWindowThrottleAction
@@ -5470,13 +5478,29 @@ function scRebuildSohIndex(){
   SC.sohIndex=window.CatalogCore&&CatalogCore.buildSohLookupIndex
     ?CatalogCore.buildSohLookupIndex(soh)
     :null;
-  scRebuildSmartIndex();
+  // Lazy smart index: only refresh qty if already built (Price Check users skip the cost)
+  if(SC.smartIndex&&window.CatalogCore&&CatalogCore.smartSearchApplySoh){
+    CatalogCore.smartSearchApplySoh(SC.smartIndex, soh);
+  }
 }
-function scRebuildSmartIndex(){
-  var soh=(SC.sess&&SC.sess.soh)||[];
-  if(window.CatalogCore&&CatalogCore.buildSmartSearchIndex){
-    SC.smartIndex=CatalogCore.buildSmartSearchIndex(typeof CATALOG!=="undefined"?CATALOG:[], soh);
-  }else SC.smartIndex=null;
+function scEnsureSmartIndex(){
+  if(SC.smartIndex) return SC.smartIndex;
+  if(!(window.CatalogCore&&CatalogCore.buildSmartSearchIndex)) return null;
+  var soh=scSmartSohRows();
+  SC.smartIndex=CatalogCore.buildSmartSearchIndex(typeof CATALOG!=="undefined"?CATALOG:[], soh);
+  return SC.smartIndex;
+}
+function scSmartSohRows(){
+  if(SC.sess&&SC.sess.soh&&SC.sess.soh.length) return SC.sess.soh;
+  var ctx=scCheckSohContext();
+  if(ctx&&ctx.packRows&&ctx.packRows.length) return ctx.packRows;
+  return [];
+}
+function scClearStageOnModeChange(){
+  if(!SC.stage) return;
+  SC.stage=null;
+  var el=$("sc-stage"); if(el) show(el,false);
+  scUnlockScan();
 }
 function scRebuildCountedMap(){
   var lines=(SC.sess&&SC.sess.lines)||[];
@@ -5656,8 +5680,14 @@ function scInit(){
   $("sc-sub").addEventListener("click",function(e){var b=e.target.closest("button[data-w]");if(b) scWork(b.getAttribute("data-w"));});
   $("sc-mode").addEventListener("click",function(e){
     var b=e.target.closest("button[data-m]"); if(!b) return;
-    SC.mode=b.getAttribute("data-m");
-    if(SC.mode!=="check"){ SC.stage=null; }
+    var next=b.getAttribute("data-m");
+    scClearStageOnModeChange();
+    if(next==="check"){
+      if(SC.mode!=="check") SC.countMode=SC.mode==="key"?"key":"scan";
+    }else{
+      SC.countMode=next==="key"?"key":"scan";
+    }
+    SC.mode=next;
     scPersist();
     scRenderCount();
   });
@@ -6333,40 +6363,88 @@ function scResolve(raw){
   }
   return {raw:code, input:raw, cands:Object.keys(bySku).map(function(k){return bySku[k];})};
 }
+function scPackingSohRowsFromEntry(pack){
+  if(!pack) return [];
+  if(pack.rows&&pack.rows.length) return pack.rows;
+  if(pack.map){
+    return Object.keys(pack.map).map(function(k){
+      var r=pack.map[k]||{};
+      return {sku:k,qty:r.qty,barcode:r.barcode||"",desc:r.desc||"",brand:r.brand||"",group:r.group||""};
+    });
+  }
+  return [];
+}
+function scPackingSohLookupKeys(){
+  // Name first (Packing From label), then code
+  var keys=[];
+  if(SC.sess&&SC.sess.counterName) keys.push(SC.sess.counterName);
+  if(SC.sess&&SC.sess.counterCode&&keys.indexOf(SC.sess.counterCode)<0) keys.push(SC.sess.counterCode);
+  return keys;
+}
+function scEnsurePackingSohFetch(){
+  var keys=scPackingSohLookupKeys();
+  if(!keys.length||typeof apiGet!=="function") return;
+  if(SC.packSohInflight) return;
+  SC.packSohLoading=true;
+  var key=keys[0];
+  SC.packSohInflight=apiGet({api:"possoh",counter:key}).then(function(res){
+    if((!res||!res.ok||!(res.rows||[]).length)&&keys[1]&&keys[1]!==key){
+      return apiGet({api:"possoh",counter:keys[1]});
+    }
+    return res;
+  }).then(function(res){
+    SC.packSohInflight=null;
+    SC.packSohLoading=false;
+    if(!res||!res.ok||!(res.rows||[]).length) return;
+    var cacheKey=keys[0];
+    if(typeof pkSohPutCache==="function"){
+      pkSohPutCache(cacheKey, res);
+      if(keys[1]) pkSohPutCache(keys[1], res);
+    }
+    SC.checkIndex=null;
+    if(SC.smartIndex&&window.CatalogCore&&CatalogCore.smartSearchApplySoh){
+      CatalogCore.smartSearchApplySoh(SC.smartIndex, res.rows||[]);
+    }
+    if(SC.mode==="check"){
+      scRenderCheckPanel();
+      if($("sc-check-q")&&$("sc-check-q").value.trim()) scCheckRunSmartSearch();
+    }
+  }).catch(function(){
+    SC.packSohInflight=null;
+    SC.packSohLoading=false;
+    if(SC.mode==="check") scRenderCheckPanel();
+  });
+}
 function scCheckSohContext(){
   // Prefer active session SOH index; else Packing POS SOH for session counter
   if(SC.sohIndex&&SC.sess&&SC.sess.soh&&SC.sess.soh.length){
-    return {index:SC.sohIndex, countedMap:SC.countedMap||Object.create(null), source:"session", ready:true};
+    return {index:SC.sohIndex, countedMap:SC.countedMap||Object.create(null), source:"session", ready:true, packRows:SC.sess.soh};
   }
   if(SC.sess){
-    var ctr=SC.sess.counterCode||SC.sess.counterName||"";
-    var pack=ctr&&typeof pkSohForFrom==="function"?pkSohForFrom(ctr):null;
-    var rows=[];
-    if(pack&&pack.rows&&pack.rows.length) rows=pack.rows;
-    else if(pack&&pack.map){
-      rows=Object.keys(pack.map).map(function(k){
-        var r=pack.map[k]||{};
-        return {sku:k,qty:r.qty,barcode:r.barcode||"",desc:r.desc||"",brand:r.brand||"",group:r.group||""};
-      });
+    var keys=scPackingSohLookupKeys();
+    var pack=null, used="";
+    if(typeof pkSohForFrom==="function"){
+      for(var i=0;i<keys.length;i++){
+        pack=pkSohForFrom(keys[i]);
+        if(pack&&((pack.rows&&pack.rows.length)||(pack.map&&Object.keys(pack.map).length))){ used=keys[i]; break; }
+        pack=null;
+      }
     }
+    var rows=scPackingSohRowsFromEntry(pack);
     if(rows.length){
-      var idx=window.CatalogCore&&CatalogCore.buildSohLookupIndex
-        ?CatalogCore.buildSohLookupIndex(rows)
-        :null;
-      SC.checkIndex=idx;
-      return {index:idx, countedMap:SC.countedMap||Object.create(null), source:"packing", ready:!!idx};
+      if(!SC.checkIndex||SC.checkIndex._key!==used){
+        var idx=window.CatalogCore&&CatalogCore.buildSohLookupIndex
+          ?CatalogCore.buildSohLookupIndex(rows)
+          :null;
+        if(idx) idx._key=used;
+        SC.checkIndex=idx;
+      }
+      return {index:SC.checkIndex, countedMap:SC.countedMap||Object.create(null), source:"packing", ready:!!SC.checkIndex, packRows:rows};
     }
-    // Kick async load; caller can retry after
-    if(ctr&&typeof apiGet==="function"){
-      apiGet({api:"possoh",counter:ctr}).then(function(res){
-        if(!res||!res.ok||!(res.rows||[]).length) return;
-        if(typeof pkSohPutCache==="function") pkSohPutCache(ctr, res);
-        if(SC.mode==="check") scRenderCheckPanel();
-      }).catch(function(){});
-    }
-    return {index:null, countedMap:SC.countedMap||Object.create(null), source:"packing", ready:false, needSoh:true};
+    scEnsurePackingSohFetch();
+    return {index:null, countedMap:SC.countedMap||Object.create(null), source:"packing", ready:false, needSoh:true, loading:!!SC.packSohLoading||!!SC.packSohInflight, packRows:[]};
   }
-  return {index:null, countedMap:null, source:"none", ready:false, needSession:true};
+  return {index:null, countedMap:null, source:"none", ready:false, needSession:true, packRows:[]};
 }
 function scCheckLookupFromCand(c, raw, ctx){
   ctx=ctx||scCheckSohContext();
@@ -6399,12 +6477,17 @@ function scRenderCheckCard(hit){
   var el=$("sc-check-card"); if(!el) return;
   if(!hit){ show(el,false); el.innerHTML=""; return; }
   var st=hit.status||{};
+  var sohText=st.text||"";
+  if(hit.loading||(SC.packSohLoading&&!hit.inSoh&&hit.source==="packing")){
+    sohText="กำลังโหลด POS…";
+    st={className:"miss",status:"loading",text:sohText};
+  }
   var src=hit.source==="packing"?" (Packing SOH)":"";
   show(el,true);
   el.innerHTML='<div class="sku">'+esc(hit.sku||hit.barcode||"—")+(hit.flag?'<span class="flag">'+esc(hit.flag)+"</span>":"")+' <span class="sc-gchip">'+esc(hit.group||"")+"</span></div>"+
     '<div class="nm">'+esc(hit.desc||(hit.inMaster?"":"ไม่พบในมาสเตอร์"))+"</div>"+
     '<div class="meta">'+esc(hit.brand||"—")+(hit.barcode?" · "+esc(hit.barcode):"")+src+"</div>"+
-    '<div class="sc-soh '+esc(st.className||"miss")+'">'+esc(st.text||"")+"</div>";
+    '<div class="sc-soh '+esc(st.className||"miss")+'">'+esc(sohText)+"</div>";
 }
 function scRenderCheckHist(){
   var el=$("sc-check-hist"); if(!el) return;
@@ -6453,13 +6536,33 @@ function scCheckRunSmartSearch(){
   var inp=$("sc-check-q"); if(!inp) return;
   var q=inp.value.trim();
   if(q.length<1){ scCheckHideSug(); return; }
-  if(!SC.smartIndex) scRebuildSmartIndex();
+  var idx=scEnsureSmartIndex();
+  // Keep suggestion POS in sync with packing fallback SOH
+  if(idx&&window.CatalogCore&&CatalogCore.smartSearchApplySoh){
+    CatalogCore.smartSearchApplySoh(idx, scSmartSohRows());
+  }
   var list=[];
-  if(window.CatalogCore&&CatalogCore.smartSearch&&SC.smartIndex){
-    list=CatalogCore.smartSearch(SC.smartIndex, q, {limit:20});
+  if(window.CatalogCore&&CatalogCore.smartSearch&&idx){
+    list=CatalogCore.smartSearch(idx, q, {limit:20});
   }
   SC.smartSugIdx=-1;
   scCheckRenderSug(list);
+}
+function scCheckSubmitSearch(){
+  var inp=$("sc-check-q"); if(!inp) return;
+  var q=inp.value.trim(); if(!q) return;
+  clearTimeout(scBindCheckSearch.t);
+  var idx=scEnsureSmartIndex();
+  // Exact SKU/barcode → scan path (shared barcode warning via scCheckScan)
+  if(idx&&window.CatalogCore&&CatalogCore.smartExactIdHit&&CatalogCore.smartExactIdHit(idx, q)){
+    scCheckHideSug();
+    scCheckScan(q, true);
+    return;
+  }
+  if(SC.smartSugIdx>=0&&SC.smartSug[SC.smartSugIdx]){ scCheckPickSug(SC.smartSug[SC.smartSugIdx]); return; }
+  scCheckRunSmartSearch();
+  if(SC.smartSug.length){ scCheckPickSug(SC.smartSug[0]); return; }
+  scCheckScan(q, true);
 }
 function scBindCheckSearch(){
   var inp=$("sc-check-q"); if(!inp||inp.getAttribute("data-bound")) return;
@@ -6482,14 +6585,7 @@ function scBindCheckSearch(){
     if(e.key==="Enter"){
       if(e.isComposing||e.keyCode===229) return;
       e.preventDefault();
-      clearTimeout(scBindCheckSearch.t);
-      if(SC.smartSugIdx>=0&&SC.smartSug[SC.smartSugIdx]){ scCheckPickSug(SC.smartSug[SC.smartSugIdx]); return; }
-      if(SC.smartSug.length===1){ scCheckPickSug(SC.smartSug[0]); return; }
-      scCheckRunSmartSearch();
-      if(SC.smartSug.length){ scCheckPickSug(SC.smartSug[0]); return; }
-      // Fall through to scan-style check of typed text (no count line)
-      var q=inp.value.trim();
-      if(q) scCheckScan(q, true);
+      scCheckSubmitSearch();
     }
   });
   document.addEventListener("mousedown",function(e){
@@ -6520,7 +6616,15 @@ function scRenderCheckPanel(){
   if(stage&&checking) show(stage, false);
   if(checking){
     scBindCheckSearch();
-    if(!SC.smartIndex) scRebuildSmartIndex();
+    // Lazy: build on first Check use only
+    scEnsureSmartIndex();
+    if(SC.checkCard){
+      var ctx=scCheckSohContext();
+      if(ctx.loading) SC.checkCard.loading=true;
+      else if(SC.checkCard.loading){
+        SC.checkCard=scCheckLookupFromCand(SC.checkCard, SC.checkCard.sku||SC.checkCard.barcode, ctx);
+      }
+    }
     scRenderCheckCard(SC.checkCard);
     scRenderCheckHist();
   }else{
@@ -6545,20 +6649,21 @@ function scCheckScan(text, manual){
   if(SC.view!=="work"||SC.work!=="count"){ SC.work="count"; scWork("count"); }
   if(!manual) scScanLock=true;
   var ctx=scCheckSohContext();
-  if(ctx.needSoh&&!ctx.ready){
-    toast("ยังไม่มี SOH ในรอบนี้ — กำลังลอง Packing POS…","warn");
+  if(ctx.loading||(ctx.needSoh&&!ctx.ready)){
+    toast("กำลังโหลด POS…","warn");
   }
   var r=scResolve(text);
   function finish(c){
     var hit=scCheckLookupFromCand(c, r.raw, ctx);
+    if(ctx.loading&&!hit.inSoh) hit.loading=true;
     scCheckShow(hit);
     scMarkAccepted(r.raw); // beep/vibrate; unlock — NO queue/persist/count
     var warn=hit.flag||hit.sharedBarcode||(hit.status&&(hit.status.status==="missing"||hit.status.status==="neg"||hit.status.status==="over"||hit.status.status==="shared"));
-    toast((hit.sku||hit.barcode||r.raw)+" · "+((hit.status&&hit.status.text)||""), warn?"warn":"ok");
+    toast((hit.sku||hit.barcode||r.raw)+" · "+(hit.loading?"กำลังโหลด POS…":((hit.status&&hit.status.text)||"")), warn&&!hit.loading?"warn":"ok");
   }
   if(r.cands.length>1){
     // Check mode: picker for display only — never remember into eanMem persist path for counting
-    scPick(r, function(c){ finish(c); });
+    scPick(r, function(c){ finish(c); }, {checkMode:true});
     return;
   }
   if(r.cands.length===1){ finish(r.cands[0]); return; }
@@ -6580,9 +6685,13 @@ function scScan(text, manual){
   if(r.cands.length===1){scAccept(r.cands[0], r.raw, {flag:""});return;}
   scAccept({sku:"",barcode:/^\d{8,14}$/.test(text)?text:"",desc:"",brand:""}, r.raw, {flag:"NOT IN MASTER"});
 }
-function scPick(res, onPick){
+function scPick(res, onPick, opt){
+  opt=opt||{};
   var tes=res.cands.filter(function(c){return scBucket(c.sku,c.desc,c.group,"")==="TESTER";});
-  var body=openSheet("เลือก SKU · "+res.raw, tes.length?"พบทั้งสินค้าขายและ Tester — เลือกก่อนนับ (จำในรอบนี้)":"รหัสนี้ตรงหลายรายการ — เลือกก่อนนับ (จำในรอบนี้)");
+  var hint=opt.checkMode
+    ?(tes.length?"พบทั้งสินค้าขายและ Tester — เลือกเพื่อดูสต๊อก":"รหัสนี้ตรงหลายรายการ — เลือกเพื่อดูสต๊อก")
+    :(tes.length?"พบทั้งสินค้าขายและ Tester — เลือกก่อนนับ (จำในรอบนี้)":"รหัสนี้ตรงหลายรายการ — เลือกก่อนนับ (จำในรอบนี้)");
+  var body=openSheet("เลือก SKU · "+res.raw, hint);
   body.innerHTML='<div class="sc-chips"><button type="button" class="on" id="sc-pk-all">ทั้งหมด ('+res.cands.length+')</button>'+(tes.length?'<button type="button" id="sc-pk-t">Tester ('+tes.length+')</button>':"")+'</div><div id="sc-pk-list"></div>';
   function draw(list){
     $("sc-pk-list").innerHTML=list.map(function(c,i){

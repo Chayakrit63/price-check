@@ -1569,18 +1569,35 @@ export function smartTokens(s) {
     .filter(Boolean);
 }
 
+/** Fuzzy only for tokens ≥4 with |len diff| ≤ 2. */
 function smartFuzzyOk(a, b) {
   a = String(a || "");
   b = String(b || "");
   if (a.length < 4 || b.length < 4) return false;
+  if (Math.abs(a.length - b.length) > 2) return false;
   var maxDist = a.length >= 6 || b.length >= 6 ? 2 : 1;
   return editDistance(a, b) <= maxDist;
 }
 
+function smartBinaryPrefixRange(sorted, prefix) {
+  if (!sorted || !sorted.length || !prefix) return [0, -1];
+  var lo = 0;
+  var hi = sorted.length;
+  while (lo < hi) {
+    var mid = (lo + hi) >> 1;
+    if (sorted[mid] < prefix) lo = mid + 1;
+    else hi = mid;
+  }
+  var start = lo;
+  var end = start;
+  while (end < sorted.length && sorted[end].indexOf(prefix) === 0) end++;
+  return [start, end - 1];
+}
+
 /**
- * Prebuild a normalized index from master catalog + session SOH (once per load).
- * @param {object[]} catalogRows unpack-style rows ({sku,desc,brand,group,eans[]})
- * @param {object[]} sohRows session SOH ({sku,barcode,desc,brand,group,qty})
+ * Prebuild catalog token index once. SOH qty applied separately via smartSearchApplySoh.
+ * @param {object[]} catalogRows
+ * @param {object[]} [sohRows]
  */
 export function buildSmartSearchIndex(catalogRows, sohRows) {
   var map = Object.create(null);
@@ -1620,15 +1637,11 @@ export function buildSmartSearchIndex(catalogRows, sohRows) {
     });
     addBarcode(e, r.barcode);
   });
+  // SOH-only SKUs (not in catalog) still get an entry shell
   (sohRows || []).forEach(function (r) {
-    if (!r) return;
+    if (!r || !r.sku) return;
     var e = ensure(r.sku);
     if (!e) return;
-    var q = Number(r.qty);
-    if (isFinite(q) && q !== 0) {
-      e.pos = (e.pos == null ? 0 : e.pos) + q;
-      e.hasPos = true;
-    }
     if (!e.desc) e.desc = String(r.desc || "").trim();
     if (!e.brand) e.brand = String(r.brand || "").trim();
     if (!e.group) e.group = String(r.group || r.Group || "").trim();
@@ -1638,38 +1651,99 @@ export function buildSmartSearchIndex(catalogRows, sohRows) {
   var entries = [];
   var bySku = Object.create(null);
   var byBarcode = Object.create(null);
+  var tokenToIds = Object.create(null);
+  var tokensByLen = Object.create(null);
+  var sortedSkuKeys = [];
+  var sortedBcKeys = [];
+  var sortedTokens = [];
+
   Object.keys(map).forEach(function (k) {
     var e = map[k];
     var tokenSrc = [e.sku, e.brand, e.desc]
       .concat(e.barcodes || [])
       .join(" ");
+    var tokens = smartTokens(tokenSrc);
+    var id = entries.length;
     var entry = {
+      id: id,
       sku: e.sku,
       barcode: e.barcode,
       barcodes: e.barcodes.slice(),
       desc: e.desc,
       brand: e.brand,
       group: e.group,
-      pos: e.hasPos ? Number(e.pos) || 0 : null,
-      hasPos: !!e.hasPos,
+      pos: null,
+      hasPos: false,
       nSku: smartNorm(e.sku),
       nBcs: (e.barcodes || []).map(smartNorm).filter(Boolean),
-      nHay: smartNorm(tokenSrc),
-      tokens: smartTokens(tokenSrc),
+      tokens: tokens,
     };
     entries.push(entry);
-    if (entry.nSku) bySku[entry.nSku] = entry;
+    if (entry.nSku) {
+      bySku[entry.nSku] = entry;
+      sortedSkuKeys.push(entry.nSku);
+    }
     entry.nBcs.forEach(function (b) {
       if (!byBarcode[b]) byBarcode[b] = [];
       byBarcode[b].push(entry);
+      sortedBcKeys.push(b);
+    });
+    tokens.forEach(function (t) {
+      if (!tokenToIds[t]) {
+        tokenToIds[t] = [];
+        sortedTokens.push(t);
+        var len = t.length;
+        if (!tokensByLen[len]) tokensByLen[len] = [];
+        tokensByLen[len].push(t);
+      }
+      if (tokenToIds[t].indexOf(id) < 0) tokenToIds[t].push(id);
     });
   });
-  return {
+  sortedSkuKeys.sort();
+  sortedBcKeys.sort();
+  sortedTokens.sort();
+
+  var index = {
     entries: entries,
     bySku: bySku,
     byBarcode: byBarcode,
+    tokenToIds: tokenToIds,
+    tokensByLen: tokensByLen,
+    sortedSkuKeys: sortedSkuKeys,
+    sortedBcKeys: sortedBcKeys,
+    sortedTokens: sortedTokens,
     size: entries.length,
   };
+  if (sohRows && sohRows.length) smartSearchApplySoh(index, sohRows);
+  return index;
+}
+
+/**
+ * Refresh on-hand qty only — do not rebuild catalog tokens.
+ */
+export function smartSearchApplySoh(index, sohRows) {
+  if (!index || !index.entries) return index;
+  index.entries.forEach(function (e) {
+    e.pos = null;
+    e.hasPos = false;
+  });
+  (sohRows || []).forEach(function (r) {
+    if (!r) return;
+    var sku = String(r.sku || "")
+      .trim()
+      .toUpperCase();
+    if (!sku) return;
+    var e = index.bySku[smartNorm(r.sku)];
+    if (!e) {
+      // Rare: SOH SKU not in index — skip (caller may rebuild)
+      return;
+    }
+    var q = Number(r.qty);
+    if (!isFinite(q) || q === 0) return;
+    e.pos = (e.pos == null ? 0 : e.pos) + q;
+    e.hasPos = true;
+  });
+  return index;
 }
 
 /**
@@ -1682,11 +1756,92 @@ export function smartStockTier(pos, hasPos) {
   return 1;
 }
 
+/** Exact SKU or barcode hit (normalized). Shared barcode → multiple entries. */
+export function smartExactIdHit(index, query) {
+  if (!index) return null;
+  var qn = smartNorm(query);
+  if (!qn) return null;
+  if (index.bySku[qn]) return { kind: "sku", entries: [index.bySku[qn]] };
+  var bcs = index.byBarcode[qn];
+  if (bcs && bcs.length) return { kind: "barcode", entries: bcs };
+  return null;
+}
+
+function smartCollectPrefixIds(index, prefix, into) {
+  if (!prefix || prefix.length < 1) return;
+  var range = smartBinaryPrefixRange(index.sortedSkuKeys, prefix);
+  var i;
+  for (i = range[0]; i <= range[1]; i++) {
+    var e = index.bySku[index.sortedSkuKeys[i]];
+    if (e) into[e.id] = e.nSku === prefix ? 0 : 1;
+  }
+  range = smartBinaryPrefixRange(index.sortedBcKeys, prefix);
+  for (i = range[0]; i <= range[1]; i++) {
+    var key = index.sortedBcKeys[i];
+    (index.byBarcode[key] || []).forEach(function (ent) {
+      var prev = into[ent.id];
+      var rk = key === prefix ? 0 : 1;
+      if (prev == null || rk < prev) into[ent.id] = rk;
+    });
+  }
+}
+
+/**
+ * Match one query token → Set of entry ids + whether fuzzy was required.
+ * Product-word prefix of query (`qt.indexOf(et)===0`) only if et.length ≥ 3.
+ * Fuzzy: once per distinct token; tokens ≥4; |len|≤2.
+ */
+function smartMatchTokenIds(index, qt) {
+  var out = Object.create(null); // id -> "exact"|"prefix"|"fuzzy"
+  if (!qt) return { ids: out, fuzzy: false };
+  var fuzzy = false;
+  // Exact token
+  (index.tokenToIds[qt] || []).forEach(function (id) {
+    out[id] = "exact";
+  });
+  // Prefix: product token starts with query (qt), via sorted tokens
+  if (qt.length >= 1) {
+    var range = smartBinaryPrefixRange(index.sortedTokens, qt);
+    var i;
+    for (i = range[0]; i <= range[1]; i++) {
+      var tok = index.sortedTokens[i];
+      if (tok === qt) continue;
+      (index.tokenToIds[tok] || []).forEach(function (id) {
+        if (!out[id]) out[id] = "prefix";
+      });
+    }
+  }
+  // Query starts with product word — only product words ≥ 3 chars (blocks "x", "v", "d")
+  // Check qt prefixes of length ≥3 that exist as tokens (O(qt.length), not O(all tokens))
+  if (qt.length >= 3) {
+    for (i = 3; i < qt.length; i++) {
+      var et = qt.slice(0, i);
+      if (!index.tokenToIds[et]) continue;
+      (index.tokenToIds[et] || []).forEach(function (id) {
+        if (!out[id]) out[id] = "prefix";
+      });
+    }
+  }
+  // Fuzzy once for this distinct token — only same-ish length buckets
+  if (qt.length >= 4) {
+    var len;
+    for (len = qt.length - 2; len <= qt.length + 2; len++) {
+      if (len < 4) continue;
+      (index.tokensByLen[len] || []).forEach(function (et) {
+        if (!smartFuzzyOk(et, qt)) return;
+        fuzzy = true;
+        (index.tokenToIds[et] || []).forEach(function (id) {
+          if (!out[id]) out[id] = "fuzzy";
+        });
+      });
+    }
+  }
+  return { ids: out, fuzzy: fuzzy };
+}
+
 /**
  * Fast type-ahead over a prebuilt smart index.
- * Sort: on-hand (POS > 0) first, then match quality (0 exact → 1 prefix → 2 token → 3 fuzzy).
- * Zero/missing SOH after positives; negative SOH last.
- * @returns {Array<{sku,barcode,desc,brand,group,pos,hasPos,rank}>}
+ * Exact SKU/barcode pinned at top; then on-hand > 0; then match quality; neg last.
  */
 export function smartSearch(index, query, opts) {
   opts = opts || {};
@@ -1698,7 +1853,7 @@ export function smartSearch(index, query, opts) {
   var qTokens = smartTokens(qRaw);
   if (!qn && !qTokens.length) return [];
 
-  var scored = Object.create(null);
+  var scored = Object.create(null); // skuUpper -> {entry, rank}
   function consider(entry, rank) {
     if (!entry || rank >= 99) return;
     var key = String(entry.sku || "").toUpperCase();
@@ -1707,74 +1862,64 @@ export function smartSearch(index, query, opts) {
     if (!prev || rank < prev.rank) scored[key] = { entry: entry, rank: rank };
   }
 
+  // Exact + prefix via maps / sorted keys
+  var idRanks = Object.create(null);
   if (qn) {
-    if (index.bySku[qn]) consider(index.bySku[qn], 0);
-    (index.byBarcode[qn] || []).forEach(function (e) {
-      consider(e, 0);
-    });
+    smartCollectPrefixIds(index, qn, idRanks);
   }
 
-  var entries = index.entries;
-  var i, e, rank;
-  for (i = 0; i < entries.length; i++) {
-    e = entries[i];
-    rank = 99;
-    if (qn) {
-      if (e.nSku === qn || (e.nBcs && e.nBcs.indexOf(qn) >= 0)) rank = 0;
-      else if (
-        (e.nSku && e.nSku.indexOf(qn) === 0) ||
-        (e.nBcs &&
-          e.nBcs.some(function (b) {
-            return b.indexOf(qn) === 0;
-          }))
-      )
-        rank = 1;
-      else if (
-        qn.length >= 2 &&
-        ((e.nSku && e.nSku.indexOf(qn) >= 0) ||
-          (e.nBcs &&
-            e.nBcs.some(function (b) {
-              return b.indexOf(qn) >= 0;
-            })) ||
-          (e.nHay && e.nHay.indexOf(qn) >= 0))
-      )
-        rank = 2;
-    }
-    if (qTokens.length && rank > 2) {
-      var fuzzyUsed = false;
-      var allOk = qTokens.every(function (qt) {
-        var qtn = smartNorm(qt);
-        if (qtn && e.nHay && e.nHay.indexOf(qtn) >= 0) return true;
-        var hit = false;
-        var fuzzy = false;
-        (e.tokens || []).some(function (et) {
-          if (et === qt) {
-            hit = true;
-            return true;
-          }
-          if (et.indexOf(qt) === 0 || qt.indexOf(et) === 0) {
-            hit = true;
-            return true;
-          }
-          if (smartFuzzyOk(et, qt)) {
-            hit = true;
-            fuzzy = true;
-            return true;
-          }
-          return false;
-        });
-        if (fuzzy) fuzzyUsed = true;
-        return hit;
+  // Multi-token: intersection of per-token id sets
+  if (qTokens.length) {
+    var tokenCache = Object.create(null);
+    var uniq = [];
+    qTokens.forEach(function (qt) {
+      if (!tokenCache[qt]) {
+        tokenCache[qt] = smartMatchTokenIds(index, qt);
+        uniq.push(qt);
+      }
+    });
+    var first = tokenCache[uniq[0]];
+    Object.keys(first.ids).forEach(function (idStr) {
+      var id = +idStr;
+      var all = true;
+      var fuzzyUsed = first.ids[idStr] === "fuzzy";
+      var t;
+      for (t = 1; t < uniq.length; t++) {
+        var m = tokenCache[uniq[t]].ids[idStr];
+        if (!m) {
+          all = false;
+          break;
+        }
+        if (m === "fuzzy") fuzzyUsed = true;
+      }
+      if (!all) return;
+      var rk = fuzzyUsed ? 3 : 2;
+      if (idRanks[id] == null || rk < idRanks[id]) idRanks[id] = rk;
+    });
+    // Single-token fuzzy/prefix already covered; also allow single token via cache
+    if (uniq.length === 1) {
+      Object.keys(first.ids).forEach(function (idStr) {
+        var id = +idStr;
+        var kind = first.ids[idStr];
+        var rk = kind === "fuzzy" ? 3 : kind === "exact" ? 2 : 2;
+        if (idRanks[id] == null || rk < idRanks[id]) idRanks[id] = rk;
       });
-      if (allOk) rank = Math.min(rank, fuzzyUsed ? 3 : 2);
     }
-    consider(e, rank);
   }
+
+  Object.keys(idRanks).forEach(function (idStr) {
+    var entry = index.entries[+idStr];
+    consider(entry, idRanks[idStr]);
+  });
 
   var hits = Object.keys(scored).map(function (k) {
     return scored[k];
   });
   hits.sort(function (a, b) {
+    // Exact SKU/barcode pinned at top
+    var ea = a.rank === 0 ? 0 : 1;
+    var eb = b.rank === 0 ? 0 : 1;
+    if (ea !== eb) return ea - eb;
     var ta = smartStockTier(a.entry.pos, a.entry.hasPos);
     var tb = smartStockTier(b.entry.pos, b.entry.hasPos);
     if (ta !== tb) return ta - tb;
@@ -3934,6 +4079,8 @@ if (typeof window !== "undefined") {
     smartTokens: smartTokens,
     smartStockTier: smartStockTier,
     buildSmartSearchIndex: buildSmartSearchIndex,
+    smartSearchApplySoh: smartSearchApplySoh,
+    smartExactIdHit: smartExactIdHit,
     smartSearch: smartSearch,
     stockCountImportTypeCounts: stockCountImportTypeCounts,
     filterStockCountImportRows: filterStockCountImportRows,
