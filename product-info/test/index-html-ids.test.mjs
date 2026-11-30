@@ -42,3 +42,16 @@ test("index.html: no duplicate DOM ids that would collide in one sheet", () => {
     .sort();
   assert.deepEqual(dups, [], "duplicate ids: " + dups.join(", "));
 });
+
+test("index.html: Prestige HQ pinned as Packing From (not Stock Count list)", () => {
+  assert.match(HTML, /var PK_PINNED_FROM=\["PRESTIGE PRODUCTS : 001"\]/);
+  // Stock Count datalist stays counters-only (no PK_PINNED_FROM merge on sc-ctr-list)
+  assert.match(
+    HTML,
+    /fillDatalist\(\$?\(?["']?sc-ctr-list["']?\)?,\s*pkFilterClosedFrom\(\(pkCounters/
+  );
+  assert.doesNotMatch(
+    HTML,
+    /fillDatalist\([^)]*sc-ctr-list[^)]*PK_PINNED_FROM/
+  );
+});
