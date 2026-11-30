@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261127l";
+export var VERSION = "20261127m";
 
 /**
  * Strong tester signals that may override a master group of STOCK
@@ -551,6 +551,40 @@ export function mergePinnedPlaceNames(pinned, names) {
   (pinned || []).forEach(add);
   (names || []).forEach(add);
   return out;
+}
+
+/**
+ * Soft-match a POS export report name to a counter pick-list entry.
+ * Exact match wins; else a single candidate whose name equals the report
+ * or starts with it / strips a trailing " : <id>" (e.g. report
+ * "PRESTIGE PRODUCTS" → "PRESTIGE PRODUCTS : 001"). Ambiguous → "".
+ */
+export function suggestCounterFromReportName(reportName, candidates) {
+  var rn = String(reportName || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+  if (!rn) return "";
+  var list = candidates || [];
+  var i;
+  for (i = 0; i < list.length; i++) {
+    var exact = String(list[i] || "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (exact.toLowerCase() === rn) return exact;
+  }
+  var hits = [];
+  for (i = 0; i < list.length; i++) {
+    var c = String(list[i] || "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!c) continue;
+    var cl = c.toLowerCase();
+    var base = cl.replace(/\s*:\s*[\w.-]+\s*$/, "").trim();
+    if (base === rn || cl.indexOf(rn) === 0) hits.push(c);
+  }
+  if (hits.length === 1) return hits[0];
+  return "";
 }
 
 /** Case-insensitive trim match against a closed-counter hide list. */
@@ -3070,6 +3104,7 @@ if (typeof window !== "undefined") {
     counterPlaceName: counterPlaceName,
     counterNamesDeduped: counterNamesDeduped,
     mergePinnedPlaceNames: mergePinnedPlaceNames,
+    suggestCounterFromReportName: suggestCounterFromReportName,
     isClosedPlaceName: isClosedPlaceName,
     filterClosedPlaceNames: filterClosedPlaceNames,
     pickOpenPlaceSeed: pickOpenPlaceSeed,

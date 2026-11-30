@@ -767,10 +767,10 @@ body.typing .tabbar{display:none}
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261127l"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261127l"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261127m"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261127m"></script>
 <script>
-var APP_VER="20261127l";
+var APP_VER="20261127m";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -1884,7 +1884,8 @@ var pkResumeAt=0, pkTouched="", pkSheetOpen=false, pkViewBox=null, pkLabelBox=nu
 var PK_BIG_QTY=(window.CatalogCore&&CatalogCore.PK_BIG_QTY)||20;
 var pkUndo=null, pkLastAddSku="", pkLastAddAt=0, pkSaveFail=false;
 var SHIP_PRESETS=["Pullback to Warehouse","Pullback to Office"];
-var PK_PINNED_FROM=[];
+/** Always-first Packing From / Import SOH / Counter check sources (not on Counters sheet). */
+var PK_PINNED_FROM=["PRESTIGE PRODUCTS : 001"];
 /** Closed counters — hide from every pick list (drafts that already use them stay as-is). */
 var PK_CLOSED_FROM=["FM x GD POPUP at Fashion Hall, Siam Paragon 12-22 NOV 2026"];
 var PKSOHMAP="productInfo.posSoh.reportMap", PKSOHLOCAL="productInfo.posSoh.local";
@@ -3801,8 +3802,14 @@ function pkSohRenderImport(){
   fillSohCtrList();
   var map=pkSohReportMap();
   var pre=map[r.reportName]||map[r.title]||"";
-  if($("soh-ctr")&&!$("soh-ctr").value) $("soh-ctr").value=pre;
-  else if($("soh-ctr")&&pre&&!$("soh-ctr").value) $("soh-ctr").value=pre;
+  if(!pre&&(r.reportName||r.title)){
+    var names=window.CatalogCore&&CatalogCore.counterNamesDeduped?CatalogCore.counterNamesDeduped(pkCounters||[]):counterNamesDedupedFallback(pkCounters||[]);
+    var merge=window.CatalogCore&&CatalogCore.mergePinnedPlaceNames?CatalogCore.mergePinnedPlaceNames:function(p,rest){return (p||[]).concat(rest||[]);};
+    var choices=pkFilterClosedFrom(merge(PK_PINNED_FROM, names));
+    if(window.CatalogCore&&CatalogCore.suggestCounterFromReportName){
+      pre=CatalogCore.suggestCounterFromReportName(r.reportName||r.title, choices)||"";
+    }
+  }
   if(pre&&$("soh-ctr")) $("soh-ctr").value=pre;
   $("soh-imp-info").textContent=(r.reportName||r.title||r.fileName||"")+" · as-of "+(r.asOf||"—")+" · "+r.skuCount+" SKU · "+r.pcs+" ชิ้น";
   var rows=(r.rows||[]).slice(0,15);
