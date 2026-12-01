@@ -105,7 +105,7 @@ test("index.html: Prestige HQ pinned as Packing From (not Stock Count list)", ()
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261127q"/);
+  assert.match(HTML, /APP_VER="20261127r"/);
   assert.match(HTML, /id="sc-list-status"/);
   assert.match(HTML, /function scRefreshList\(/);
   assert.match(HTML, /ScCache\.readSessionsListCache/);
@@ -134,6 +134,19 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
   assert.match(HTML, /scClearStageOnModeChange/);
   assert.match(HTML, /force:\s*true/);
   assert.doesNotMatch(HTML, /scMaybePrefetchNewestOpen/);
+  assert.match(HTML, /lib\/sc-open-progress\.mjs\?v=/);
+  assert.match(HTML, /id="sc-open-ov"/);
+  assert.match(HTML, /scShowOpenOverlay|scCancelOpenOverlay/);
+  assert.match(HTML, /scFetchSessionProgress/);
+  assert.match(HTML, /scThinBarAcquire|scThinBarRelease/);
+  assert.match(HTML, /shouldIgnoreDuplicateOpen|openLoadingNo/);
+  assert.match(HTML, /openDownloadPhase/);
+  assert.match(HTML, /clearMyAbortSlot|myAbort/);
+  assert.match(HTML, /id="sc-thin-bar"/);
+  assert.match(HTML, /MODE===["']count["']/);
+  // Thin-bar token always released on settle/exit; setTab re-renders visibility
+  assert.match(HTML, /scThinBarRelease\(thinOwner\)/);
+  assert.match(HTML, /function setTab[\s\S]*scRenderThinBar/);
 });
 
 test("sc-cache.mjs parses (syntax check)", async () => {
@@ -146,4 +159,8 @@ test("sc-cache.mjs parses (syntax check)", async () => {
   assert.ok(readFileSync(file, "utf8").length > 100);
   const r = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr || r.stdout);
+  const file2 = join(root, "lib/sc-open-progress.mjs");
+  assert.ok(readFileSync(file2, "utf8").length > 100);
+  const r2 = spawnSync(process.execPath, ["--check", file2], { encoding: "utf8" });
+  assert.equal(r2.status, 0, r2.stderr || r2.stdout);
 });
