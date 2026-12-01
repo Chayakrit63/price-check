@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261127r";
+export var VERSION = "20261127s";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -46,6 +46,17 @@ export function stockCountFlushNeedsRetry(queue, pendingSoh) {
   return (queue || []).some(function (q) {
     return q && q.lines && q.lines.length;
   });
+}
+
+/**
+ * Stock Count brand chip filter.
+ * selectedBrands empty (ทั้งหมด) → pass all rows, including blank brand.
+ * Otherwise blank brand must not slip through a selected brand.
+ */
+export function stockCountBrandPassesFilter(selectedBrands, rowBrand) {
+  var brands = selectedBrands || [];
+  if (!brands.length) return true;
+  return brands.indexOf(rowBrand == null ? "" : String(rowBrand)) >= 0;
 }
 
 /**
@@ -4279,6 +4290,7 @@ if (typeof window !== "undefined") {
     VERSION: VERSION,
     fixedWindowThrottleAction: fixedWindowThrottleAction,
     stockCountFlushNeedsRetry: stockCountFlushNeedsRetry,
+    stockCountBrandPassesFilter: stockCountBrandPassesFilter,
     stockCountReconcileDiffStatus: stockCountReconcileDiffStatus,
     itemTypeBucket: itemTypeBucket,
     rowTypeBucket: rowTypeBucket,

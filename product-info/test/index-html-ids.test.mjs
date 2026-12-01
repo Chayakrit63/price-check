@@ -105,7 +105,11 @@ test("index.html: Prestige HQ pinned as Packing From (not Stock Count list)", ()
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261127r"/);
+  assert.match(HTML, /APP_VER="20261127s"/);
+  assert.match(HTML, /stockCountBrandPassesFilter/);
+  assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
+  assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
+
   assert.match(HTML, /id="sc-list-status"/);
   assert.match(HTML, /function scRefreshList\(/);
   assert.match(HTML, /ScCache\.readSessionsListCache/);
