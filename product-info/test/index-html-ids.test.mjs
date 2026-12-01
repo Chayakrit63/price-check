@@ -102,3 +102,21 @@ test("index.html: Prestige HQ pinned as Packing From (not Stock Count list)", ()
     /fillDatalist\([^)]*sc-ctr-list[^)]*PK_PINNED_FROM/
   );
 });
+
+test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
+  assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
+  assert.match(HTML, /APP_VER="20261127q"/);
+  assert.match(HTML, /id="sc-list-status"/);
+  assert.match(HTML, /function scRefreshList\(/);
+  assert.match(HTML, /ScCache\.readSessionsListCache/);
+  assert.match(HTML, /ScCache\.writeSessionsListCache/);
+  assert.match(HTML, /scApplyLocalSessionFilter/);
+  assert.match(HTML, /scScheduleSessionsPrefetch/);
+  assert.match(HTML, /scCacheGetOpen/);
+  assert.match(HTML, /scCachePutOpen/);
+  assert.match(HTML, /shouldApplyServerSession/);
+  assert.match(HTML, /catalogStampsEqual/);
+  assert.match(HTML, /removeSessionFromListCache/);
+  assert.match(HTML, /scClearStageOnModeChange/);
+  assert.match(HTML, /force:\s*true/);
+});
