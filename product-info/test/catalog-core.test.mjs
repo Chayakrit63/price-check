@@ -59,6 +59,8 @@ import {
   smartExactIdHit,
   smartSearch,
   smartSearchFilterByType,
+  isCodeLikeSearchQuery,
+  infoAllowEnterSuggestion,
   stockCountImportTypeCounts,
   filterStockCountImportRows,
   packingSkuQtyMap,
@@ -1165,6 +1167,8 @@ test("Info smartSearch: type-chip filter, exact pin, typo brand, no-SOH rank, Th
     { sku: "CACH001", brand: "CACHAREL", desc: "CACHAREL ANAIS ANAIS EDT", group: "STOCK", eans: ["3360374507206"] },
     { sku: "NOSTOCK1", brand: "ACME", desc: "ACME WIDGET ALPHA", group: "STOCK", eans: [] },
     { sku: "POSONLY1", brand: "ACME", desc: "ACME WIDGET BETA ON HAND", group: "STOCK", eans: [] },
+    { sku: "VR-SPICE", brand: "VIKTOR&ROLF", desc: "VIKTOR&ROLF SPICEBOMB EDT", group: "STOCK", eans: [] },
+    { sku: "SPICEWOOD", brand: "CREED", desc: "CREED SPICE & WOOD", group: "STOCK", eans: [] },
   ];
 
   // With SOH: on-hand ranks first among non-exact
@@ -1203,11 +1207,148 @@ test("Info smartSearch: type-chip filter, exact pin, typo brand, no-SOH rank, Th
   assert.ok(widgets.every((h) => !h.hasPos));
   assert.ok(widgets.every((h) => h.stockTier === 1));
 
+  // spicebmb: fuzzy Spicebomb beats stem match on SPICE & WOOD
+  var spice = smartSearch(noSoh, "spicebmb", { limit: 10 });
+  assert.ok(spice.length >= 1);
+  assert.equal(spice[0].sku, "VR-SPICE");
+  assert.ok(spice[0].rank <= 3);
+
   // Thai query must not throw; catalog has no Thai names → empty
   assert.doesNotThrow(() => smartSearch(noSoh, "ครีมน้ำหอม", { limit: 10 }));
   assert.equal(smartSearch(noSoh, "ครีมน้ำหอม", { limit: 10 }).length, 0);
   assert.doesNotThrow(() => smartNorm("ครีม"));
   assert.doesNotThrow(() => smartTokens("ครีม น้ำหอม"));
+});
+
+test("Info Enter: unknown barcode must not fuzzy-open; code-like gate", () => {
+  assert.equal(isCodeLikeSearchQuery("3700578504648"), true);
+  assert.equal(isCodeLikeSearchQuery("400"), true); // no spaces + digit
+  assert.equal(isCodeLikeSearchQuery("4011234"), true);
+  assert.equal(isCodeLikeSearchQuery("H0D7010000"), true); // no spaces + digit
+  assert.equal(isCodeLikeSearchQuery("cacharel lou"), false);
+  assert.equal(isCodeLikeSearchQuery("creed"), false);
+
+  assert.equal(
+    infoAllowEnterSuggestion({ userNavigated: false, hasHighlight: false, topIsExactId: false }),
+    false
+  );
+  assert.equal(
+    infoAllowEnterSuggestion({ userNavigated: true, hasHighlight: true, topIsExactId: false }),
+    true
+  );
+  assert.equal(
+    infoAllowEnterSuggestion({ userNavigated: false, hasHighlight: false, topIsExactId: true }),
+    true
+  );
+
+  var idx = buildSmartSearchIndex(
+    [
+      { sku: "NPM0008PT", brand: "NPM", desc: "NEAR BARCODE", group: "STOCK", eans: ["3700578501608"] },
+      { sku: "OTHER1", brand: "X", desc: "OTHER", group: "STOCK", eans: [] },
+    ],
+    []
+  );
+  // Unknown barcode may fuzzy-match in suggestions, but Enter must not treat it as exact
+  assert.equal(smartExactIdHit(idx, "3700578504648"), null);
+  var fuzzyHits = smartSearch(idx, "3700578504648", { limit: 5 });
+  // Even if fuzzy hits exist, infoAllowEnterSuggestion stays false without nav/exact
+  assert.equal(
+    infoAllowEnterSuggestion({
+      userNavigated: false,
+      hasHighlight: false,
+      topIsExactId: !!(fuzzyHits[0] && smartExactIdHit(idx, "3700578504648")),
+      query: "3700578504648",
+    }),
+    false
+  );
+});
+
+test("smartSearch: typeCat filter before limit cut (OTH+byredo)", () => {
+  var catalog = [];
+  var i;
+  for (i = 0; i < 80; i++) {
+    catalog.push({
+      sku: "BYST" + i,
+      brand: "BYREDO",
+      desc: "BYREDO STOCK ITEM " + i,
+      group: "STOCK",
+      eans: [],
+    });
+  }
+  catalog.push({
+    sku: "BYOTH1",
+    brand: "BYREDO",
+    desc: "BYREDO OTH RARE",
+    group: "OTH",
+    eans: [],
+  });
+  catalog.push({
+    sku: "BYTST1",
+    brand: "BYREDO",
+    desc: "BYREDO TESTER",
+    group: "TESTER",
+    eans: [],
+  });
+  var idx = buildSmartSearchIndex(catalog, []);
+  // STOCK chip: only STOCK, never the OTH/TESTER rows
+  var stock = smartSearch(idx, "byredo", {
+    limit: 30,
+    typeCat: "STOCK",
+    bucketFn: rowTypeBucket,
+  });
+  assert.equal(stock.length, 30);
+  assert.ok(stock.every((h) => rowTypeBucket(h) === "STOCK"));
+  assert.equal(stock.filter((h) => h.sku === "BYOTH1").length, 0);
+  // OTH chip: type filter before cut surfaces the rare OTH hit
+  var oth = smartSearch(idx, "byredo", {
+    limit: 30,
+    typeCat: "OTH",
+    bucketFn: rowTypeBucket,
+  });
+  assert.ok(oth.length >= 1);
+  assert.ok(oth.some((h) => h.sku === "BYOTH1"));
+  assert.ok(oth.every((h) => rowTypeBucket(h) === "OTH"));
+  // Unfiltered limit:0 returns all type buckets
+  var all = smartSearch(idx, "byredo", { limit: 0 });
+  assert.ok(all.some((h) => h.sku === "BYOTH1"));
+  assert.ok(all.some((h) => h.sku === "BYTST1"));
+  assert.ok(all.length > 30);
+});
+
+test("smartSearch: own-SKU map + space SKUs + line tokens", () => {
+  var catalog = [
+    { sku: "1021202", brand: "A", desc: "PLAIN SKU", group: "STOCK", eans: ["999"] },
+    { sku: "1021202T", brand: "A", desc: "TESTER SIBLING", group: "TESTER", eans: ["1021202"] },
+    {
+      sku: "XJ.SS.UD.SAMPLE 2",
+      brand: "XJ",
+      desc: "SAMPLE TWO",
+      group: "STOCK",
+      line: "UD LINEWORD",
+      eans: [],
+    },
+    { sku: "XJ.CM BAL.T", brand: "XJ", desc: "BAL TESTER", group: "TESTER", eans: [] },
+  ];
+  var idx = buildSmartSearchIndex(catalog, []);
+  assert.ok(idx.bySku["1021202"]);
+  assert.ok(idx.bySku["1021202T"]);
+  assert.notEqual(idx.bySku["1021202"], idx.bySku["1021202T"]);
+  assert.equal(smartSearch(idx, "1021202", { limit: 5 })[0].sku, "1021202");
+  assert.equal(smartExactIdHit(idx, "1021202").entries[0].sku, "1021202");
+
+  assert.ok(idx.bySku["XJ.SS.UD.SAMPLE 2"]);
+  assert.ok(idx.bySku["XJ.CM BAL.T"]);
+  assert.equal(
+    smartSearch(idx, "XJ.SS.UD.SAMPLE 2", { limit: 5 })[0].sku,
+    "XJ.SS.UD.SAMPLE 2"
+  );
+  assert.ok(
+    smartSearch(idx, "SAMPLE 2", { limit: 10 }).some((h) => h.sku === "XJ.SS.UD.SAMPLE 2")
+  );
+  // line field is indexed
+  assert.ok(
+    smartSearch(idx, "LINEWORD", { limit: 10 }).some((h) => h.sku === "XJ.SS.UD.SAMPLE 2")
+  );
 });
 
 test("stockCheckLookup: shared barcode + negative POS (read-only check)", () => {

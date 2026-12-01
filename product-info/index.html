@@ -942,17 +942,26 @@ function addCode(c,row){
   if(/^\d{8,14}$/.test(c)) addKey("N:"+c.replace(/^0+/,""),row);
 }
 var CATALOG = [];
+/** Own-SKU → row (trim+upper, keeps spaces). Never keyed by barcode. */
+var BYSKU = Object.create(null);
 function buildIndex(data){
   INDEX={};
+  BYSKU=Object.create(null);
   CATALOG=[];
   META.count=data.count||(data.rows&&data.rows.length)||0;
   META.updated=data.updated||"";
   (data.rows||[]).forEach(function(a){
     var row=unpack(a);
     CATALOG.push(row);
+    var skuKey=String(row.sku||"").trim().toUpperCase();
+    if(skuKey) BYSKU[skuKey]=row;
     addKey(row.sku,row);
     row.eans.forEach(function(e){addCode(e,row);});
   });
+}
+function catalogRowByOwnSku(sku){
+  var k=String(sku||"").trim().toUpperCase();
+  return k&&BYSKU[k]?BYSKU[k]:null;
 }
 function variants(code){
   var c=norm(code);
@@ -1440,25 +1449,56 @@ function suggestLegacy(q){
   });
   return hits.slice(0,12);
 }
-/** Info tab: CatalogCore.smartSearch → catalog rows (skips SOH-only shells). */
-function suggestInfoSmart(q){
+/**
+ * Info tab: CatalogCore.smartSearch → catalog rows via BYSKU.
+ * Type filter applied inside smartSearch (pre-cut). Returns {hits, counts, allHits}.
+ */
+function suggestInfoSmart(q, opts){
+  opts=opts||{};
   q=String(q||"").trim();
-  if(q.length<1||!CATALOG.length) return [];
-  if(!(window.CatalogCore&&CatalogCore.smartSearch)) return suggestLegacy(q);
-  var idx=ensureSmartIndex();
-  if(!idx) return suggestLegacy(q);
-  var raw=CatalogCore.smartSearch(idx, q, {limit:60});
-  if(CatalogCore.smartSearchFilterByType){
-    raw=CatalogCore.smartSearchFilterByType(raw, searchTypeGet(), catalogRowBucket);
+  if(q.length<1||!CATALOG.length) return {hits:[],counts:null,allHits:[]};
+  if(!(window.CatalogCore&&CatalogCore.smartSearch)){
+    var legacy=suggestLegacy(q);
+    return {hits:legacy,counts:null,allHits:legacy};
   }
+  var idx=ensureSmartIndex();
+  if(!idx){
+    var leg2=suggestLegacy(q);
+    return {hits:leg2,counts:null,allHits:leg2};
+  }
+  var typeCat=opts.typeCat!=null?opts.typeCat:searchTypeGet();
+  // Unfiltered pool for chip counts (no type cut)
+  var rawAll=CatalogCore.smartSearch(idx, q, {limit:0, bucketFn:catalogRowBucket});
+  var allHits=[], seenAll={};
+  rawAll.forEach(function(h){
+    var row=catalogRowByOwnSku(h.sku);
+    if(!row) return;
+    var k=String(row.sku||"").trim().toUpperCase();
+    if(!k||seenAll[k]) return;
+    seenAll[k]=1;
+    allHits.push({
+      row:row,
+      rank:h.rank,
+      pos:h.hasPos?h.pos:null,
+      hasPos:!!h.hasPos,
+      stockTier:h.stockTier
+    });
+  });
+  var counts=null;
+  if(window.CatalogCore&&CatalogCore.countByType){
+    counts=CatalogCore.countByType(allHits.map(function(h){return h.row;}), catalogRowBucket);
+  }
+  // Filtered + capped for display (type applied in engine when typeCat set)
+  var raw=typeCat&&typeCat!=="ALL"
+    ?CatalogCore.smartSearch(idx, q, {limit:30, typeCat:typeCat, bucketFn:catalogRowBucket})
+    :rawAll.slice(0, 30);
   var out=[], seen={};
   for(var i=0;i<raw.length&&out.length<30;i++){
     var h=raw[i];
-    var skuU=String(h.sku||"").toUpperCase();
+    var row=catalogRowByOwnSku(h.sku);
+    if(!row) continue;
+    var skuU=String(row.sku||"").trim().toUpperCase();
     if(!skuU||seen[skuU]) continue;
-    var rows=INDEX[skuU];
-    var row=rows&&rows[0];
-    if(!row) continue; // SOH shell without catalog row — Info skips
     seen[skuU]=1;
     out.push({
       row:row,
@@ -1468,10 +1508,12 @@ function suggestInfoSmart(q){
       stockTier:h.stockTier
     });
   }
-  return out;
+  return {hits:out, counts:counts, allHits:allHits};
 }
 function suggest(q){
-  if(infoSearchActive()&&window.CatalogCore&&CatalogCore.smartSearch) return suggestInfoSmart(q);
+  if(infoSearchActive()&&window.CatalogCore&&CatalogCore.smartSearch){
+    return suggestInfoSmart(q).hits;
+  }
   return suggestLegacy(q);
 }
 function parsePkSearchQty(text){
@@ -1655,6 +1697,11 @@ function pkShowRecentSuggest(){showRecentSuggest();}
 function infoResolveHits(code){
   var allHits=lookup(code);
   if(!allHits||!allHits.length){
+    // Never fuzzy-resolve scanner/SKU-shaped codes (USB + camera unknown barcode)
+    var codeLike=window.CatalogCore&&CatalogCore.isCodeLikeSearchQuery
+      ?CatalogCore.isCodeLikeSearchQuery(code)
+      :/^\d{6,}$/.test(String(code||"").trim());
+    if(codeLike) return null;
     var s=suggest(code);
     if(s.length) allHits=s.map(function(x){return x.row;});
   }
@@ -1698,6 +1745,8 @@ function sugButton(row,q,onPick,opts){
 var SUGS=[];
 var sugTimer=null;
 var sugIndex=-1;
+/** True only after ArrowUp/Down — runSuggest must not treat auto-highlight as a pick. */
+var sugUserNav=false;
 function setTyping(on){
   var scan=$("scan");
   if(scan) scan.classList.toggle("typing",!!on);
@@ -1792,35 +1841,48 @@ function runSuggest(){
   if(q.length<minLen){if(searchTypeBarActive()&&document.activeElement===$("q")) showRecentSuggest(); else hideSug(); searchRenderTypeChips(); return;}
   if(infoSearchActive()) ensureSmartIndex();
   var searchQ=searchQueryText(q);
-  var all=suggest(searchQ);
-  var counts={};
-  if(searchTypeBarActive()&&window.CatalogCore&&CatalogCore.countByType){
-    var allRows=all.map(function(h){return h.row;});
-    counts=CatalogCore.countByType(allRows,catalogRowBucket);
-    var filt=searchTypeFilterRows(allRows);
-    counts.ALL=filt.length;
-    var cat=searchTypeGet();
-    if(cat&&cat!=="ALL") counts[cat]=filt.length;
+  var counts=null;
+  if(infoSearchActive()&&window.CatalogCore&&CatalogCore.smartSearch){
+    var pack=suggestInfoSmart(searchQ);
+    SUGS=pack.hits||[];
+    counts=pack.counts;
+    if(counts){
+      var cat=searchTypeGet();
+      counts.ALL=(pack.allHits||[]).length;
+      if(cat&&cat!=="ALL") counts[cat]=SUGS.length;
+    }
+  }else{
+    var all=suggest(searchQ);
+    if(searchTypeBarActive()&&window.CatalogCore&&CatalogCore.countByType){
+      var allRows=all.map(function(h){return h.row;});
+      counts=CatalogCore.countByType(allRows,catalogRowBucket);
+      var filt=searchTypeFilterRows(allRows);
+      counts.ALL=filt.length;
+      var catP=searchTypeGet();
+      if(catP&&catP!=="ALL") counts[catP]=filt.length;
+    }
+    SUGS=all;
+    if(searchTypeBarActive()){
+      var filtered=searchTypeFilterRows(all.map(function(h){return h.row;}));
+      var seen={}, filtHits=[];
+      filtered.forEach(function(row){
+        var k=String(row.sku).toUpperCase();
+        if(seen[k]) return;
+        seen[k]=1;
+        for(var i=0;i<all.length;i++) if(all[i].row===row){filtHits.push(all[i]);break;}
+      });
+      SUGS=filtHits;
+      if(!SUGS.length&&all.length) counts=null;
+    }
   }
-  SUGS=all;
-  // Info smartSearch already type-filtered; packing still filters here
-  if(searchTypeBarActive()&&!infoSearchActive()){
-    var filtered=searchTypeFilterRows(all.map(function(h){return h.row;}));
-    var seen={}, filtHits=[];
-    filtered.forEach(function(row){
-      var k=String(row.sku).toUpperCase();
-      if(seen[k]) return;
-      seen[k]=1;
-      for(var i=0;i<all.length;i++) if(all[i].row===row){filtHits.push(all[i]);break;}
-    });
-    SUGS=filtHits;
-    if(!SUGS.length&&all.length) counts={};
-  }
+  // Auto-highlight first row for keyboard UX, but Enter ignores unless sugUserNav
   sugIndex=SUGS.length?0:-1;
+  sugUserNav=false;
   renderSug(searchQ);
-  if(searchTypeBarActive()) searchRenderTypeChips(SUGS.length||all.length?counts:null);
+  if(searchTypeBarActive()) searchRenderTypeChips(counts);
 }
 function onQueryInput(){
+  sugUserNav=false;
   if(sugTimer) clearTimeout(sugTimer);
   sugTimer=setTimeout(runSuggest, 120);
 }
@@ -1855,10 +1917,43 @@ function searchManual(){
       stopCam();
       return;
     }
-    // Enter → highlighted / top smart suggestion
-    if(SUGS.length){
-      var sugHit=SUGS[sugIndex>=0?sugIndex:0];
+    // Sync recompute — never trust stale SUGS after clearing the debounce
+    var fresh=suggestInfoSmart(code);
+    SUGS=fresh.hits||[];
+    if(SUGS.length&&sugIndex>=SUGS.length) sugIndex=0;
+    if(!SUGS.length) sugIndex=-1;
+    var topExact=false;
+    if(SUGS[0]&&window.CatalogCore&&CatalogCore.smartExactIdHit){
+      var idx=ensureSmartIndex();
+      var exactId=idx&&CatalogCore.smartExactIdHit(idx, code);
+      if(exactId&&exactId.entries&&exactId.entries[0]){
+        var exSku=String(exactId.entries[0].sku||"").trim().toUpperCase();
+        topExact=exSku===String(SUGS[0].row.sku||"").trim().toUpperCase();
+      }
+    }
+    var allowSug=window.CatalogCore&&CatalogCore.infoAllowEnterSuggestion
+      ?CatalogCore.infoAllowEnterSuggestion({
+        userNavigated:!!sugUserNav,
+        hasHighlight:sugUserNav&&sugIndex>=0&&!!SUGS[sugIndex],
+        topIsExactId:topExact,
+        query:code
+      })
+      :(sugUserNav&&sugIndex>=0);
+    if(allowSug){
+      var sugHit=sugUserNav&&sugIndex>=0?SUGS[sugIndex]:SUGS[0];
       if(sugHit&&sugHit.row){pickSug(sugHit.row);return;}
+    }
+    // Code-like unknown → not-found (never fuzzy-open USB scans)
+    var codeLike=window.CatalogCore&&CatalogCore.isCodeLikeSearchQuery
+      ?CatalogCore.isCodeLikeSearchQuery(code)
+      :/^\d{6,}$/.test(code);
+    if(codeLike){
+      hideSug();
+      $("q").value="";$("q").blur();
+      showNotFound(code);
+      logScan(code,"");
+      stopCam();
+      return;
     }
     hideSug();
     $("q").value="";$("q").blur();
@@ -1969,9 +2064,10 @@ $("q").addEventListener("blur",function(){
 $("q").addEventListener("keydown",function(e){
   if(e.key==="Escape"){hideSug();return;}
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){
-    if($("sug").classList.contains("hidden")&&$("q").value.trim().length>=2) runSuggest();
+    if($("sug").classList.contains("hidden")&&$("q").value.trim().length>=(infoSearchActive()?1:2)) runSuggest();
     if(!SUGS.length) return;
     e.preventDefault();
+    sugUserNav=true;
     if(e.key==="ArrowDown") sugIndex=Math.min(SUGS.length-1,sugIndex+1);
     else sugIndex=Math.max(0,sugIndex-1);
     renderSug($("q").value.trim());
@@ -5576,7 +5672,13 @@ function scRebuildSohIndex(){
   }
 }
 function scEnsureSmartIndex(){return ensureSmartIndex();}
-function scSmartSohRows(){return availableSmartSohRows();}
+/** Check-mode SOH: session rows, else Packing cache (incl. qty-map), else trigger fetch. */
+function scSmartSohRows(){
+  if(SC.sess&&SC.sess.soh&&SC.sess.soh.length) return SC.sess.soh;
+  var ctx=scCheckSohContext();
+  if(ctx&&ctx.packRows&&ctx.packRows.length) return ctx.packRows;
+  return [];
+}
 function scClearStageOnModeChange(){
   if(!SC.stage) return;
   SC.stage=null;

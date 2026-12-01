@@ -63,9 +63,26 @@ test("index.html: Info tab uses shared smartSearch (not a forked engine)", () =>
   assert.match(HTML, /function ensureSmartIndex\(/);
   assert.match(HTML, /function suggestInfoSmart\(/);
   assert.match(HTML, /CatalogCore\.smartSearch/);
-  assert.match(HTML, /smartSearchFilterByType/);
+  assert.match(HTML, /var BYSKU/);
+  assert.match(HTML, /function catalogRowByOwnSku\(/);
+  assert.match(HTML, /infoAllowEnterSuggestion/);
+  assert.match(HTML, /isCodeLikeSearchQuery/);
+  assert.match(HTML, /sugUserNav/);
   assert.match(HTML, /scEnsureSmartIndex\(\)\{return ensureSmartIndex\(\);\}/);
   assert.doesNotMatch(HTML, /function buildInfoSearchIndex/);
+});
+
+test("index.html: Check-mode scSmartSohRows still uses scCheckSohContext (fetch)", () => {
+  // Info uses availableSmartSohRows (no fetch); Check restores PR #32 path
+  assert.match(HTML, /function availableSmartSohRows\(/);
+  assert.match(
+    HTML,
+    /function scSmartSohRows\(\)\{\s*if\(SC\.sess&&SC\.sess\.soh&&SC\.sess\.soh\.length\) return SC\.sess\.soh;\s*var ctx=scCheckSohContext\(\);/
+  );
+  assert.match(HTML, /scEnsurePackingSohFetch\(\)/);
+  // scCheckSohContext accepts qty-map-only Packing cache
+  assert.match(HTML, /pack\.map&&Object\.keys\(pack\.map\)\.length/);
+  assert.match(HTML, /function scPackingSohRowsFromEntry\(pack\)/);
 });
 
 test("index.html: Prestige HQ pinned as Packing From (not Stock Count list)", () => {
