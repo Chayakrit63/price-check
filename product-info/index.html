@@ -825,10 +825,10 @@ body.typing .tabbar{display:none}
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261127o"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261127o"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261127p"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261127p"></script>
 <script>
-var APP_VER="20261127o";
+var APP_VER="20261127p";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -942,17 +942,26 @@ function addCode(c,row){
   if(/^\d{8,14}$/.test(c)) addKey("N:"+c.replace(/^0+/,""),row);
 }
 var CATALOG = [];
+/** Own-SKU → row (trim+upper, keeps spaces). Never keyed by barcode. */
+var BYSKU = Object.create(null);
 function buildIndex(data){
   INDEX={};
+  BYSKU=Object.create(null);
   CATALOG=[];
   META.count=data.count||(data.rows&&data.rows.length)||0;
   META.updated=data.updated||"";
   (data.rows||[]).forEach(function(a){
     var row=unpack(a);
     CATALOG.push(row);
+    var skuKey=String(row.sku||"").trim().toUpperCase();
+    if(skuKey) BYSKU[skuKey]=row;
     addKey(row.sku,row);
     row.eans.forEach(function(e){addCode(e,row);});
   });
+}
+function catalogRowByOwnSku(sku){
+  var k=String(sku||"").trim().toUpperCase();
+  return k&&BYSKU[k]?BYSKU[k]:null;
 }
 function variants(code){
   var c=norm(code);
@@ -1381,7 +1390,38 @@ function highlight(text, q){
   if(ix<0) return esc(s);
   return esc(s.slice(0,ix))+"<b>"+esc(s.slice(ix,ix+needle.length))+"</b>"+esc(s.slice(ix+needle.length));
 }
-function suggest(q){
+/** SOH rows already in memory (session / Packing cache incl. qty-map). Never fetches. */
+function availableSmartSohRows(){
+  if(SC.sess&&SC.sess.soh&&SC.sess.soh.length) return SC.sess.soh;
+  if(typeof pkSohForFrom==="function"){
+    var keys=[];
+    if(typeof scPackingSohLookupKeys==="function") keys=scPackingSohLookupKeys();
+    else if(SC.sess){
+      if(SC.sess.counterName) keys.push(SC.sess.counterName);
+      if(SC.sess.counterCode) keys.push(SC.sess.counterCode);
+    }
+    for(var i=0;i<keys.length;i++){
+      var pack=pkSohForFrom(keys[i]);
+      var rows=typeof scPackingSohRowsFromEntry==="function"
+        ?scPackingSohRowsFromEntry(pack)
+        :(pack&&pack.rows)||[];
+      if(rows&&rows.length) return rows;
+    }
+  }
+  return [];
+}
+/** Shared lazy smart index for Info tab + Stock Count check (one index). */
+function ensureSmartIndex(){
+  if(!(window.CatalogCore&&CatalogCore.buildSmartSearchIndex)) return null;
+  var soh=availableSmartSohRows();
+  if(SC.smartIndex){
+    if(CatalogCore.smartSearchApplySoh) CatalogCore.smartSearchApplySoh(SC.smartIndex, soh);
+    return SC.smartIndex;
+  }
+  SC.smartIndex=CatalogCore.buildSmartSearchIndex(typeof CATALOG!=="undefined"?CATALOG:[], soh);
+  return SC.smartIndex;
+}
+function suggestLegacy(q){
   if(window.CatalogCore&&CatalogCore.searchCatalog) return CatalogCore.searchCatalog(CATALOG,q,{limit:12}).hits;
   q=String(q||"").trim();
   if(q.length<2||!CATALOG.length) return [];
@@ -1411,6 +1451,74 @@ function suggest(q){
     return String(a.row.sku).localeCompare(String(b.row.sku));
   });
   return hits.slice(0,12);
+}
+/**
+ * Info tab: CatalogCore.smartSearch → catalog rows via BYSKU.
+ * Type filter applied inside smartSearch (pre-cut). Returns {hits, counts, allHits}.
+ */
+function suggestInfoSmart(q, opts){
+  opts=opts||{};
+  q=String(q||"").trim();
+  if(q.length<1||!CATALOG.length) return {hits:[],counts:null,allHits:[]};
+  if(!(window.CatalogCore&&CatalogCore.smartSearch)){
+    var legacy=suggestLegacy(q);
+    return {hits:legacy,counts:null,allHits:legacy};
+  }
+  var idx=ensureSmartIndex();
+  if(!idx){
+    var leg2=suggestLegacy(q);
+    return {hits:leg2,counts:null,allHits:leg2};
+  }
+  var typeCat=opts.typeCat!=null?opts.typeCat:searchTypeGet();
+  var noFuzzy=!!opts.noFuzzy;
+  // Unfiltered pool for chip counts (no type cut)
+  var rawAll=CatalogCore.smartSearch(idx, q, {limit:0, bucketFn:catalogRowBucket, noFuzzy:noFuzzy});
+  var allHits=[], seenAll={};
+  rawAll.forEach(function(h){
+    var row=catalogRowByOwnSku(h.sku);
+    if(!row) return;
+    var k=String(row.sku||"").trim().toUpperCase();
+    if(!k||seenAll[k]) return;
+    seenAll[k]=1;
+    allHits.push({
+      row:row,
+      rank:h.rank,
+      pos:h.hasPos?h.pos:null,
+      hasPos:!!h.hasPos,
+      stockTier:h.stockTier
+    });
+  });
+  var counts=null;
+  if(window.CatalogCore&&CatalogCore.countByType){
+    counts=CatalogCore.countByType(allHits.map(function(h){return h.row;}), catalogRowBucket);
+  }
+  // Filtered + capped for display (type applied in engine when typeCat set)
+  var raw=typeCat&&typeCat!=="ALL"
+    ?CatalogCore.smartSearch(idx, q, {limit:30, typeCat:typeCat, bucketFn:catalogRowBucket, noFuzzy:noFuzzy})
+    :rawAll.slice(0, 30);
+  var out=[], seen={};
+  for(var i=0;i<raw.length&&out.length<30;i++){
+    var h=raw[i];
+    var row=catalogRowByOwnSku(h.sku);
+    if(!row) continue;
+    var skuU=String(row.sku||"").trim().toUpperCase();
+    if(!skuU||seen[skuU]) continue;
+    seen[skuU]=1;
+    out.push({
+      row:row,
+      rank:h.rank,
+      pos:h.hasPos?h.pos:null,
+      hasPos:!!h.hasPos,
+      stockTier:h.stockTier
+    });
+  }
+  return {hits:out, counts:counts, allHits:allHits};
+}
+function suggest(q){
+  if(infoSearchActive()&&window.CatalogCore&&CatalogCore.smartSearch){
+    return suggestInfoSmart(q).hits;
+  }
+  return suggestLegacy(q);
 }
 function parsePkSearchQty(text){
   if(window.CatalogCore&&CatalogCore.parseSearchQty) return CatalogCore.parseSearchQty(text);
@@ -1478,7 +1586,7 @@ function searchTypeSet(v, opts){
     var on=$("search-type-chips")&&$("search-type-chips").querySelector("button.on");
     if(on){on.classList.remove("flash-on");void on.offsetWidth;on.classList.add("flash-on");}
   }
-  if($("q")&&$("q").value.trim().length>=2) runSuggest();
+  if($("q")&&$("q").value.trim().length>=(infoSearchActive()?1:2)) runSuggest();
   else if(pkPackBoxActive()&&keepScanFocusPreferred()&&!opts.skipFocus) refocusPackScanInput();
 }
 function searchTypeFilterRows(rows){
@@ -1590,11 +1698,24 @@ function showRecentSuggest(){
   searchRenderTypeChips();
 }
 function pkShowRecentSuggest(){showRecentSuggest();}
-function infoResolveHits(code){
+function infoResolveHits(code, opts){
+  opts=opts||{};
   var allHits=lookup(code);
   if(!allHits||!allHits.length){
-    var s=suggest(code);
-    if(s.length) allHits=s.map(function(x){return x.row;});
+    // Barcode-shaped or scanner/camera with no exact → not-found.
+    var barcodeShaped=window.CatalogCore&&CatalogCore.isBarcodeShapedQuery
+      ?CatalogCore.isBarcodeShapedQuery(code)
+      :/^\d{8,14}$/.test(String(code||"").trim());
+    if(barcodeShaped||opts.fromScan) return null;
+    // Enter list: exact/prefix/substring first (incl. edp100→edp+100 alnum split)
+    var s=infoSearchActive()&&window.CatalogCore&&CatalogCore.smartSearch
+      ?suggestInfoSmart(code,{noFuzzy:true}).hits
+      :suggest(code);
+    // Typo Enter (spicebmb): if no exact/prefix hits, show fuzzy suggestions (≤30, type-filtered)
+    if((!s||!s.length)&&infoSearchActive()&&window.CatalogCore&&CatalogCore.smartSearch){
+      s=suggestInfoSmart(code,{noFuzzy:false}).hits;
+    }
+    if(s&&s.length) allHits=s.map(function(x){return x.row;});
   }
   if(!allHits||!allHits.length) return null;
   var hits=searchTypeFilterRows(allHits);
@@ -1603,13 +1724,14 @@ function infoResolveHits(code){
 }
 function infoApplyScan(text){
   var code=searchQueryText(text);
-  var res=infoResolveHits(code);
+  var res=infoResolveHits(code,{fromScan:true});
   if(!res){showNotFound(code);logScan(code,"");return;}
   if(res.blocked){infoScanTypeBlocked(res.blocked,res.code);return;}
   showHits(res.hits,res.code);
   logScan(res.code,res.hits.map(function(r){return r.sku;}).join(","));
 }
-function sugButton(row,q,onPick){
+function sugButton(row,q,onPick,opts){
+  opts=opts||{};
   var btn=document.createElement("button");
   btn.type="button";
   btn.className="sug-item";
@@ -1620,6 +1742,10 @@ function sugButton(row,q,onPick){
   if(MODE==="pack"&&PKVIEW==="box"){
     var pos=formatSohPosBadgeFn(row.sku, pkActiveSohMap());
     if(pos) posBadge=' <span class="sug-pos">'+esc(pos)+"</span>";
+  }else if(MODE==="info"&&opts.hasPos&&opts.pos!=null&&isFinite(Number(opts.pos))){
+    var pq=Number(opts.pos);
+    if(pq>0) posBadge=' <span class="sug-pos">POS '+pq+"</span>";
+    else if(pq<0) posBadge=' <span class="sug-pos">POS \u2212'+Math.abs(pq)+"</span>";
   }
   btn.innerHTML='<div class="sug-top"><div class="sug-copy"><div class="sug-brand">'+highlight(row.brand||"",q)+'</div><div class="sug-name">'+highlight(row.desc||"",q)+"</div></div>"+
     '<span class="sug-av av '+cls+'">'+(cls==="a"?"Active":(cls==="w"?"Whilst":esc(row.av)))+"</span></div>"+
@@ -1631,6 +1757,8 @@ function sugButton(row,q,onPick){
 var SUGS=[];
 var sugTimer=null;
 var sugIndex=-1;
+/** True only after ArrowUp/Down — runSuggest must not treat auto-highlight as a pick. */
+var sugUserNav=false;
 function setTyping(on){
   var scan=$("scan");
   if(scan) scan.classList.toggle("typing",!!on);
@@ -1683,7 +1811,7 @@ function renderSug(q){
   }else{
     SUGS.forEach(function(hit, i){
       var row=hit.row;
-      var btn=sugButton(row,q,function(){pickSug(row);});
+      var btn=sugButton(row,q,function(){pickSug(row);},{hasPos:!!hit.hasPos,pos:hit.pos});
       if(i===sugIndex) btn.classList.add("on");
       box.appendChild(btn);
     });
@@ -1720,36 +1848,52 @@ function pickSug(row,qtyOverride){
 }
 function runSuggest(){
   var q=$("q").value.trim();
-  if(q.length<2){if(searchTypeBarActive()&&document.activeElement===$("q")) showRecentSuggest(); else hideSug(); searchRenderTypeChips(); return;}
+  // Info smartSearch: allow 1-char SKU prefix; packing keeps ≥2
+  var minLen=infoSearchActive()?1:2;
+  if(q.length<minLen){if(searchTypeBarActive()&&document.activeElement===$("q")) showRecentSuggest(); else hideSug(); searchRenderTypeChips(); return;}
+  if(infoSearchActive()) ensureSmartIndex();
   var searchQ=searchQueryText(q);
-  var all=suggest(searchQ);
-  var counts={};
-  if(searchTypeBarActive()&&window.CatalogCore&&CatalogCore.countByType){
-    var allRows=all.map(function(h){return h.row;});
-    counts=CatalogCore.countByType(allRows,catalogRowBucket);
-    var filt=searchTypeFilterRows(allRows);
-    counts.ALL=filt.length;
-    var cat=searchTypeGet();
-    if(cat&&cat!=="ALL") counts[cat]=filt.length;
+  var counts=null;
+  if(infoSearchActive()&&window.CatalogCore&&CatalogCore.smartSearch){
+    var pack=suggestInfoSmart(searchQ);
+    SUGS=pack.hits||[];
+    counts=pack.counts;
+    if(counts){
+      counts.ALL=(pack.allHits||[]).length;
+      // Keep per-chip counts from unfiltered pool (never overwrite with capped SUGS.length)
+    }
+  }else{
+    var all=suggest(searchQ);
+    if(searchTypeBarActive()&&window.CatalogCore&&CatalogCore.countByType){
+      var allRows=all.map(function(h){return h.row;});
+      counts=CatalogCore.countByType(allRows,catalogRowBucket);
+      var filt=searchTypeFilterRows(allRows);
+      counts.ALL=filt.length;
+      var catP=searchTypeGet();
+      if(catP&&catP!=="ALL") counts[catP]=filt.length;
+    }
+    SUGS=all;
+    if(searchTypeBarActive()){
+      var filtered=searchTypeFilterRows(all.map(function(h){return h.row;}));
+      var seen={}, filtHits=[];
+      filtered.forEach(function(row){
+        var k=String(row.sku).toUpperCase();
+        if(seen[k]) return;
+        seen[k]=1;
+        for(var i=0;i<all.length;i++) if(all[i].row===row){filtHits.push(all[i]);break;}
+      });
+      SUGS=filtHits;
+      if(!SUGS.length&&all.length) counts=null;
+    }
   }
-  SUGS=all;
-  if(searchTypeBarActive()){
-    var filtered=searchTypeFilterRows(all.map(function(h){return h.row;}));
-    var seen={}, filtHits=[];
-    filtered.forEach(function(row){
-      var k=String(row.sku).toUpperCase();
-      if(seen[k]) return;
-      seen[k]=1;
-      for(var i=0;i<all.length;i++) if(all[i].row===row){filtHits.push(all[i]);break;}
-    });
-    SUGS=filtHits;
-    if(!SUGS.length&&all.length) counts={};
-  }
+  // Auto-highlight first row for keyboard UX, but Enter ignores unless sugUserNav
   sugIndex=SUGS.length?0:-1;
+  sugUserNav=false;
   renderSug(searchQ);
-  if(searchTypeBarActive()) searchRenderTypeChips(SUGS.length||all.length?counts:null);
+  if(searchTypeBarActive()) searchRenderTypeChips(counts);
 }
 function onQueryInput(){
+  sugUserNav=false;
   if(sugTimer) clearTimeout(sugTimer);
   sugTimer=setTimeout(runSuggest, 120);
 }
@@ -1769,9 +1913,50 @@ function searchManual(){
     return;
   }
   if(MODE==="info"){
+    var code=searchQueryText(q);
+    // Exact SKU/barcode → detail directly (camera scan still uses infoApplyScan/lookup)
+    var exactHits=lookup(code);
+    if(exactHits&&exactHits.length){
+      hideSug();
+      $("q").value="";$("q").blur();
+      var resEx=infoResolveHits(code);
+      if(!resEx){showNotFound(code);logScan(code,"");}
+      else if(resEx.blocked) infoScanTypeBlocked(resEx.blocked,resEx.code);
+      else if(resEx.hits.length===1) showResult(resEx.hits[0],code);
+      else showHits(resEx.hits,code);
+      if(resEx&&!resEx.blocked) logScan(code,resEx.hits.map(function(r){return r.sku;}).join(","));
+      stopCam();
+      return;
+    }
+    // Sync recompute — never trust stale SUGS after clearing the debounce
+    var fresh=suggestInfoSmart(code);
+    SUGS=fresh.hits||[];
+    if(SUGS.length&&sugIndex>=SUGS.length) sugIndex=0;
+    if(!SUGS.length) sugIndex=-1;
+    var topExact=false;
+    if(SUGS[0]&&window.CatalogCore&&CatalogCore.smartExactIdHit){
+      var idx=ensureSmartIndex();
+      var exactId=idx&&CatalogCore.smartExactIdHit(idx, code);
+      if(exactId&&exactId.entries&&exactId.entries[0]){
+        var exSku=String(exactId.entries[0].sku||"").trim().toUpperCase();
+        topExact=exSku===String(SUGS[0].row.sku||"").trim().toUpperCase();
+      }
+    }
+    var allowSug=window.CatalogCore&&CatalogCore.infoAllowEnterSuggestion
+      ?CatalogCore.infoAllowEnterSuggestion({
+        userNavigated:!!sugUserNav,
+        hasHighlight:sugUserNav&&sugIndex>=0&&!!SUGS[sugIndex],
+        topIsExactId:topExact,
+        query:code
+      })
+      :(sugUserNav&&sugIndex>=0);
+    if(allowSug){
+      var sugHit=sugUserNav&&sugIndex>=0?SUGS[sugIndex]:SUGS[0];
+      if(sugHit&&sugHit.row){pickSug(sugHit.row);return;}
+    }
+    // Full barcode shape + no exact → not-found. Partials (L29413, 540, 50ml) → list (no fuzzy).
     hideSug();
     $("q").value="";$("q").blur();
-    var code=searchQueryText(q);
     var res=infoResolveHits(code);
     if(!res){showNotFound(code);logScan(code,"");}
     else if(res.blocked) infoScanTypeBlocked(res.blocked,res.code);
@@ -1861,7 +2046,9 @@ $("q").addEventListener("focus",function(){
     hideSug();
     return;
   }
-  if($("q").value.trim().length>=2) runSuggest();
+  // Warm shared smart index on first Info focus (lazy; shared with check-stock)
+  if(infoSearchActive()) ensureSmartIndex();
+  if($("q").value.trim().length>=(infoSearchActive()?1:2)) runSuggest();
   else if(searchTypeBarActive()) showRecentSuggest();
   setTimeout(function(){
     if(skipSugOnFocus) return;
@@ -1877,9 +2064,10 @@ $("q").addEventListener("blur",function(){
 $("q").addEventListener("keydown",function(e){
   if(e.key==="Escape"){hideSug();return;}
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){
-    if($("sug").classList.contains("hidden")&&$("q").value.trim().length>=2) runSuggest();
+    if($("sug").classList.contains("hidden")&&$("q").value.trim().length>=(infoSearchActive()?1:2)) runSuggest();
     if(!SUGS.length) return;
     e.preventDefault();
+    sugUserNav=true;
     if(e.key==="ArrowDown") sugIndex=Math.min(SUGS.length-1,sugIndex+1);
     else sugIndex=Math.max(0,sugIndex-1);
     renderSug($("q").value.trim());
@@ -5478,18 +5666,13 @@ function scRebuildSohIndex(){
   SC.sohIndex=window.CatalogCore&&CatalogCore.buildSohLookupIndex
     ?CatalogCore.buildSohLookupIndex(soh)
     :null;
-  // Lazy smart index: only refresh qty if already built (Price Check users skip the cost)
+  // Lazy smart index: only refresh qty if already built (shared with Info tab)
   if(SC.smartIndex&&window.CatalogCore&&CatalogCore.smartSearchApplySoh){
     CatalogCore.smartSearchApplySoh(SC.smartIndex, soh);
   }
 }
-function scEnsureSmartIndex(){
-  if(SC.smartIndex) return SC.smartIndex;
-  if(!(window.CatalogCore&&CatalogCore.buildSmartSearchIndex)) return null;
-  var soh=scSmartSohRows();
-  SC.smartIndex=CatalogCore.buildSmartSearchIndex(typeof CATALOG!=="undefined"?CATALOG:[], soh);
-  return SC.smartIndex;
-}
+function scEnsureSmartIndex(){return ensureSmartIndex();}
+/** Check-mode SOH: session rows, else Packing cache (incl. qty-map), else trigger fetch. */
 function scSmartSohRows(){
   if(SC.sess&&SC.sess.soh&&SC.sess.soh.length) return SC.sess.soh;
   var ctx=scCheckSohContext();
@@ -6371,10 +6554,15 @@ function scPackingSohRowsFromEntry(pack){
   if(!pack) return [];
   if(pack.rows&&pack.rows.length) return pack.rows;
   if(pack.map){
-    return Object.keys(pack.map).map(function(k){
+    // Stable identity for smartSearchApplySoh no-op guard (avoid re-apply every keystroke)
+    var n=Object.keys(pack.map).length;
+    if(pack._smartSohRows&&pack._smartSohRowsLen===n) return pack._smartSohRows;
+    pack._smartSohRows=Object.keys(pack.map).map(function(k){
       var r=pack.map[k]||{};
       return {sku:k,qty:r.qty,barcode:r.barcode||"",desc:r.desc||"",brand:r.brand||"",group:r.group||""};
     });
+    pack._smartSohRowsLen=n;
+    return pack._smartSohRows;
   }
   return [];
 }

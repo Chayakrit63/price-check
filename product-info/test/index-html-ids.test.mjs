@@ -43,6 +43,53 @@ test("index.html: no duplicate DOM ids that would collide in one sheet", () => {
   assert.deepEqual(dups, [], "duplicate ids: " + dups.join(", "));
 });
 
+test("index.html: inline scripts parse (syntax check)", () => {
+  var re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+  var m;
+  var n = 0;
+  while ((m = re.exec(HTML))) {
+    var body = m[1].trim();
+    if (!body || body.indexOf("import ") === 0) continue;
+    n++;
+    assert.doesNotThrow(() => {
+      // eslint-disable-next-line no-new-func
+      new Function(body);
+    }, "inline script #" + n + " failed to parse");
+  }
+  assert.ok(n >= 1, "expected at least one inline script");
+});
+
+test("index.html: Info tab uses shared smartSearch (not a forked engine)", () => {
+  assert.match(HTML, /function ensureSmartIndex\(/);
+  assert.match(HTML, /function suggestInfoSmart\(/);
+  assert.match(HTML, /CatalogCore\.smartSearch/);
+  assert.match(HTML, /var BYSKU/);
+  assert.match(HTML, /function catalogRowByOwnSku\(/);
+  assert.match(HTML, /infoAllowEnterSuggestion/);
+  assert.match(HTML, /isBarcodeShapedQuery/);
+  assert.match(HTML, /sugUserNav/);
+  assert.match(HTML, /noFuzzy:\s*true/);
+  assert.match(HTML, /noFuzzy:\s*false/);
+  assert.match(HTML, /fromScan:\s*true/);
+  assert.match(HTML, /_smartSohRows/);
+  assert.doesNotMatch(HTML, /counts\[cat\]=SUGS\.length/);
+  assert.match(HTML, /scEnsureSmartIndex\(\)\{return ensureSmartIndex\(\);\}/);
+  assert.doesNotMatch(HTML, /function buildInfoSearchIndex/);
+});
+
+test("index.html: Check-mode scSmartSohRows still uses scCheckSohContext (fetch)", () => {
+  // Info uses availableSmartSohRows (no fetch); Check restores PR #32 path
+  assert.match(HTML, /function availableSmartSohRows\(/);
+  assert.match(
+    HTML,
+    /function scSmartSohRows\(\)\{\s*if\(SC\.sess&&SC\.sess\.soh&&SC\.sess\.soh\.length\) return SC\.sess\.soh;\s*var ctx=scCheckSohContext\(\);/
+  );
+  assert.match(HTML, /scEnsurePackingSohFetch\(\)/);
+  // scCheckSohContext accepts qty-map-only Packing cache
+  assert.match(HTML, /pack\.map&&Object\.keys\(pack\.map\)\.length/);
+  assert.match(HTML, /function scPackingSohRowsFromEntry\(pack\)/);
+});
+
 test("index.html: Prestige HQ pinned as Packing From (not Stock Count list)", () => {
   assert.match(HTML, /var PK_PINNED_FROM=\["PRESTIGE PRODUCTS : 001"\]/);
   // Stock Count datalist stays counters-only (no PK_PINNED_FROM merge on sc-ctr-list)
