@@ -116,6 +116,10 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
   assert.match(HTML, /scCachePutOpen/);
   assert.match(HTML, /resolveOpenRefresh/);
   assert.match(HTML, /mergeLinesByEventId/);
+  assert.match(HTML, /isSessionNotFoundError|scIsSessionNotFound/);
+  assert.match(HTML, /scNoteServerBusy/);
+  assert.match(HTML, /scOfferDeletedSessionQueue/);
+  assert.match(HTML, /deadSessions/);
   assert.match(HTML, /addTombstone/);
   assert.match(HTML, /raceWithTimeout/);
   assert.match(HTML, /SC\.openGen/);

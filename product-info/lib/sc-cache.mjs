@@ -194,10 +194,27 @@ export function shouldApplyServerSession(opts) {
   };
 }
 
-/** Union server + local lines by eventId; never drop a local eventId. */
-export function mergeLinesByEventId(serverLines, localLines) {
+/** True only for getSession's explicit missing-session error (not Apps Script timeouts). */
+export function isSessionNotFoundError(err) {
+  return String(err == null ? "" : err)
+    .trim()
+    .toLowerCase() === "not found";
+}
+
+/**
+ * Union server + local lines by eventId.
+ * opts.keepAllLocal — legacy/cache-only: keep every local-only line.
+ * opts.localEventIdsAtFetch — snapshot at fetch start; local-only lines present then
+ *   are dropped unless still in opts.queuedEventIds (server removal wins).
+ * opts.queuedEventIds — map/set of eventIds still in the offline queue.
+ */
+export function mergeLinesByEventId(serverLines, localLines, opts) {
+  opts = opts || {};
   var out = [];
   var seen = Object.create(null);
+  var queued = opts.queuedEventIds || null;
+  var snap = opts.localEventIdsAtFetch;
+  var keepAllLocal = !!opts.keepAllLocal || snap == null;
   (serverLines || []).forEach(function (l) {
     if (!l) return;
     out.push(l);
@@ -208,13 +225,35 @@ export function mergeLinesByEventId(serverLines, localLines) {
     if (l.eventId) {
       var id = String(l.eventId);
       if (seen[id]) return;
+      if (!keepAllLocal) {
+        var stillQueued = !!(queued && queued[id]);
+        var addedAfterFetch = !(snap && snap[id]);
+        if (!stillQueued && !addedAfterFetch) return;
+      }
       seen[id] = 1;
       out.push(l);
       return;
     }
-    out.push(l);
+    if (keepAllLocal) out.push(l);
   });
   return out;
+}
+
+export function lineEventIdSet(lines) {
+  var o = Object.create(null);
+  (lines || []).forEach(function (l) {
+    if (l && l.eventId) o[String(l.eventId)] = 1;
+  });
+  return o;
+}
+
+/** Drop queue buckets for tombstoned/abandoned sessions so flush won't retry them. */
+export function filterAliveQueue(queue, deadSessions) {
+  deadSessions = deadSessions || {};
+  return (queue || []).filter(function (q) {
+    if (!q || !q.lines || !q.lines.length) return false;
+    return !deadSessions[String(q.sessionNo || "")];
+  });
 }
 
 /**
@@ -231,7 +270,11 @@ export function resolveOpenRefresh(opts) {
   if (!cur || req !== cur) {
     return { apply: false, cacheOnly: true, softUi: true, ignore: false };
   }
-  var mergedLines = mergeLinesByEventId(opts.serverLines, opts.localLines);
+  var mergedLines = mergeLinesByEventId(opts.serverLines, opts.localLines, {
+    queuedEventIds: opts.queuedEventIds || null,
+    localEventIdsAtFetch: opts.localEventIdsAtFetch || null,
+    keepAllLocal: !!opts.keepAllLocal,
+  });
   var mutAfter =
     (opts.localMutNow | 0) > (opts.localMutAtFetch | 0) ||
     (opts.sohMutNow | 0) > (opts.sohMutAtFetch | 0);
@@ -678,7 +721,10 @@ var api = {
   upsertSessionInListCache: upsertSessionInListCache,
   sessionOpenFingerprint: sessionOpenFingerprint,
   shouldApplyServerSession: shouldApplyServerSession,
+  isSessionNotFoundError: isSessionNotFoundError,
   mergeLinesByEventId: mergeLinesByEventId,
+  lineEventIdSet: lineEventIdSet,
+  filterAliveQueue: filterAliveQueue,
   resolveOpenRefresh: resolveOpenRefresh,
   readTombstones: readTombstones,
   addTombstone: addTombstone,

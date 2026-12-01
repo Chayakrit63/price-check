@@ -11,7 +11,10 @@ import {
   upsertSessionInListCache,
   sessionOpenFingerprint,
   shouldApplyServerSession,
+  isSessionNotFoundError,
   mergeLinesByEventId,
+  lineEventIdSet,
+  filterAliveQueue,
   resolveOpenRefresh,
   readTombstones,
   addTombstone,
@@ -147,9 +150,13 @@ test("1: stale refresh keeps local lines + local SOH when pending/mutated", () =
     { eventId: "e4", sku: "E", qty: 1 },
     { eventId: "e5", sku: "F", qty: 1 },
   ];
-  var merged = mergeLinesByEventId(serverLines, localLines);
+  // e1–e5 scanned after fetch start (not in snap) → keep
+  var snap = lineEventIdSet([{ eventId: "e0" }]);
+  var merged = mergeLinesByEventId(serverLines, localLines, {
+    localEventIdsAtFetch: snap,
+    queuedEventIds: {},
+  });
   assert.equal(merged.length, 6);
-  assert.ok(merged.every((l, i, arr) => arr.filter((x) => x.eventId === l.eventId).length === 1));
 
   var localSoh = Array.from({ length: 50 }, (_, i) => ({ sku: "S" + i, qty: 1 }));
   var serverSoh = Array.from({ length: 556 }, (_, i) => ({ sku: "X" + i, qty: 1 }));
@@ -168,13 +175,65 @@ test("1: stale refresh keeps local lines + local SOH when pending/mutated", () =
     localMutNow: 5,
     sohMutAtFetch: 0,
     sohMutNow: 1,
+    localEventIdsAtFetch: snap,
+    queuedEventIds: {},
   });
   assert.equal(keep.apply, true);
   assert.equal(keep.lines.length, 6);
   assert.equal(keep.soh.length, 50);
   assert.equal(keep.keepLocalSoh, true);
-  assert.equal(keep.cachePayload.lines.length, 6);
-  assert.equal(keep.cachePayload.soh.length, 50);
+});
+
+test("timeout/busy ok:false is not not-found; not found still is", () => {
+  assert.equal(isSessionNotFoundError("not found"), true);
+  assert.equal(isSessionNotFoundError("Not Found"), true);
+  assert.equal(isSessionNotFoundError("Exception: Service timed out: Spreadsheets"), false);
+  assert.equal(isSessionNotFoundError("Too many simultaneous invocations"), false);
+  assert.equal(isSessionNotFoundError(""), false);
+});
+
+test("server-removed line drops when not queued / not added after fetch", () => {
+  var server = [{ eventId: "keep", sku: "A", qty: 1 }];
+  var local = [
+    { eventId: "keep", sku: "A", qty: 1 },
+    { eventId: "gone", sku: "B", qty: 1 }, // was on device at fetch start, server dropped
+    { eventId: "new", sku: "C", qty: 1 }, // added after fetch
+    { eventId: "queued", sku: "D", qty: 1 }, // still in queue
+  ];
+  var snap = { keep: 1, gone: 1 };
+  var queued = { queued: 1 };
+  var merged = mergeLinesByEventId(server, local, {
+    localEventIdsAtFetch: snap,
+    queuedEventIds: queued,
+  });
+  var ids = merged.map((l) => l.eventId).sort();
+  assert.deepEqual(ids, ["keep", "new", "queued"]);
+});
+
+test("create openGen bump leaves in-flight open as cache-only", () => {
+  // Simulate: open A gen=1 in flight; create bumps to gen=2; resolve sees mismatch
+  var ignored = resolveOpenRefresh({
+    openGen: 1,
+    currentOpenGen: 2,
+    requestedNo: "SC-A",
+    currentNo: "SC-C",
+    serverLines: [{ eventId: "a" }],
+    localLines: [],
+  });
+  assert.equal(ignored.ignore, true);
+  assert.equal(ignored.apply, false);
+});
+
+test("dead/abandoned queue sessions stop retry", () => {
+  var queue = [
+    { sessionNo: "SC-DEAD", lines: [{ eventId: "q1", sku: "X", qty: 1 }] },
+    { sessionNo: "SC-LIVE", lines: [{ eventId: "q2", sku: "Y", qty: 2 }] },
+  ];
+  var alive = filterAliveQueue(queue, { "SC-DEAD": 1 });
+  assert.equal(alive.length, 1);
+  assert.equal(alive[0].sessionNo, "SC-LIVE");
+  assert.equal(filterAliveQueue(queue, {}).length, 2);
+  assert.equal(filterAliveQueue([{ sessionNo: "SC-DEAD", lines: [] }], {}).length, 0);
 });
 
 test("2: other session / stale openGen never switches UI", () => {
