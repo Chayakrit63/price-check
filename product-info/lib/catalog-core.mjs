@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261127o";
+export var VERSION = "20261127p";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -1059,6 +1059,14 @@ export function filterRowsByType(rows, typeCat, bucketFn) {
   return (rows || []).filter(function (r) {
     return bucketFn(r) === typeCat;
   });
+}
+
+/**
+ * Filter smartSearch hits by Info/Packing type chip (ALL/STOCK/TESTER/GWPS/OTH).
+ * Hits carry sku/desc/group — same shape rowTypeBucket expects.
+ */
+export function smartSearchFilterByType(hits, typeCat, bucketFn) {
+  return filterRowsByType(hits, typeCat, bucketFn);
 }
 
 export function countByType(rows, bucketFn) {
@@ -4257,6 +4265,7 @@ if (typeof window !== "undefined") {
     smartSearchApplySoh: smartSearchApplySoh,
     smartExactIdHit: smartExactIdHit,
     smartSearch: smartSearch,
+    smartSearchFilterByType: smartSearchFilterByType,
     stockCountImportTypeCounts: stockCountImportTypeCounts,
     filterStockCountImportRows: filterStockCountImportRows,
     packingSkuQtyMap: packingSkuQtyMap,

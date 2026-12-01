@@ -43,6 +43,31 @@ test("index.html: no duplicate DOM ids that would collide in one sheet", () => {
   assert.deepEqual(dups, [], "duplicate ids: " + dups.join(", "));
 });
 
+test("index.html: inline scripts parse (syntax check)", () => {
+  var re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+  var m;
+  var n = 0;
+  while ((m = re.exec(HTML))) {
+    var body = m[1].trim();
+    if (!body || body.indexOf("import ") === 0) continue;
+    n++;
+    assert.doesNotThrow(() => {
+      // eslint-disable-next-line no-new-func
+      new Function(body);
+    }, "inline script #" + n + " failed to parse");
+  }
+  assert.ok(n >= 1, "expected at least one inline script");
+});
+
+test("index.html: Info tab uses shared smartSearch (not a forked engine)", () => {
+  assert.match(HTML, /function ensureSmartIndex\(/);
+  assert.match(HTML, /function suggestInfoSmart\(/);
+  assert.match(HTML, /CatalogCore\.smartSearch/);
+  assert.match(HTML, /smartSearchFilterByType/);
+  assert.match(HTML, /scEnsureSmartIndex\(\)\{return ensureSmartIndex\(\);\}/);
+  assert.doesNotMatch(HTML, /function buildInfoSearchIndex/);
+});
+
 test("index.html: Prestige HQ pinned as Packing From (not Stock Count list)", () => {
   assert.match(HTML, /var PK_PINNED_FROM=\["PRESTIGE PRODUCTS : 001"\]/);
   // Stock Count datalist stays counters-only (no PK_PINNED_FROM merge on sc-ctr-list)

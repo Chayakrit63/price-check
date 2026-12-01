@@ -825,10 +825,10 @@ body.typing .tabbar{display:none}
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261127o"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261127o"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261127p"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261127p"></script>
 <script>
-var APP_VER="20261127o";
+var APP_VER="20261127p";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -1381,7 +1381,35 @@ function highlight(text, q){
   if(ix<0) return esc(s);
   return esc(s.slice(0,ix))+"<b>"+esc(s.slice(ix,ix+needle.length))+"</b>"+esc(s.slice(ix+needle.length));
 }
-function suggest(q){
+/** SOH rows already in memory (session / Packing cache). Never fetches. */
+function availableSmartSohRows(){
+  if(SC.sess&&SC.sess.soh&&SC.sess.soh.length) return SC.sess.soh;
+  if(typeof pkSohForFrom==="function"){
+    var keys=[];
+    if(typeof scPackingSohLookupKeys==="function") keys=scPackingSohLookupKeys();
+    else if(SC.sess){
+      if(SC.sess.counterName) keys.push(SC.sess.counterName);
+      if(SC.sess.counterCode) keys.push(SC.sess.counterCode);
+    }
+    for(var i=0;i<keys.length;i++){
+      var pack=pkSohForFrom(keys[i]);
+      if(pack&&pack.rows&&pack.rows.length) return pack.rows;
+    }
+  }
+  return [];
+}
+/** Shared lazy smart index for Info tab + Stock Count check (one index). */
+function ensureSmartIndex(){
+  if(!(window.CatalogCore&&CatalogCore.buildSmartSearchIndex)) return null;
+  var soh=availableSmartSohRows();
+  if(SC.smartIndex){
+    if(CatalogCore.smartSearchApplySoh) CatalogCore.smartSearchApplySoh(SC.smartIndex, soh);
+    return SC.smartIndex;
+  }
+  SC.smartIndex=CatalogCore.buildSmartSearchIndex(typeof CATALOG!=="undefined"?CATALOG:[], soh);
+  return SC.smartIndex;
+}
+function suggestLegacy(q){
   if(window.CatalogCore&&CatalogCore.searchCatalog) return CatalogCore.searchCatalog(CATALOG,q,{limit:12}).hits;
   q=String(q||"").trim();
   if(q.length<2||!CATALOG.length) return [];
@@ -1411,6 +1439,40 @@ function suggest(q){
     return String(a.row.sku).localeCompare(String(b.row.sku));
   });
   return hits.slice(0,12);
+}
+/** Info tab: CatalogCore.smartSearch → catalog rows (skips SOH-only shells). */
+function suggestInfoSmart(q){
+  q=String(q||"").trim();
+  if(q.length<1||!CATALOG.length) return [];
+  if(!(window.CatalogCore&&CatalogCore.smartSearch)) return suggestLegacy(q);
+  var idx=ensureSmartIndex();
+  if(!idx) return suggestLegacy(q);
+  var raw=CatalogCore.smartSearch(idx, q, {limit:60});
+  if(CatalogCore.smartSearchFilterByType){
+    raw=CatalogCore.smartSearchFilterByType(raw, searchTypeGet(), catalogRowBucket);
+  }
+  var out=[], seen={};
+  for(var i=0;i<raw.length&&out.length<30;i++){
+    var h=raw[i];
+    var skuU=String(h.sku||"").toUpperCase();
+    if(!skuU||seen[skuU]) continue;
+    var rows=INDEX[skuU];
+    var row=rows&&rows[0];
+    if(!row) continue; // SOH shell without catalog row — Info skips
+    seen[skuU]=1;
+    out.push({
+      row:row,
+      rank:h.rank,
+      pos:h.hasPos?h.pos:null,
+      hasPos:!!h.hasPos,
+      stockTier:h.stockTier
+    });
+  }
+  return out;
+}
+function suggest(q){
+  if(infoSearchActive()&&window.CatalogCore&&CatalogCore.smartSearch) return suggestInfoSmart(q);
+  return suggestLegacy(q);
 }
 function parsePkSearchQty(text){
   if(window.CatalogCore&&CatalogCore.parseSearchQty) return CatalogCore.parseSearchQty(text);
@@ -1478,7 +1540,7 @@ function searchTypeSet(v, opts){
     var on=$("search-type-chips")&&$("search-type-chips").querySelector("button.on");
     if(on){on.classList.remove("flash-on");void on.offsetWidth;on.classList.add("flash-on");}
   }
-  if($("q")&&$("q").value.trim().length>=2) runSuggest();
+  if($("q")&&$("q").value.trim().length>=(infoSearchActive()?1:2)) runSuggest();
   else if(pkPackBoxActive()&&keepScanFocusPreferred()&&!opts.skipFocus) refocusPackScanInput();
 }
 function searchTypeFilterRows(rows){
@@ -1609,7 +1671,8 @@ function infoApplyScan(text){
   showHits(res.hits,res.code);
   logScan(res.code,res.hits.map(function(r){return r.sku;}).join(","));
 }
-function sugButton(row,q,onPick){
+function sugButton(row,q,onPick,opts){
+  opts=opts||{};
   var btn=document.createElement("button");
   btn.type="button";
   btn.className="sug-item";
@@ -1620,6 +1683,10 @@ function sugButton(row,q,onPick){
   if(MODE==="pack"&&PKVIEW==="box"){
     var pos=formatSohPosBadgeFn(row.sku, pkActiveSohMap());
     if(pos) posBadge=' <span class="sug-pos">'+esc(pos)+"</span>";
+  }else if(MODE==="info"&&opts.hasPos&&opts.pos!=null&&isFinite(Number(opts.pos))){
+    var pq=Number(opts.pos);
+    if(pq>0) posBadge=' <span class="sug-pos">POS '+pq+"</span>";
+    else if(pq<0) posBadge=' <span class="sug-pos">POS \u2212'+Math.abs(pq)+"</span>";
   }
   btn.innerHTML='<div class="sug-top"><div class="sug-copy"><div class="sug-brand">'+highlight(row.brand||"",q)+'</div><div class="sug-name">'+highlight(row.desc||"",q)+"</div></div>"+
     '<span class="sug-av av '+cls+'">'+(cls==="a"?"Active":(cls==="w"?"Whilst":esc(row.av)))+"</span></div>"+
@@ -1683,7 +1750,7 @@ function renderSug(q){
   }else{
     SUGS.forEach(function(hit, i){
       var row=hit.row;
-      var btn=sugButton(row,q,function(){pickSug(row);});
+      var btn=sugButton(row,q,function(){pickSug(row);},{hasPos:!!hit.hasPos,pos:hit.pos});
       if(i===sugIndex) btn.classList.add("on");
       box.appendChild(btn);
     });
@@ -1720,7 +1787,10 @@ function pickSug(row,qtyOverride){
 }
 function runSuggest(){
   var q=$("q").value.trim();
-  if(q.length<2){if(searchTypeBarActive()&&document.activeElement===$("q")) showRecentSuggest(); else hideSug(); searchRenderTypeChips(); return;}
+  // Info smartSearch: allow 1-char SKU prefix; packing keeps ≥2
+  var minLen=infoSearchActive()?1:2;
+  if(q.length<minLen){if(searchTypeBarActive()&&document.activeElement===$("q")) showRecentSuggest(); else hideSug(); searchRenderTypeChips(); return;}
+  if(infoSearchActive()) ensureSmartIndex();
   var searchQ=searchQueryText(q);
   var all=suggest(searchQ);
   var counts={};
@@ -1733,7 +1803,8 @@ function runSuggest(){
     if(cat&&cat!=="ALL") counts[cat]=filt.length;
   }
   SUGS=all;
-  if(searchTypeBarActive()){
+  // Info smartSearch already type-filtered; packing still filters here
+  if(searchTypeBarActive()&&!infoSearchActive()){
     var filtered=searchTypeFilterRows(all.map(function(h){return h.row;}));
     var seen={}, filtHits=[];
     filtered.forEach(function(row){
@@ -1769,9 +1840,28 @@ function searchManual(){
     return;
   }
   if(MODE==="info"){
+    var code=searchQueryText(q);
+    // Exact SKU/barcode → detail directly (camera scan still uses infoApplyScan/lookup)
+    var exactHits=lookup(code);
+    if(exactHits&&exactHits.length){
+      hideSug();
+      $("q").value="";$("q").blur();
+      var resEx=infoResolveHits(code);
+      if(!resEx){showNotFound(code);logScan(code,"");}
+      else if(resEx.blocked) infoScanTypeBlocked(resEx.blocked,resEx.code);
+      else if(resEx.hits.length===1) showResult(resEx.hits[0],code);
+      else showHits(resEx.hits,code);
+      if(resEx&&!resEx.blocked) logScan(code,resEx.hits.map(function(r){return r.sku;}).join(","));
+      stopCam();
+      return;
+    }
+    // Enter → highlighted / top smart suggestion
+    if(SUGS.length){
+      var sugHit=SUGS[sugIndex>=0?sugIndex:0];
+      if(sugHit&&sugHit.row){pickSug(sugHit.row);return;}
+    }
     hideSug();
     $("q").value="";$("q").blur();
-    var code=searchQueryText(q);
     var res=infoResolveHits(code);
     if(!res){showNotFound(code);logScan(code,"");}
     else if(res.blocked) infoScanTypeBlocked(res.blocked,res.code);
@@ -1861,7 +1951,9 @@ $("q").addEventListener("focus",function(){
     hideSug();
     return;
   }
-  if($("q").value.trim().length>=2) runSuggest();
+  // Warm shared smart index on first Info focus (lazy; shared with check-stock)
+  if(infoSearchActive()) ensureSmartIndex();
+  if($("q").value.trim().length>=(infoSearchActive()?1:2)) runSuggest();
   else if(searchTypeBarActive()) showRecentSuggest();
   setTimeout(function(){
     if(skipSugOnFocus) return;
@@ -5478,24 +5570,13 @@ function scRebuildSohIndex(){
   SC.sohIndex=window.CatalogCore&&CatalogCore.buildSohLookupIndex
     ?CatalogCore.buildSohLookupIndex(soh)
     :null;
-  // Lazy smart index: only refresh qty if already built (Price Check users skip the cost)
+  // Lazy smart index: only refresh qty if already built (shared with Info tab)
   if(SC.smartIndex&&window.CatalogCore&&CatalogCore.smartSearchApplySoh){
     CatalogCore.smartSearchApplySoh(SC.smartIndex, soh);
   }
 }
-function scEnsureSmartIndex(){
-  if(SC.smartIndex) return SC.smartIndex;
-  if(!(window.CatalogCore&&CatalogCore.buildSmartSearchIndex)) return null;
-  var soh=scSmartSohRows();
-  SC.smartIndex=CatalogCore.buildSmartSearchIndex(typeof CATALOG!=="undefined"?CATALOG:[], soh);
-  return SC.smartIndex;
-}
-function scSmartSohRows(){
-  if(SC.sess&&SC.sess.soh&&SC.sess.soh.length) return SC.sess.soh;
-  var ctx=scCheckSohContext();
-  if(ctx&&ctx.packRows&&ctx.packRows.length) return ctx.packRows;
-  return [];
-}
+function scEnsureSmartIndex(){return ensureSmartIndex();}
+function scSmartSohRows(){return availableSmartSohRows();}
 function scClearStageOnModeChange(){
   if(!SC.stage) return;
   SC.stage=null;

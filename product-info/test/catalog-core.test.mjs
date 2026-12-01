@@ -58,6 +58,7 @@ import {
   smartSearchApplySoh,
   smartExactIdHit,
   smartSearch,
+  smartSearchFilterByType,
   stockCountImportTypeCounts,
   filterStockCountImportRows,
   packingSkuQtyMap,
@@ -185,7 +186,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261127o");
+  assert.equal(VERSION, "20261127p");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -1155,6 +1156,60 @@ test("smartSearchApplySoh: same SOH ref is no-op; 14k re-apply stays fast", () =
   assert.ok(swapMs < 50, "14k SOH re-apply should be <50ms, got " + swapMs + "ms");
 });
 
+test("Info smartSearch: type-chip filter, exact pin, typo brand, no-SOH rank, Thai safe", () => {
+  var catalog = [
+    { sku: "H0D7010000", brand: "CREED", desc: "CREED AVENTUS EDP 50ML", group: "STOCK", eans: ["3508441001111"] },
+    { sku: "H0D7020000", brand: "CREED", desc: "CREED SILVER MOUNTAIN WATER", group: "STOCK", eans: ["3508441002222"] },
+    { sku: "TST-CREED-01", brand: "CREED", desc: "CREED AVENTUS TESTER", group: "TESTER", eans: ["3508441999999"] },
+    { sku: "GWP-CREED-01", brand: "CREED", desc: "CREED GWP POUCH", group: "GWPS", eans: [] },
+    { sku: "CACH001", brand: "CACHAREL", desc: "CACHAREL ANAIS ANAIS EDT", group: "STOCK", eans: ["3360374507206"] },
+    { sku: "NOSTOCK1", brand: "ACME", desc: "ACME WIDGET ALPHA", group: "STOCK", eans: [] },
+    { sku: "POSONLY1", brand: "ACME", desc: "ACME WIDGET BETA ON HAND", group: "STOCK", eans: [] },
+  ];
+
+  // With SOH: on-hand ranks first among non-exact
+  var withSoh = buildSmartSearchIndex(catalog, [
+    { sku: "POSONLY1", qty: 8 },
+    { sku: "H0D7020000", qty: 3 },
+  ]);
+  var creedAll = smartSearch(withSoh, "creed", { limit: 20 });
+  var stockOnly = smartSearchFilterByType(creedAll, "STOCK", rowTypeBucket);
+  var testerOnly = smartSearchFilterByType(creedAll, "TESTER", rowTypeBucket);
+  var gwpOnly = smartSearchFilterByType(creedAll, "GWPS", rowTypeBucket);
+  assert.ok(stockOnly.every((h) => rowTypeBucket(h) === "STOCK"));
+  assert.ok(testerOnly.length >= 1 && testerOnly.every((h) => rowTypeBucket(h) === "TESTER"));
+  assert.ok(gwpOnly.length >= 1 && gwpOnly.every((h) => rowTypeBucket(h) === "GWPS"));
+  assert.equal(smartSearchFilterByType(creedAll, "ALL").length, creedAll.length);
+
+  // Exact SKU / barcode pinned at top (Info Enter/scan path)
+  var exactSku = smartSearch(withSoh, "H0D7010000", { limit: 5 });
+  assert.equal(exactSku[0].sku, "H0D7010000");
+  assert.equal(exactSku[0].rank, 0);
+  var exactBc = smartSearch(withSoh, "3508441001111", { limit: 5 });
+  assert.equal(exactBc[0].sku, "H0D7010000");
+  assert.equal(exactBc[0].rank, 0);
+  assert.ok(smartExactIdHit(withSoh, "H0D7010000"));
+  assert.ok(smartExactIdHit(withSoh, "3508441001111"));
+
+  // One-letter brand typo → CACHAREL
+  var typo = smartSearch(withSoh, "cacharle", { limit: 10 });
+  assert.ok(typo.length >= 1);
+  assert.ok(typo.every((h) => /CACHAREL/i.test(h.brand + " " + h.desc)));
+
+  // No SOH: rank by match quality only (no hasPos preference)
+  var noSoh = buildSmartSearchIndex(catalog, []);
+  var widgets = smartSearch(noSoh, "widget", { limit: 10 });
+  assert.equal(widgets.length, 2);
+  assert.ok(widgets.every((h) => !h.hasPos));
+  assert.ok(widgets.every((h) => h.stockTier === 1));
+
+  // Thai query must not throw; catalog has no Thai names → empty
+  assert.doesNotThrow(() => smartSearch(noSoh, "ครีมน้ำหอม", { limit: 10 }));
+  assert.equal(smartSearch(noSoh, "ครีมน้ำหอม", { limit: 10 }).length, 0);
+  assert.doesNotThrow(() => smartNorm("ครีม"));
+  assert.doesNotThrow(() => smartTokens("ครีม น้ำหอม"));
+});
+
 test("stockCheckLookup: shared barcode + negative POS (read-only check)", () => {
   var rows = [
     { sku: "L2941300", barcode: "3614273264565", desc: "Sibling", brand: "BR", qty: 12, group: "STOCK" },
@@ -1768,7 +1823,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261127o");
+  assert.equal(VERSION, "20261127p");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -2142,7 +2197,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261127o");
+  assert.equal(VERSION, "20261127p");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
