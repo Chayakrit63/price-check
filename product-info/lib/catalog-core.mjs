@@ -1069,18 +1069,19 @@ export function smartSearchFilterByType(hits, typeCat, bucketFn) {
   return filterRowsByType(hits, typeCat, bucketFn);
 }
 
-/** Scanner / SKU-shaped query: digits-only ≥6, or no spaces and contains a digit. */
+/** Full barcode / EAN shape (USB scan or 8–14 digit paste). */
+export function isBarcodeShapedQuery(q) {
+  return /^\d{8,14}$/.test(String(q || "").trim());
+}
+
+/** @deprecated use isBarcodeShapedQuery — kept for callers/tests */
 export function isCodeLikeSearchQuery(q) {
-  q = String(q || "").trim();
-  if (!q) return false;
-  if (/^\d{6,}$/.test(q)) return true;
-  if (!/\s/.test(q) && /\d/.test(q)) return true;
-  return false;
+  return isBarcodeShapedQuery(q);
 }
 
 /**
  * Info Enter: open a suggestion only if the user arrow-navigated, or the top
- * hit is an exact SKU/barcode. Never fuzzy-open code-like queries.
+ * hit is an exact SKU/barcode. Never fuzzy-open a suggestion on Enter.
  */
 export function infoAllowEnterSuggestion(opts) {
   opts = opts || {};
@@ -1995,8 +1996,8 @@ function smartCollectPrefixIds(index, prefix, into, qUpper) {
  * Product-word prefix of query (`qt.indexOf(et)===0`) only if et.length ≥ 3.
  * Fuzzy: once per distinct token; tokens ≥4; |len|≤2.
  */
-function smartMatchTokenIds(index, qt) {
-  var out = Object.create(null); // id -> "exact"|"prefix"|"fuzzy"
+function smartMatchTokenIds(index, qt, noFuzzy) {
+  var out = Object.create(null); // id -> "exact"|"prefix"|"fuzzy"|"stem"
   if (!qt) return { ids: out, fuzzy: false };
   var fuzzy = false;
   // Exact token
@@ -2015,6 +2016,7 @@ function smartMatchTokenIds(index, qt) {
       });
     }
   }
+  if (noFuzzy) return { ids: out, fuzzy: false };
   // Query starts with a short product word (e.g. spice ⊂ spicebmb) — weaker than fuzzy
   if (qt.length >= 3) {
     for (i = 3; i < qt.length; i++) {
@@ -2054,12 +2056,14 @@ function smartMatchKindRank(kind) {
  * Exact SKU/barcode pinned at top; then on-hand > 0; then match quality; neg last.
  * opts.typeCat / opts.bucketFn — filter by type BEFORE limit cut.
  * opts.limit === 0 — no cut (return all matches after type filter).
+ * opts.noFuzzy — exact/prefix/substring only (no fuzzy/stem); for Enter lists.
  */
 export function smartSearch(index, query, opts) {
   opts = opts || {};
   var limit = opts.limit == null ? 20 : opts.limit;
   var typeCat = opts.typeCat || "ALL";
   var bucketFn = opts.bucketFn || rowTypeBucket;
+  var noFuzzy = !!opts.noFuzzy;
   if (!index || !index.entries || !index.entries.length) return [];
   var qRaw = String(query || "").trim();
   if (qRaw.length < 1) return [];
@@ -2070,6 +2074,7 @@ export function smartSearch(index, query, opts) {
   var scored = Object.create(null); // skuUpper -> {entry, rank}
   function consider(entry, rank) {
     if (!entry || rank >= 99) return;
+    if (noFuzzy && rank >= 3) return;
     if (typeCat && typeCat !== "ALL" && bucketFn(entry) !== typeCat) return;
     var key = String(entry.sku || "").toUpperCase();
     if (!key) return;
@@ -2094,7 +2099,7 @@ export function smartSearch(index, query, opts) {
     var uniq = [];
     qTokens.forEach(function (qt) {
       if (!tokenCache[qt]) {
-        tokenCache[qt] = smartMatchTokenIds(index, qt);
+        tokenCache[qt] = smartMatchTokenIds(index, qt, noFuzzy);
         uniq.push(qt);
       }
     });
@@ -2114,6 +2119,7 @@ export function smartSearch(index, query, opts) {
         if (mr > rk) rk = mr;
       }
       if (!all) return;
+      if (noFuzzy && rk >= 3) return;
       if (idRanks[id] == null || rk < idRanks[id]) idRanks[id] = rk;
     });
     // Single-token fuzzy/prefix/stem
@@ -2121,6 +2127,7 @@ export function smartSearch(index, query, opts) {
       Object.keys(first.ids).forEach(function (idStr) {
         var id = +idStr;
         var rk = smartMatchKindRank(first.ids[idStr]);
+        if (noFuzzy && rk >= 3) return;
         if (idRanks[id] == null || rk < idRanks[id]) idRanks[id] = rk;
       });
     }
@@ -2139,6 +2146,12 @@ export function smartSearch(index, query, opts) {
     var ea = a.rank === 0 ? 0 : 1;
     var eb = b.rank === 0 ? 0 : 1;
     if (ea !== eb) return ea - eb;
+    // Own-SKU exact beats alternate-barcode exact (both rank 0)
+    if (a.rank === 0 && b.rank === 0 && qUpper) {
+      var aOwn = a.entry.skuUpper === qUpper ? 0 : 1;
+      var bOwn = b.entry.skuUpper === qUpper ? 0 : 1;
+      if (aOwn !== bOwn) return aOwn - bOwn;
+    }
     var ta = smartStockTier(a.entry.pos, a.entry.hasPos);
     var tb = smartStockTier(b.entry.pos, b.entry.hasPos);
     if (ta !== tb) return ta - tb;
@@ -4305,6 +4318,7 @@ if (typeof window !== "undefined") {
     smartExactIdHit: smartExactIdHit,
     smartSearch: smartSearch,
     smartSearchFilterByType: smartSearchFilterByType,
+    isBarcodeShapedQuery: isBarcodeShapedQuery,
     isCodeLikeSearchQuery: isCodeLikeSearchQuery,
     infoAllowEnterSuggestion: infoAllowEnterSuggestion,
     stockCountImportTypeCounts: stockCountImportTypeCounts,

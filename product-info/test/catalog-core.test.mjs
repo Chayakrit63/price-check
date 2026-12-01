@@ -59,6 +59,7 @@ import {
   smartExactIdHit,
   smartSearch,
   smartSearchFilterByType,
+  isBarcodeShapedQuery,
   isCodeLikeSearchQuery,
   infoAllowEnterSuggestion,
   stockCountImportTypeCounts,
@@ -1220,13 +1221,14 @@ test("Info smartSearch: type-chip filter, exact pin, typo brand, no-SOH rank, Th
   assert.doesNotThrow(() => smartTokens("ครีม น้ำหอม"));
 });
 
-test("Info Enter: unknown barcode must not fuzzy-open; code-like gate", () => {
-  assert.equal(isCodeLikeSearchQuery("3700578504648"), true);
-  assert.equal(isCodeLikeSearchQuery("400"), true); // no spaces + digit
-  assert.equal(isCodeLikeSearchQuery("4011234"), true);
-  assert.equal(isCodeLikeSearchQuery("H0D7010000"), true); // no spaces + digit
-  assert.equal(isCodeLikeSearchQuery("cacharel lou"), false);
-  assert.equal(isCodeLikeSearchQuery("creed"), false);
+test("Info Enter: barcode-shaped not-found; partials list without fuzzy", () => {
+  assert.equal(isBarcodeShapedQuery("3700578504648"), true);
+  assert.equal(isBarcodeShapedQuery("4011234567890"), true);
+  assert.equal(isBarcodeShapedQuery("540"), false); // too short
+  assert.equal(isBarcodeShapedQuery("L29413"), false);
+  assert.equal(isBarcodeShapedQuery("50ml"), false);
+  assert.equal(isBarcodeShapedQuery("edp100"), false);
+  assert.equal(isCodeLikeSearchQuery("3700578504648"), true); // alias
 
   assert.equal(
     infoAllowEnterSuggestion({ userNavigated: false, hasHighlight: false, topIsExactId: false }),
@@ -1236,31 +1238,43 @@ test("Info Enter: unknown barcode must not fuzzy-open; code-like gate", () => {
     infoAllowEnterSuggestion({ userNavigated: true, hasHighlight: true, topIsExactId: false }),
     true
   );
-  assert.equal(
-    infoAllowEnterSuggestion({ userNavigated: false, hasHighlight: false, topIsExactId: true }),
-    true
-  );
 
   var idx = buildSmartSearchIndex(
     [
       { sku: "NPM0008PT", brand: "NPM", desc: "NEAR BARCODE", group: "STOCK", eans: ["3700578501608"] },
-      { sku: "OTHER1", brand: "X", desc: "OTHER", group: "STOCK", eans: [] },
+      { sku: "L2941300", brand: "DIOR", desc: "DIOR SAUVAGE EDT", group: "STOCK", eans: [] },
+      { sku: "L2941301", brand: "DIOR", desc: "DIOR SAUVAGE PARFUM", group: "STOCK", eans: [] },
+      { sku: "X540A", brand: "X", desc: "SIZE 540 ML", group: "STOCK", eans: [] },
+      { sku: "Y540B", brand: "Y", desc: "CODE 540 PACK", group: "STOCK", eans: [] },
+      { sku: "ML50A", brand: "Z", desc: "CREAM 50ML TUBE", group: "STOCK", eans: [] },
+      { sku: "ML50B", brand: "Z", desc: "SERUM 50ML", group: "STOCK", eans: [] },
+      { sku: "EDP100A", brand: "W", desc: "EDP100 SPRAY", group: "STOCK", eans: [] },
+      { sku: "EDP100B", brand: "W", desc: "BOTTLE EDP100", group: "STOCK", eans: [] },
     ],
     []
   );
-  // Unknown barcode may fuzzy-match in suggestions, but Enter must not treat it as exact
+
+  // Mutated 13-digit barcode: not exact; typing may fuzzy, Enter path uses noFuzzy → empty/not list of wrong product
   assert.equal(smartExactIdHit(idx, "3700578504648"), null);
-  var fuzzyHits = smartSearch(idx, "3700578504648", { limit: 5 });
-  // Even if fuzzy hits exist, infoAllowEnterSuggestion stays false without nav/exact
-  assert.equal(
-    infoAllowEnterSuggestion({
-      userNavigated: false,
-      hasHighlight: false,
-      topIsExactId: !!(fuzzyHits[0] && smartExactIdHit(idx, "3700578504648")),
-      query: "3700578504648",
-    }),
-    false
-  );
+  var noFzBc = smartSearch(idx, "3700578504648", { limit: 20, noFuzzy: true });
+  assert.equal(noFzBc.length, 0, "mutated barcode must not list fuzzy neighbors");
+
+  // Partials → non-empty noFuzzy lists (Enter shows results, not not-found)
+  var l294 = smartSearch(idx, "L29413", { limit: 0, noFuzzy: true });
+  assert.ok(l294.length >= 2, "L29413 should list prefix SKUs");
+  assert.ok(l294.every((h) => String(h.sku).toUpperCase().indexOf("L29413") === 0));
+
+  var p540 = smartSearch(idx, "540", { limit: 0, noFuzzy: true });
+  assert.ok(p540.length >= 2, "540 should list substring/prefix hits");
+
+  var ml50 = smartSearch(idx, "50ml", { limit: 0, noFuzzy: true });
+  assert.ok(ml50.length >= 2, "50ml should list desc matches");
+  // Fuzzy-only neighbors must not appear under noFuzzy
+  assert.ok(ml50.every((h) => h.rank < 3));
+
+  var edp = smartSearch(idx, "edp100", { limit: 0, noFuzzy: true });
+  assert.ok(edp.length >= 2, "edp100 should list desc matches");
+  assert.ok(edp.every((h) => h.rank < 3));
 });
 
 test("smartSearch: typeCat filter before limit cut (OTH+byredo)", () => {
@@ -1328,6 +1342,8 @@ test("smartSearch: own-SKU map + space SKUs + line tokens", () => {
       eans: [],
     },
     { sku: "XJ.CM BAL.T", brand: "XJ", desc: "BAL TESTER", group: "TESTER", eans: [] },
+    { sku: "LB760500", brand: "B", desc: "OWN SKU ROW", group: "STOCK", eans: ["111"] },
+    { sku: "LB686400", brand: "B", desc: "ALT BARCODE ROW", group: "STOCK", eans: ["222", "LB760500"] },
   ];
   var idx = buildSmartSearchIndex(catalog, []);
   assert.ok(idx.bySku["1021202"]);
@@ -1349,6 +1365,48 @@ test("smartSearch: own-SKU map + space SKUs + line tokens", () => {
   assert.ok(
     smartSearch(idx, "LINEWORD", { limit: 10 }).some((h) => h.sku === "XJ.SS.UD.SAMPLE 2")
   );
+
+  // Own-SKU exact ranks above alternate-barcode exact
+  var lb = smartSearch(idx, "LB760500", { limit: 5 });
+  assert.ok(lb.length >= 2);
+  assert.equal(lb[0].sku, "LB760500");
+  assert.ok(lb.some((h) => h.sku === "LB686400"));
+});
+
+test("smartSearchFilterByType / countByType: selected chip uses full count", () => {
+  var catalog = [];
+  var i;
+  for (i = 0; i < 80; i++) {
+    catalog.push({
+      sku: "TC" + i,
+      brand: "CACHAREL",
+      desc: "C ITEM " + i,
+      group: "TESTER",
+      eans: [],
+    });
+  }
+  for (i = 0; i < 20; i++) {
+    catalog.push({
+      sku: "SC" + i,
+      brand: "CACHAREL",
+      desc: "C STOCK " + i,
+      group: "STOCK",
+      eans: [],
+    });
+  }
+  var idx = buildSmartSearchIndex(catalog, []);
+  var all = smartSearch(idx, "c", { limit: 0 });
+  var counts = {};
+  all.forEach((h) => {
+    var b = rowTypeBucket(h);
+    counts[b] = (counts[b] || 0) + 1;
+  });
+  var shown = smartSearch(idx, "c", { limit: 30, typeCat: "TESTER", bucketFn: rowTypeBucket });
+  assert.equal(shown.length, 30);
+  assert.ok(counts.TESTER > 30, "full TESTER count must exceed capped SUGS");
+  assert.equal(shown.length, Math.min(30, counts.TESTER));
+  // Chip UI must display counts.TESTER (e.g. 80), never overwrite with SUGS.length (30)
+  assert.ok(counts.TESTER >= 80);
 });
 
 test("stockCheckLookup: shared barcode + negative POS (read-only check)", () => {

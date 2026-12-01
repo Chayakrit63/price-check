@@ -66,8 +66,12 @@ test("index.html: Info tab uses shared smartSearch (not a forked engine)", () =>
   assert.match(HTML, /var BYSKU/);
   assert.match(HTML, /function catalogRowByOwnSku\(/);
   assert.match(HTML, /infoAllowEnterSuggestion/);
-  assert.match(HTML, /isCodeLikeSearchQuery/);
+  assert.match(HTML, /isBarcodeShapedQuery/);
   assert.match(HTML, /sugUserNav/);
+  assert.match(HTML, /noFuzzy:\s*true/);
+  assert.match(HTML, /fromScan:\s*true/);
+  assert.match(HTML, /_smartSohRows/);
+  assert.doesNotMatch(HTML, /counts\[cat\]=SUGS\.length/);
   assert.match(HTML, /scEnsureSmartIndex\(\)\{return ensureSmartIndex\(\);\}/);
   assert.doesNotMatch(HTML, /function buildInfoSearchIndex/);
 });
