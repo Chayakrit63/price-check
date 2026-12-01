@@ -2027,13 +2027,12 @@ function loadCatalog(){
   setReloading(true);
   fetchCatalog().then(function(data){
     if(data&&data.error&&!(data.rows&&data.rows.length)) throw new Error(data.error);
-    // Skip second 18k buildIndex when fresh stamp matches cached catalog
+    // Skip second 18k buildIndex + skip rewriting 2.5MB when stamp matches
     var same=window.ScCache&&ScCache.catalogStampsEqual
       ?ScCache.catalogStampsEqual(cached, data)
       :!!(cached&&data&&cached.updated&&cached.updated===data.updated&&Number(cached.count)===Number(data.count));
-    writeStore(data);
     if(same&&cached){ setReloading(false); setFooter(); }
-    else onCat(data);
+    else { writeStore(data); onCat(data); }
     scScheduleSessionsPrefetch();
   }, function(err){
     if(cached){setReloading(false);scScheduleSessionsPrefetch();return;}
@@ -5609,7 +5608,7 @@ function selectedCsv(){
 
 
 var SCKEY="productInfo.count.v1", SCNAME="productInfo.count.by";
-var SC={sessions:[],sessionsBase:[],sessionsSavedAt:0,cur:"",view:"home",work:"count",mode:"scan",countMode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,lineLimit:80,impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,packSohInflight:null,packSohLoading:false,scrollPinAfterScan:false,lastScanSku:"",listUpdating:false,openPrefetchDone:false};
+var SC={sessions:[],sessionsBase:[],sessionsSavedAt:0,cur:"",view:"home",work:"count",mode:"scan",countMode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,lineLimit:80,impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,packSohInflight:null,packSohLoading:false,scrollPinAfterScan:false,lastScanSku:"",listUpdating:false,openGen:0,listGen:0,localMut:Object.create(null),sohMut:Object.create(null),createdLocal:[]};
 var SC_PERSIST_MS=1200;
 var scLastScan="", scLastAt=0, scScanLock=false;
 var SC_C1H=["No","ItemNo FDA","EAN CODE Packaging","QTY","Location","EAN CODE","SKU","ItemDescription","Group","Check SKU","Check BarCode","TimeStamp"];
@@ -5981,6 +5980,7 @@ function scFormSubmit(){
   apiPost({action:"newsess",session:{counterCode:ctr.code,counterName:ctr.name,countDate:date,countedBy:by,clientId:client}}).then(function(r){
     if(!r||!r.ok||!r.session){toast((r&&r.error)||"สร้างไม่สำเร็จ");return;}
     scSetSession(r.session, [], []);
+    scRememberCreatedLocal(r.session);
     scCacheUpsertListSummary(r.session);
     scCachePutOpen(r.session.sessionNo, {session:r.session, soh:[], lines:[]});
     scShow("work"); scWork("import");
@@ -6005,10 +6005,50 @@ function scBindSessionsListClicks(el){
     scOpen(no);
   };
 }
+function scBumpLocalMut(no){
+  no=String(no||""); if(!no) return;
+  if(!SC.localMut) SC.localMut=Object.create(null);
+  SC.localMut[no]=(SC.localMut[no]|0)+1;
+}
+function scBumpSohMut(no){
+  no=String(no||""); if(!no) return;
+  if(!SC.sohMut) SC.sohMut=Object.create(null);
+  SC.sohMut[no]=(SC.sohMut[no]|0)+1;
+  scBumpLocalMut(no);
+}
+function scRememberCreatedLocal(session){
+  if(!session||!session.sessionNo) return;
+  if(!SC.createdLocal) SC.createdLocal=[];
+  var no=String(session.sessionNo);
+  SC.createdLocal=SC.createdLocal.filter(function(c){return c&&c.session&&String(c.session.sessionNo)!==no;});
+  SC.createdLocal.unshift({session:{
+    sessionNo:session.sessionNo,
+    counterCode:session.counterCode||"",
+    counterName:session.counterName||"",
+    countDate:session.countDate||"",
+    countedBy:session.countedBy||"",
+    totalCounted:session.totalCounted||0,
+    sohRows:session.sohRows||0,
+    updated:session.updated||session.updatedAt||""
+  }, createdAt:Date.now()});
+  var cut=Date.now()-5*60*1000;
+  SC.createdLocal=SC.createdLocal.filter(function(c){return (c.createdAt||0)>=cut;}).slice(0,20);
+}
+function scFilterSessionsForPaint(sessions){
+  var list=sessions||[];
+  var now=Date.now();
+  if(window.ScCache&&ScCache.filterTombstonedSessions){
+    list=ScCache.filterTombstonedSessions(list, ScCache.readTombstones(localStorage, now), now);
+  }
+  if(window.ScCache&&ScCache.mergeRecentCreatedSessions){
+    list=ScCache.mergeRecentCreatedSessions(list, SC.createdLocal||[], now);
+  }
+  return list;
+}
 function scPaintSessionsList(sessions){
   var el=$("sc-list"); if(!el) return;
   el.setAttribute("data-has","1");
-  SC.sessions=sessions||[];
+  SC.sessions=scFilterSessionsForPaint(sessions||[]);
   if(!SC.sessions.length){el.innerHTML='<div class="sc-empty">ยังไม่มีรอบนับ</div>';scBindSessionsListClicks(el);return;}
   el.innerHTML=SC.sessions.map(scCard).join("");
   scBindSessionsListClicks(el);
@@ -6054,7 +6094,9 @@ function scCachePutOpen(no, payload){
 function scCacheGetOpen(no){
   if(!no||!window.ScCache) return Promise.resolve(null);
   try{
-    return ScCache.getSessionPayloadCache().get(no);
+    var p=ScCache.getSessionPayloadCache().get(no);
+    if(ScCache.raceWithTimeout) return ScCache.raceWithTimeout(p, 800, null);
+    return p;
   }catch(e){return Promise.resolve(null);}
 }
 function scCacheRemoveOpen(no){
@@ -6063,37 +6105,23 @@ function scCacheRemoveOpen(no){
     return ScCache.getSessionPayloadCache().remove(no);
   }catch(e){return Promise.resolve(false);}
 }
-function scFetchSessionsShared(q, limit){
+function scFetchSessionsShared(q, limit, opts){
+  opts=opts||{};
   q=String(q||"");
   limit=limit||80;
   var key=(window.ScCache&&ScCache.sessionsListCacheKey)
     ?ScCache.sessionsListCacheKey(q, limit)
     :(q+"\0"+limit);
   var start=function(){return apiGet({api:"sessions",q:q,limit:limit});};
-  if(window.ScCache&&ScCache.sharedListFetch) return ScCache.sharedListFetch(key, start);
+  if(window.ScCache&&ScCache.sharedListFetch) return ScCache.sharedListFetch(key, start, {force:!!opts.force});
   return start();
 }
 function scScheduleSessionsPrefetch(){
   if(scScheduleSessionsPrefetch.done) return;
   scScheduleSessionsPrefetch.done=true;
-  var run=function(){scRefreshList("",{quiet:true,prefetchOpen:true});};
+  var run=function(){scRefreshList("",{quiet:true});};
   if(typeof requestIdleCallback==="function") requestIdleCallback(run,{timeout:2000});
   else setTimeout(run, 1500);
-}
-function scMaybePrefetchNewestOpen(){
-  if(SC.openPrefetchDone) return;
-  SC.openPrefetchDone=true;
-  var list=SC.sessionsBase||SC.sessions||[];
-  if(!list.length) return;
-  var no=list[0]&&list[0].sessionNo;
-  if(!no) return;
-  scCacheGetOpen(no).then(function(hit){
-    if(hit&&hit.payload) return;
-    apiGet({api:"session",no:no}).then(function(r){
-      if(!r||!r.ok) return;
-      scCachePutOpen(no, {session:r.session, soh:r.soh||[], lines:r.lines||[]});
-    }).catch(function(){});
-  });
 }
 function scRefreshList(q, opts){
   opts=opts||{};
@@ -6102,6 +6130,7 @@ function scRefreshList(q, opts){
   var el=$("sc-list");
   var force=!!opts.force;
   var quiet=!!opts.quiet;
+  var myListGen=++SC.listGen;
   // 1) Instant paint from cache (default list + local filter for non-empty q)
   var cached=window.ScCache?ScCache.readSessionsListCache(localStorage, q, limit):null;
   if(!cached&&q&&window.ScCache){
@@ -6128,9 +6157,11 @@ function scRefreshList(q, opts){
   }
   SC.listUpdating=true;
   if(force||!cached) scSetListStatus({updating:true});
-  return scFetchSessionsShared(q, limit).then(function(r){
+  return scFetchSessionsShared(q, limit, {force:force}).then(function(r){
+    if(myListGen!==SC.listGen) return; // older response ignored
     SC.listUpdating=false;
     var next=(r&&r.sessions)||[];
+    next=scFilterSessionsForPaint(next);
     var prev=SC.sessions||[];
     var changed=window.ScCache&&ScCache.sessionsListChanged
       ?ScCache.sessionsListChanged(prev, next)
@@ -6140,22 +6171,18 @@ function scRefreshList(q, opts){
       SC.sessionsBase=next.slice();
       SC.sessionsSavedAt=Date.now();
     }
-    // Keep local filter responsive: if user typed meanwhile, filter the fresh default list
     var liveQ=$("sc-q")?$("sc-q").value.trim():q;
-    if(liveQ&&!q&&window.ScCache){
-      next=ScCache.filterSessionsLocal(SC.sessionsBase, liveQ);
-      changed=true;
-    }else if(liveQ===q||!liveQ){
-      // paint server result for this query
-    }else if(SC.sessionsBase&&SC.sessionsBase.length&&window.ScCache){
-      next=ScCache.filterSessionsLocal(SC.sessionsBase, liveQ);
+    if(liveQ&&window.ScCache){
+      var src=!q?SC.sessionsBase:next;
+      next=ScCache.filterSessionsLocal(src, liveQ);
+      next=scFilterSessionsForPaint(next);
       changed=true;
     }
     if(changed||force||!(el&&el.getAttribute("data-has"))) scPaintSessionsList(next);
     else SC.sessions=next;
     scSetListStatus({savedAt:SC.sessionsSavedAt||Date.now()});
-    if(opts.prefetchOpen) scMaybePrefetchNewestOpen();
   }).catch(function(){
+    if(myListGen!==SC.listGen) return;
     SC.listUpdating=false;
     if(cached&&cached.sessions&&cached.sessions.length){
       scSetListStatus({error:"ออฟไลน์ — ใช้รายการที่บันทึกไว้", savedAt:cached.savedAt});
@@ -6169,12 +6196,14 @@ function scDelete(no){
   if(!confirm("ลบรอบนับ "+no+" ? (soft delete)")) return;
   apiPost({action:"deletesess",sessionNo:no,deletedBy:scBy()}).then(function(r){
     if(window.ScCache){
+      ScCache.addTombstone(localStorage, no, Date.now());
       ScCache.removeSessionFromListCache(localStorage, no);
       scCacheRemoveOpen(no);
     }
     if(SC.sessionsBase&&SC.sessionsBase.length){
       SC.sessionsBase=SC.sessionsBase.filter(function(s){return String(s.sessionNo)!==String(no);});
     }
+    if(SC.createdLocal) SC.createdLocal=SC.createdLocal.filter(function(c){return !(c&&c.session&&String(c.session.sessionNo)===String(no));});
     if(SC.sess&&SC.sess.sessionNo===no){scSetSession(null);scShow("home");}
     else scApplyLocalSessionFilter($("sc-q")?$("sc-q").value.trim():"");
     scRefreshList($("sc-q").value.trim(),{force:true});
@@ -6185,8 +6214,13 @@ function scOpen(no){
   no=parseScScan(no)||String(no||"").trim();
   if(!no) return;
   setTab("count",true);
+  var myGen=++SC.openGen;
+  var mutAtStart=SC.localMut&&SC.localMut[no]|0;
+  var sohMutAtStart=SC.sohMut&&SC.sohMut[no]|0;
   var openedFromCache=false;
+  function stillCurrentOpen(){ return myGen===SC.openGen; }
   function applyPayload(session, soh, lines, soft){
+    if(!stillCurrentOpen()) return false;
     var focusEl=document.activeElement;
     var qVal=$("q")?$("q").value:null;
     var scrollY=window.scrollY||0;
@@ -6206,8 +6240,34 @@ function scOpen(no){
       if($("q")&&qVal!=null) $("q").value=qVal;
       try{ window.scrollTo(0, scrollY); }catch(e2){}
     }
+    return true;
+  }
+  function evictMissingSession(msg){
+    if(window.ScCache){
+      ScCache.addTombstone(localStorage, no, Date.now());
+      ScCache.removeSessionFromListCache(localStorage, no);
+    }
+    scCacheRemoveOpen(no);
+    var queued=(SC.queue||[]).some(function(q){return q.sessionNo===no&&q.lines&&q.lines.length;});
+    if(queued) toast("เซสชันถูกลบบนเซิร์ฟเวอร์ แต่ยังมีรายการนับค้างซิงก์ในเครื่อง — อย่านับซ้ำจนกว่าจะเคลียร์คิว");
+    else toast(msg||"ไม่พบรอบนับ");
+    if(stillCurrentOpen()&&(openedFromCache||(SC.sess&&String(SC.sess.sessionNo)===String(no)))){
+      scSetSession(null);
+      scShow("home");
+    }
+  }
+  function cacheOnlyPayload(session, soh, lines){
+    var localQ=[];
+    (SC.queue||[]).forEach(function(q){
+      if(q.sessionNo===no&&q.lines) localQ=localQ.concat(q.lines);
+    });
+    var merged=window.ScCache&&ScCache.mergeLinesByEventId
+      ?ScCache.mergeLinesByEventId(lines||[], localQ)
+      :(lines||[]).concat(localQ);
+    scCachePutOpen(no, {session:session, soh:soh||[], lines:merged});
   }
   scCacheGetOpen(no).then(function(hit){
+    if(!stillCurrentOpen()) return null;
     if(hit&&hit.payload&&hit.payload.session){
       openedFromCache=true;
       applyPayload(hit.payload.session, hit.payload.soh, hit.payload.lines, false);
@@ -6215,36 +6275,66 @@ function scOpen(no){
     }
     return apiGet({api:"session",no:no}).then(function(r){
       if(!r||!r.ok){
-        if(!openedFromCache){toast((r&&r.error)||"ไม่พบรอบนับ");scShow("home");}
+        if(openedFromCache||stillCurrentOpen()) evictMissingSession((r&&r.error)||"ไม่พบรอบนับ");
+        else if(!openedFromCache) toast((r&&r.error)||"ไม่พบรอบนับ");
         return;
       }
-      scCachePutOpen(no, {session:r.session, soh:r.soh||[], lines:r.lines||[]});
-      if(!openedFromCache){
-        applyPayload(r.session, r.soh||[], r.lines||[], false);
-        scFlush();
+      if(!stillCurrentOpen()){
+        // Opened another session — never switch UI; update this session's cache only
+        cacheOnlyPayload(r.session, r.soh||[], r.lines||[]);
         return;
       }
-      // Background refresh: never discard unsaved queue; soft UI when same session
       var curNo=SC.sess&&SC.sess.sessionNo;
-      var fpOld=window.ScCache&&ScCache.sessionOpenFingerprint
-        ?ScCache.sessionOpenFingerprint(SC.sess, (SC.sess&&SC.sess.soh)||[], (SC.sess&&SC.sess.lines)||[])
-        :"";
-      var fpNew=window.ScCache&&ScCache.sessionOpenFingerprint
-        ?ScCache.sessionOpenFingerprint(r.session, r.soh||[], r.lines||[])
-        :"";
-      var hasUnsaved=!!(SC.pendingSoh||(SC.queue||[]).some(function(q){return q.sessionNo===no&&q.lines&&q.lines.length;}));
-      var dec=window.ScCache&&ScCache.shouldApplyServerSession
-        ?ScCache.shouldApplyServerSession({
-          sameSessionNo:String(curNo||"")===String(no),
-          fingerprintChanged:fpOld!==fpNew,
-          hasUnsavedLocal:hasUnsaved
-        })
-        :{apply:fpOld!==fpNew, softUi:true, preserveLocalCounts:true};
-      if(!dec.apply) return;
-      applyPayload(r.session, r.soh||[], r.lines||[], !!dec.softUi);
+      if(openedFromCache){
+        var resolved=window.ScCache&&ScCache.resolveOpenRefresh
+          ?ScCache.resolveOpenRefresh({
+            openGen:myGen,
+            currentOpenGen:SC.openGen,
+            requestedNo:no,
+            currentNo:curNo,
+            serverSession:r.session,
+            serverLines:r.lines||[],
+            localLines:(SC.sess&&SC.sess.lines)||[],
+            serverSoh:r.soh||[],
+            localSoh:(SC.sess&&SC.sess.soh)||[],
+            pendingSoh:!!(SC.pendingSoh&&String(SC.pendingSoh.sessionNo)===String(no)),
+            localMutAtFetch:mutAtStart,
+            localMutNow:(SC.localMut&&SC.localMut[no])|0,
+            sohMutAtFetch:sohMutAtStart,
+            sohMutNow:(SC.sohMut&&SC.sohMut[no])|0
+          })
+          :null;
+        if(resolved&&resolved.ignore) return;
+        if(resolved&&resolved.cacheOnly){
+          cacheOnlyPayload(r.session, r.soh||[], r.lines||[]);
+          return;
+        }
+        if(resolved&&resolved.apply){
+          applyPayload(r.session, resolved.soh, resolved.lines, true);
+          if(resolved.writeCache&&resolved.cachePayload){
+            scCachePutOpen(no, {
+              session:SC.sess||resolved.cachePayload.session,
+              soh:(SC.sess&&SC.sess.soh)||resolved.cachePayload.soh,
+              lines:(SC.sess&&SC.sess.lines)||resolved.cachePayload.lines
+            });
+          }
+          return;
+        }
+        // Fallback: merge lines manually
+        var lines=window.ScCache&&ScCache.mergeLinesByEventId
+          ?ScCache.mergeLinesByEventId(r.lines||[], (SC.sess&&SC.sess.lines)||[])
+          :(r.lines||[]);
+        var keepSoh=!!(SC.pendingSoh&&String(SC.pendingSoh.sessionNo)===String(no))||(((SC.sohMut&&SC.sohMut[no])|0)>sohMutAtStart);
+        applyPayload(r.session, keepSoh?((SC.sess&&SC.sess.soh)||[]):(r.soh||[]), lines, true);
+        scCachePutOpen(no, {session:SC.sess, soh:(SC.sess&&SC.sess.soh)||[], lines:(SC.sess&&SC.sess.lines)||[]});
+        return;
+      }
+      applyPayload(r.session, r.soh||[], r.lines||[], false);
+      scCachePutOpen(no, {session:r.session, soh:r.soh||[], lines:r.lines||[]});
+      scFlush();
     });
   }).catch(function(){
-    if(!openedFromCache) toast("โหลดเซสชันไม่ได้");
+    if(!openedFromCache&&stillCurrentOpen()) toast("โหลดเซสชันไม่ได้");
   });
 }
 function scMergeQueue(){
@@ -6260,6 +6350,7 @@ function scMergeQueue(){
 function scQueueLines(lines){
   if(!SC.sess||!lines||!lines.length) return;
   var no=SC.sess.sessionNo;
+  scBumpLocalMut(no);
   var q=SC.queue.filter(function(x){return x.sessionNo===no;})[0];
   if(!q){q={sessionNo:no,lines:[]};SC.queue.push(q);}
   lines.forEach(function(l){
@@ -6320,15 +6411,60 @@ function scFlush(){
 function scPull(){
   if(!SC.sess) return;
   var no=SC.sess.sessionNo;
+  var myGen=SC.openGen;
+  var mutAtStart=(SC.localMut&&SC.localMut[no])|0;
+  var sohMutAtStart=(SC.sohMut&&SC.sohMut[no])|0;
   apiGet({api:"session",no:no}).then(function(r){
-    if(!r||!r.ok) return;
+    if(myGen!==SC.openGen) return;
+    if(!SC.sess||String(SC.sess.sessionNo)!==String(no)){
+      if(r&&r.ok){
+        var localQ=[];
+        (SC.queue||[]).forEach(function(q){ if(q.sessionNo===no&&q.lines) localQ=localQ.concat(q.lines); });
+        var merged=window.ScCache&&ScCache.mergeLinesByEventId?ScCache.mergeLinesByEventId(r.lines||[], localQ):(r.lines||[]);
+        scCachePutOpen(no, {session:r.session, soh:r.soh||[], lines:merged});
+      }
+      return;
+    }
+    if(!r||!r.ok){
+      var queued=(SC.queue||[]).some(function(q){return q.sessionNo===no&&q.lines&&q.lines.length;});
+      if(window.ScCache){ ScCache.addTombstone(localStorage, no, Date.now()); ScCache.removeSessionFromListCache(localStorage, no); }
+      scCacheRemoveOpen(no);
+      if(queued) toast("เซสชันถูกลบบนเซิร์ฟเวอร์ แต่ยังมีรายการนับค้างซิงก์ในเครื่อง — อย่านับซ้ำจนกว่าจะเคลียร์คิว");
+      else toast((r&&r.error)||"ไม่พบรอบนับ");
+      scSetSession(null); scShow("home");
+      return;
+    }
+    var resolved=window.ScCache&&ScCache.resolveOpenRefresh
+      ?ScCache.resolveOpenRefresh({
+        openGen:myGen,
+        currentOpenGen:SC.openGen,
+        requestedNo:no,
+        currentNo:SC.sess.sessionNo,
+        serverSession:r.session,
+        serverLines:r.lines||[],
+        localLines:SC.sess.lines||[],
+        serverSoh:r.soh||[],
+        localSoh:SC.sess.soh||[],
+        pendingSoh:!!(SC.pendingSoh&&String(SC.pendingSoh.sessionNo)===String(no)),
+        localMutAtFetch:mutAtStart,
+        localMutNow:(SC.localMut&&SC.localMut[no])|0,
+        sohMutAtFetch:sohMutAtStart,
+        sohMutNow:(SC.sohMut&&SC.sohMut[no])|0
+      })
+      :null;
+    if(resolved&&resolved.ignore) return;
+    if(resolved&&resolved.cacheOnly){
+      scCachePutOpen(no, resolved.cachePayload||{session:r.session, soh:r.soh||[], lines:r.lines||[]});
+      return;
+    }
     var focusEl=document.activeElement;
     var qVal=$("q")?$("q").value:null;
     var scrollY=window.scrollY||0;
-    // Same session: rebuild indexes only (keep lineLimit / last-scanned). Full reset if number changed.
-    scSetSession(r.session, r.soh||[], r.lines||[]);
+    var soh=resolved?resolved.soh:(r.soh||[]);
+    var lines=resolved?resolved.lines:(r.lines||[]);
+    scSetSession(r.session, soh, lines);
     scMergeQueue();
-    scCachePutOpen(no, {session:r.session, soh:r.soh||[], lines:r.lines||[]});
+    scCachePutOpen(no, {session:SC.sess, soh:SC.sess.soh||[], lines:SC.sess.lines||[]});
     scCacheUpsertListSummary(r.session||SC.sess);
     if(SC.view==="work"){
       scRenderHead(); if(SC.work==="count"||SC.work==="rec") scRenderFilt(); if(SC.work==="over") scRenderOver(); if(SC.work==="count") scRenderCount(); if(SC.work==="rec") scRenderRec(); if(SC.work==="log") scRenderLog();
@@ -6636,6 +6772,7 @@ function scSaveImport(){
   var asOf=SC.imp.asOf||SC.imp.title||SC.sess.countDate||"";
   var payload={type:"soh",sessionNo:SC.sess.sessionNo,sohFile:SC.imp.fileName,sohAsOf:asOf,brands:brands,countBrands:brands,rows:rows};
   SC.pendingSoh=payload;
+  scBumpSohMut(SC.sess.sessionNo);
   SC.sess.soh=rows; SC.sess.brands=brands.join(", "); SC.sess.countBrands=brands.join(", "); SC.sess.sohRows=rows.length; SC.sess.sohQty=rows.reduce(function(n,x){return n+x.qty;},0);
   scNormSohBrands();
   scRebuildSohIndex();

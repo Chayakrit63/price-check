@@ -174,25 +174,190 @@ export function sessionOpenFingerprint(session, soh, lines) {
 
 /**
  * Decide whether a background session fetch should replace the open view.
- * Never discards unsaved local counts — caller must merge queue after apply.
+ * Different session → cache-only (never switch the UI).
  */
 export function shouldApplyServerSession(opts) {
   opts = opts || {};
   var sameNo = !!opts.sameSessionNo;
   var fpChanged = !!opts.fingerprintChanged;
   if (!sameNo) {
-    return { apply: true, softUi: false, preserveLocalCounts: true };
+    return { apply: false, cacheOnly: true, softUi: true, preserveLocalCounts: true };
   }
   if (!fpChanged) {
-    return { apply: false, softUi: true, preserveLocalCounts: true };
+    return { apply: false, cacheOnly: false, softUi: true, preserveLocalCounts: true };
   }
-  // Server copy differs — refresh data but keep soft UI (no scroll/focus reset) + merge queue
   return {
     apply: true,
+    cacheOnly: false,
     softUi: true,
     preserveLocalCounts: true,
-    hasUnsavedLocal: !!opts.hasUnsavedLocal,
   };
+}
+
+/** Union server + local lines by eventId; never drop a local eventId. */
+export function mergeLinesByEventId(serverLines, localLines) {
+  var out = [];
+  var seen = Object.create(null);
+  (serverLines || []).forEach(function (l) {
+    if (!l) return;
+    out.push(l);
+    if (l.eventId) seen[String(l.eventId)] = 1;
+  });
+  (localLines || []).forEach(function (l) {
+    if (!l) return;
+    if (l.eventId) {
+      var id = String(l.eventId);
+      if (seen[id]) return;
+      seen[id] = 1;
+      out.push(l);
+      return;
+    }
+    out.push(l);
+  });
+  return out;
+}
+
+/**
+ * Resolve a late open/pull refresh against the live UI session.
+ * openGen mismatch → ignore; other session → cacheOnly; same session → merge lines + optional keep local SOH.
+ */
+export function resolveOpenRefresh(opts) {
+  opts = opts || {};
+  if (opts.openGen != null && opts.currentOpenGen != null && opts.openGen !== opts.currentOpenGen) {
+    return { apply: false, cacheOnly: false, ignore: true };
+  }
+  var req = String(opts.requestedNo || "");
+  var cur = String(opts.currentNo || "");
+  if (!cur || req !== cur) {
+    return { apply: false, cacheOnly: true, softUi: true, ignore: false };
+  }
+  var mergedLines = mergeLinesByEventId(opts.serverLines, opts.localLines);
+  var mutAfter =
+    (opts.localMutNow | 0) > (opts.localMutAtFetch | 0) ||
+    (opts.sohMutNow | 0) > (opts.sohMutAtFetch | 0);
+  var keepLocalSoh = !!(opts.pendingSoh || (opts.sohMutNow | 0) > (opts.sohMutAtFetch | 0));
+  var soh = keepLocalSoh ? opts.localSoh || [] : opts.serverSoh || [];
+  return {
+    apply: true,
+    cacheOnly: false,
+    softUi: true,
+    ignore: false,
+    lines: mergedLines,
+    soh: soh,
+    keepLocalSoh: keepLocalSoh,
+    writeCache: true,
+    mutatedAfterFetch: mutAfter,
+    cachePayload: {
+      session: opts.serverSession || null,
+      soh: soh,
+      lines: mergedLines,
+    },
+  };
+}
+
+export var SC_TOMBSTONE_KEY = "productInfo.sc.tombstones.v1";
+export var SC_TOMBSTONE_TTL_MS = 10 * 60 * 1000;
+export var SC_CREATED_MERGE_MS = 5 * 60 * 1000;
+
+export function readTombstones(storage, now) {
+  storage = storage || (typeof localStorage !== "undefined" ? localStorage : null);
+  now = now == null ? Date.now() : now;
+  if (!storage) return {};
+  try {
+    var bag = JSON.parse(storage.getItem(SC_TOMBSTONE_KEY) || "{}") || {};
+    var out = {};
+    var changed = false;
+    Object.keys(bag).forEach(function (k) {
+      var t = Number(bag[k]) || 0;
+      if (!t || now - t > SC_TOMBSTONE_TTL_MS) {
+        changed = true;
+        return;
+      }
+      out[k] = t;
+    });
+    if (changed) {
+      try {
+        storage.setItem(SC_TOMBSTONE_KEY, JSON.stringify(out));
+      } catch (e0) {}
+    }
+    return out;
+  } catch (e) {
+    return {};
+  }
+}
+
+export function addTombstone(storage, sessionNo, now) {
+  storage = storage || (typeof localStorage !== "undefined" ? localStorage : null);
+  now = now == null ? Date.now() : now;
+  var no = String(sessionNo || "");
+  if (!storage || !no) return false;
+  try {
+    var bag = readTombstones(storage, now);
+    bag[no] = now;
+    storage.setItem(SC_TOMBSTONE_KEY, JSON.stringify(bag));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+export function filterTombstonedSessions(sessions, tombstones, now) {
+  now = now == null ? Date.now() : now;
+  tombstones = tombstones || {};
+  return (sessions || []).filter(function (s) {
+    var no = String((s && s.sessionNo) || "");
+    if (!no) return true;
+    var t = tombstones[no];
+    if (!t) return true;
+    return now - t > SC_TOMBSTONE_TTL_MS;
+  });
+}
+
+/** Keep locally created sessions (last few minutes) when an older list response omits them. */
+export function mergeRecentCreatedSessions(serverList, createdList, now, windowMs) {
+  now = now == null ? Date.now() : now;
+  windowMs = windowMs == null ? SC_CREATED_MERGE_MS : windowMs;
+  var out = Array.isArray(serverList) ? serverList.slice() : [];
+  var have = Object.create(null);
+  out.forEach(function (s) {
+    if (s && s.sessionNo) have[String(s.sessionNo)] = 1;
+  });
+  (createdList || []).forEach(function (c) {
+    if (!c || !c.session || !c.session.sessionNo) return;
+    if (now - (c.createdAt || 0) > windowMs) return;
+    var no = String(c.session.sessionNo);
+    if (have[no]) return;
+    have[no] = 1;
+    out.unshift(c.session);
+  });
+  return out;
+}
+
+/** Resolve promise or fallback after ms (IDB hang → network). */
+export function raceWithTimeout(promise, ms, fallbackValue) {
+  ms = ms == null ? 800 : ms;
+  return new Promise(function (resolve) {
+    var done = false;
+    var timer = setTimeout(function () {
+      if (done) return;
+      done = true;
+      resolve(fallbackValue);
+    }, ms);
+    Promise.resolve(promise).then(
+      function (v) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(v);
+      },
+      function () {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(fallbackValue);
+      }
+    );
+  });
 }
 
 export function catalogStampsEqual(cached, fresh) {
@@ -453,20 +618,22 @@ export function setSessionPayloadCacheForTests(cache) {
   _sessionCache = cache || null;
 }
 
-/** Shared in-flight map for sessions list fetches (key → Promise). */
+/** Shared in-flight map for sessions list fetches (key → Promise). force:true starts a fresh request. */
 var _listInflight = Object.create(null);
-export function sharedListFetch(key, startFetch) {
+export function sharedListFetch(key, startFetch, opts) {
   key = String(key || "");
-  if (_listInflight[key]) return _listInflight[key];
+  opts = opts || {};
+  if (opts.force) delete _listInflight[key];
+  else if (_listInflight[key]) return _listInflight[key];
   var p = Promise.resolve()
     .then(startFetch)
     .then(
       function (v) {
-        delete _listInflight[key];
+        if (_listInflight[key] === p) delete _listInflight[key];
         return v;
       },
       function (err) {
-        delete _listInflight[key];
+        if (_listInflight[key] === p) delete _listInflight[key];
         throw err;
       }
     );
@@ -497,6 +664,8 @@ export function formatListStatus(opts) {
 
 var api = {
   SC_LIST_STORE_KEY: SC_LIST_STORE_KEY,
+  SC_TOMBSTONE_KEY: SC_TOMBSTONE_KEY,
+  SC_TOMBSTONE_TTL_MS: SC_TOMBSTONE_TTL_MS,
   SC_SESSION_LRU_MAX: SC_SESSION_LRU_MAX,
   SC_LIST_DEFAULT_LIMIT: SC_LIST_DEFAULT_LIMIT,
   sessionsListCacheKey: sessionsListCacheKey,
@@ -509,6 +678,13 @@ var api = {
   upsertSessionInListCache: upsertSessionInListCache,
   sessionOpenFingerprint: sessionOpenFingerprint,
   shouldApplyServerSession: shouldApplyServerSession,
+  mergeLinesByEventId: mergeLinesByEventId,
+  resolveOpenRefresh: resolveOpenRefresh,
+  readTombstones: readTombstones,
+  addTombstone: addTombstone,
+  filterTombstonedSessions: filterTombstonedSessions,
+  mergeRecentCreatedSessions: mergeRecentCreatedSessions,
+  raceWithTimeout: raceWithTimeout,
   catalogStampsEqual: catalogStampsEqual,
   lruTouch: lruTouch,
   createMemorySessionCache: createMemorySessionCache,

@@ -114,9 +114,27 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
   assert.match(HTML, /scScheduleSessionsPrefetch/);
   assert.match(HTML, /scCacheGetOpen/);
   assert.match(HTML, /scCachePutOpen/);
-  assert.match(HTML, /shouldApplyServerSession/);
+  assert.match(HTML, /resolveOpenRefresh/);
+  assert.match(HTML, /mergeLinesByEventId/);
+  assert.match(HTML, /addTombstone/);
+  assert.match(HTML, /raceWithTimeout/);
+  assert.match(HTML, /SC\.openGen/);
+  assert.match(HTML, /SC\.listGen/);
   assert.match(HTML, /catalogStampsEqual/);
   assert.match(HTML, /removeSessionFromListCache/);
   assert.match(HTML, /scClearStageOnModeChange/);
   assert.match(HTML, /force:\s*true/);
+  assert.doesNotMatch(HTML, /scMaybePrefetchNewestOpen/);
+});
+
+test("sc-cache.mjs parses (syntax check)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join, dirname } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const { spawnSync } = await import("node:child_process");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const file = join(root, "lib/sc-cache.mjs");
+  assert.ok(readFileSync(file, "utf8").length > 100);
+  const r = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr || r.stdout);
 });

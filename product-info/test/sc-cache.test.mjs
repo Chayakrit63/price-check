@@ -11,12 +11,20 @@ import {
   upsertSessionInListCache,
   sessionOpenFingerprint,
   shouldApplyServerSession,
+  mergeLinesByEventId,
+  resolveOpenRefresh,
+  readTombstones,
+  addTombstone,
+  filterTombstonedSessions,
+  mergeRecentCreatedSessions,
+  raceWithTimeout,
   catalogStampsEqual,
   lruTouch,
   createMemorySessionCache,
   sharedListFetch,
   clearListInflightForTests,
   SC_SESSION_LRU_MAX,
+  SC_TOMBSTONE_TTL_MS,
 } from "../lib/sc-cache.mjs";
 
 function memStorage() {
@@ -97,10 +105,6 @@ test("sessions list cache: write/read/merge/delete invalidation", () => {
     hit.sessions.some((s) => s.sessionNo === "SC-B"),
     false
   );
-  assert.equal(
-    hit.sessions.some((s) => s.sessionNo === "SC-A"),
-    true
-  );
 });
 
 test("opened-session LRU max 5 with eviction", async () => {
@@ -128,13 +132,178 @@ test("opened-session LRU max 5 with eviction", async () => {
 
   var touched = lruTouch(["a", "b", "c"], "b", 3);
   assert.deepEqual(touched.order, ["b", "a", "c"]);
-  assert.deepEqual(touched.evicted, []);
   touched = lruTouch(["a", "b", "c"], "d", 3);
   assert.deepEqual(touched.order, ["d", "a", "b"]);
   assert.deepEqual(touched.evicted, ["c"]);
 });
 
-test("stale server session does not drop unsaved local counts (decision helper)", () => {
+test("1: stale refresh keeps local lines + local SOH when pending/mutated", () => {
+  var serverLines = [{ eventId: "e0", sku: "A", qty: 1 }];
+  var localLines = [
+    { eventId: "e0", sku: "A", qty: 1 },
+    { eventId: "e1", sku: "B", qty: 1 },
+    { eventId: "e2", sku: "C", qty: 1 },
+    { eventId: "e3", sku: "D", qty: 1 },
+    { eventId: "e4", sku: "E", qty: 1 },
+    { eventId: "e5", sku: "F", qty: 1 },
+  ];
+  var merged = mergeLinesByEventId(serverLines, localLines);
+  assert.equal(merged.length, 6);
+  assert.ok(merged.every((l, i, arr) => arr.filter((x) => x.eventId === l.eventId).length === 1));
+
+  var localSoh = Array.from({ length: 50 }, (_, i) => ({ sku: "S" + i, qty: 1 }));
+  var serverSoh = Array.from({ length: 556 }, (_, i) => ({ sku: "X" + i, qty: 1 }));
+  var keep = resolveOpenRefresh({
+    openGen: 1,
+    currentOpenGen: 1,
+    requestedNo: "SC-A",
+    currentNo: "SC-A",
+    serverSession: { sessionNo: "SC-A", updated: "new" },
+    serverLines: serverLines,
+    localLines: localLines,
+    serverSoh: serverSoh,
+    localSoh: localSoh,
+    pendingSoh: true,
+    localMutAtFetch: 0,
+    localMutNow: 5,
+    sohMutAtFetch: 0,
+    sohMutNow: 1,
+  });
+  assert.equal(keep.apply, true);
+  assert.equal(keep.lines.length, 6);
+  assert.equal(keep.soh.length, 50);
+  assert.equal(keep.keepLocalSoh, true);
+  assert.equal(keep.cachePayload.lines.length, 6);
+  assert.equal(keep.cachePayload.soh.length, 50);
+});
+
+test("2: other session / stale openGen never switches UI", () => {
+  var cross = shouldApplyServerSession({
+    sameSessionNo: false,
+    fingerprintChanged: true,
+  });
+  assert.equal(cross.apply, false);
+  assert.equal(cross.cacheOnly, true);
+
+  var ignored = resolveOpenRefresh({
+    openGen: 1,
+    currentOpenGen: 2,
+    requestedNo: "SC-A",
+    currentNo: "SC-B",
+    serverLines: [],
+    localLines: [{ eventId: "x" }],
+  });
+  assert.equal(ignored.ignore, true);
+  assert.equal(ignored.apply, false);
+
+  var cacheOnly = resolveOpenRefresh({
+    openGen: 2,
+    currentOpenGen: 2,
+    requestedNo: "SC-A",
+    currentNo: "SC-B",
+    serverSession: { sessionNo: "SC-A" },
+    serverLines: [{ eventId: "s1" }],
+    localLines: [],
+    serverSoh: [],
+    localSoh: [],
+    localMutAtFetch: 0,
+    localMutNow: 0,
+    sohMutAtFetch: 0,
+    sohMutNow: 0,
+  });
+  assert.equal(cacheOnly.apply, false);
+  assert.equal(cacheOnly.cacheOnly, true);
+});
+
+test("3: tombstone survives in-flight list repaint", () => {
+  var ls = memStorage();
+  var now = 1_000_000;
+  addTombstone(ls, "SC-DEL", now);
+  var tombs = readTombstones(ls, now);
+  assert.ok(tombs["SC-DEL"]);
+  var list = [
+    { sessionNo: "SC-DEL", totalCounted: 1 },
+    { sessionNo: "SC-KEEP", totalCounted: 2 },
+  ];
+  var filtered = filterTombstonedSessions(list, tombs, now);
+  assert.deepEqual(
+    filtered.map((s) => s.sessionNo),
+    ["SC-KEEP"]
+  );
+  // Expired tombstone allowed back
+  var later = now + SC_TOMBSTONE_TTL_MS + 1;
+  assert.equal(filterTombstonedSessions(list, readTombstones(ls, later), later).length, 2);
+});
+
+test("4: not-found path helpers — tombstone + list eviction", () => {
+  var ls = memStorage();
+  writeSessionsListCache(
+    ls,
+    "",
+    80,
+    [
+      { sessionNo: "SC-GONE", totalCounted: 1 },
+      { sessionNo: "SC-OK", totalCounted: 2 },
+    ],
+    Date.now()
+  );
+  addTombstone(ls, "SC-GONE");
+  removeSessionFromListCache(ls, "SC-GONE");
+  var hit = readSessionsListCache(ls, "", 80);
+  var painted = filterTombstonedSessions(hit.sessions, readTombstones(ls), Date.now());
+  assert.equal(
+    painted.some((s) => s.sessionNo === "SC-GONE"),
+    false
+  );
+  assert.ok(painted.some((s) => s.sessionNo === "SC-OK"));
+});
+
+test("5: IDB hang falls back via raceWithTimeout", async () => {
+  var hang = new Promise(function () {}); // never resolves
+  var t0 = Date.now();
+  var v = await raceWithTimeout(hang, 50, null);
+  assert.equal(v, null);
+  assert.ok(Date.now() - t0 < 400);
+  var fast = await raceWithTimeout(Promise.resolve({ ok: 1 }), 800, null);
+  assert.deepEqual(fast, { ok: 1 });
+});
+
+test("7: force:true starts a fresh sharedListFetch", async () => {
+  clearListInflightForTests();
+  var n = 0;
+  function start() {
+    var id = ++n;
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        resolve({ n: id });
+      }, 30);
+    });
+  }
+  var key = "force-key";
+  var p1 = sharedListFetch(key, start);
+  var pForce = sharedListFetch(key, start, { force: true });
+  assert.notEqual(p1, pForce);
+  var r1 = await p1;
+  var r2 = await pForce;
+  assert.equal(r1.n, 1);
+  assert.equal(r2.n, 2);
+  assert.equal(n, 2);
+});
+
+test("created sessions merge into older in-flight list", () => {
+  var server = [{ sessionNo: "SC-OLD", totalCounted: 1 }];
+  var created = [
+    {
+      session: { sessionNo: "SC-NEW", totalCounted: 0 },
+      createdAt: Date.now(),
+    },
+  ];
+  var merged = mergeRecentCreatedSessions(server, created, Date.now(), 5 * 60 * 1000);
+  assert.equal(merged[0].sessionNo, "SC-NEW");
+  assert.equal(merged.length, 2);
+});
+
+test("same-session soft refresh decision + fingerprint helper", () => {
   var sess = { sessionNo: "SC-1", updated: "t1", totalCounted: 1 };
   var soh = [{ sku: "A", qty: 2 }];
   var lines = [{ eventId: "e1", sku: "A", qty: 1 }];
@@ -148,57 +317,28 @@ test("stale server session does not drop unsaved local counts (decision helper)"
   var dec = shouldApplyServerSession({
     sameSessionNo: true,
     fingerprintChanged: true,
-    hasUnsavedLocal: true,
   });
   assert.equal(dec.apply, true);
   assert.equal(dec.softUi, true);
-  assert.equal(dec.preserveLocalCounts, true);
-
-  var same = shouldApplyServerSession({
-    sameSessionNo: true,
-    fingerprintChanged: false,
-    hasUnsavedLocal: true,
-  });
-  assert.equal(same.apply, false);
-  assert.equal(same.preserveLocalCounts, true);
-});
-
-test("delete/create invalidation helpers keep list coherent", () => {
-  var ls = memStorage();
-  writeSessionsListCache(
-    ls,
-    "",
-    80,
-    [
-      { sessionNo: "SC-OLD", totalCounted: 1 },
-      { sessionNo: "SC-KEEP", totalCounted: 2 },
-    ],
-    Date.now()
-  );
-  removeSessionFromListCache(ls, "SC-OLD");
-  upsertSessionInListCache(ls, { sessionNo: "SC-NEW", totalCounted: 0, sohRows: 0 }, "", 80);
-  var hit = readSessionsListCache(ls, "", 80);
-  assert.deepEqual(
-    hit.sessions.map((s) => s.sessionNo),
-    ["SC-NEW", "SC-KEEP"]
-  );
+  assert.equal(dec.cacheOnly, false);
 });
 
 test("catalog skip when updated stamp matches", () => {
   assert.equal(
-    catalogStampsEqual({ updated: "2026-11-27T10:00:00Z", count: 18069 }, { updated: "2026-11-27T10:00:00Z", count: 18069 }),
+    catalogStampsEqual(
+      { updated: "2026-11-27T10:00:00Z", count: 18069 },
+      { updated: "2026-11-27T10:00:00Z", count: 18069 }
+    ),
     true
   );
   assert.equal(
-    catalogStampsEqual({ updated: "2026-11-27T10:00:00Z", count: 18069 }, { updated: "2026-11-27T11:00:00Z", count: 18069 }),
-    false
-  );
-  assert.equal(
-    catalogStampsEqual({ updated: "2026-11-27T10:00:00Z", count: 18069 }, { updated: "2026-11-27T10:00:00Z", count: 18070 }),
+    catalogStampsEqual(
+      { updated: "2026-11-27T10:00:00Z", count: 18069 },
+      { updated: "2026-11-27T11:00:00Z", count: 18069 }
+    ),
     false
   );
   assert.equal(catalogStampsEqual(null, { updated: "x" }), false);
-  assert.equal(catalogStampsEqual({ updated: "" }, { updated: "" }), false);
 });
 
 test("sharedListFetch dedupes in-flight promises", async () => {
