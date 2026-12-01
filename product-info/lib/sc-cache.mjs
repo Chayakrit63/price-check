@@ -204,15 +204,17 @@ export function isSessionNotFoundError(err) {
 /**
  * Union server + local lines by eventId.
  * opts.keepAllLocal — legacy/cache-only: keep every local-only line.
- * opts.localEventIdsAtFetch — snapshot at fetch start; local-only lines present then
- *   are dropped unless still in opts.queuedEventIds (server removal wins).
- * opts.queuedEventIds — map/set of eventIds still in the offline queue.
+ * Drop a local-only line ONLY when it was already in localEventIdsAtFetch,
+ * was NOT queued at fetch start, is not queued now, and was not acked
+ * (appendsclines) after the fetch started. Otherwise keep it.
  */
 export function mergeLinesByEventId(serverLines, localLines, opts) {
   opts = opts || {};
   var out = [];
   var seen = Object.create(null);
-  var queued = opts.queuedEventIds || null;
+  var queuedNow = opts.queuedEventIds || null;
+  var queuedAtFetch = opts.queuedEventIdsAtFetch || null;
+  var acked = opts.ackedEventIds || null;
   var snap = opts.localEventIdsAtFetch;
   var keepAllLocal = !!opts.keepAllLocal || snap == null;
   (serverLines || []).forEach(function (l) {
@@ -226,15 +228,32 @@ export function mergeLinesByEventId(serverLines, localLines, opts) {
       var id = String(l.eventId);
       if (seen[id]) return;
       if (!keepAllLocal) {
-        var stillQueued = !!(queued && queued[id]);
-        var addedAfterFetch = !(snap && snap[id]);
-        if (!stillQueued && !addedAfterFetch) return;
+        var inSnap = !!(snap && snap[id]);
+        var stillQueued = !!(queuedNow && queuedNow[id]);
+        var wasQueuedAtFetch = !!(queuedAtFetch && queuedAtFetch[id]);
+        var ackedAfter = !!(acked && acked[id]);
+        var addedAfterFetch = !inSnap;
+        // Drop only: was present at fetch, never queued then, not queued now, not acked since
+        if (inSnap && !stillQueued && !wasQueuedAtFetch && !ackedAfter && !addedAfterFetch) {
+          return;
+        }
       }
       seen[id] = 1;
       out.push(l);
       return;
     }
     if (keepAllLocal) out.push(l);
+  });
+  return out;
+}
+
+/** eventIds whose ack timestamp is at/after fetchStartedAt. */
+export function ackedEventIdsSince(ackedAt, fetchStartedAt) {
+  var out = Object.create(null);
+  ackedAt = ackedAt || {};
+  var t = Number(fetchStartedAt) || 0;
+  Object.keys(ackedAt).forEach(function (id) {
+    if ((Number(ackedAt[id]) || 0) >= t) out[id] = 1;
   });
   return out;
 }
@@ -272,6 +291,8 @@ export function resolveOpenRefresh(opts) {
   }
   var mergedLines = mergeLinesByEventId(opts.serverLines, opts.localLines, {
     queuedEventIds: opts.queuedEventIds || null,
+    queuedEventIdsAtFetch: opts.queuedEventIdsAtFetch || null,
+    ackedEventIds: opts.ackedEventIds || null,
     localEventIdsAtFetch: opts.localEventIdsAtFetch || null,
     keepAllLocal: !!opts.keepAllLocal,
   });
@@ -724,6 +745,7 @@ var api = {
   isSessionNotFoundError: isSessionNotFoundError,
   mergeLinesByEventId: mergeLinesByEventId,
   lineEventIdSet: lineEventIdSet,
+  ackedEventIdsSince: ackedEventIdsSince,
   filterAliveQueue: filterAliveQueue,
   resolveOpenRefresh: resolveOpenRefresh,
   readTombstones: readTombstones,

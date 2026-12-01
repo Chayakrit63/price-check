@@ -254,6 +254,13 @@ table.sc-over-br tbody tr:active{background:#f8efe3}
 .sc-list-status{margin:0 18px 4px;font:300 11.5px Prompt;color:#9a8670;min-height:1.15em}
 .sc-list-status.err{color:#a3161c}
 .sc-list-status.upd{color:#7a5a40}
+.sc-busy-note{margin:0 18px 8px;padding:10px 12px;border:1px solid #e3cfae;border-radius:12px;background:#fffdf9;font:300 12.5px Prompt;color:#7a5a40;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sc-busy-note.hidden{display:none}
+.sc-busy-note button{margin:0;width:auto;padding:6px 12px;flex:none}
+.sc-dead-q{margin:0 18px 8px}
+.sc-dead-q.hidden{display:none}
+.sc-dead-q .bx{cursor:pointer}
+.sc-dead-q .bx-t{color:#a3161c}
 .sc-flag{display:inline-block;margin-left:4px;background:#e98b2c;color:#fff;font-size:10px;border-radius:8px;padding:0 5px}
 body.typing .tabbar{display:none}
 .pk-h{margin:14px 18px 0;background:#fffdf9;border:1px solid #e3cfae;border-radius:18px;padding:12px 14px}
@@ -732,6 +739,8 @@ body.typing .tabbar{display:none}
     <div class="pk-lh" style="margin:14px 18px 8px"><span>นับสต็อก · Stock Count</span><button type="button" class="btn" id="sc-new" style="margin:0;width:auto;padding:8px 14px">+ สร้างรอบนับ</button></div>
     <div class="row1" style="margin:0 18px 8px"><input id="sc-q" placeholder="ค้นหา SC / เคาน์เตอร์ / ผู้ตรวจ" autocomplete="off"><button type="button" class="pk-ib" id="sc-reload">↻ รีเฟรช</button></div>
     <div class="sc-list-status" id="sc-list-status" aria-live="polite"></div>
+    <div id="sc-busy-note" class="sc-busy-note hidden" role="status"></div>
+    <div id="sc-dead-q" class="sc-dead-q hidden"></div>
     <div class="sc-pane" style="margin-top:0"><div id="sc-list"></div></div>
   </div>
   <div id="sc-form" class="hidden sc-form">
@@ -5608,7 +5617,7 @@ function selectedCsv(){
 
 
 var SCKEY="productInfo.count.v1", SCNAME="productInfo.count.by";
-var SC={sessions:[],sessionsBase:[],sessionsSavedAt:0,cur:"",view:"home",work:"count",mode:"scan",countMode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,lineLimit:80,impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,packSohInflight:null,packSohLoading:false,scrollPinAfterScan:false,lastScanSku:"",listUpdating:false,openGen:0,listGen:0,localMut:Object.create(null),sohMut:Object.create(null),createdLocal:[],deadSessions:Object.create(null)};
+var SC={sessions:[],sessionsBase:[],sessionsSavedAt:0,cur:"",view:"home",work:"count",mode:"scan",countMode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,lineLimit:80,impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,packSohInflight:null,packSohLoading:false,scrollPinAfterScan:false,lastScanSku:"",listUpdating:false,openGen:0,listGen:0,localMut:Object.create(null),sohMut:Object.create(null),createdLocal:[],deadSessions:Object.create(null),ackedAt:Object.create(null),busyRetryNo:""};
 var SC_PERSIST_MS=1200;
 var scLastScan="", scLastAt=0, scScanLock=false;
 var SC_C1H=["No","ItemNo FDA","EAN CODE Packaging","QTY","Location","EAN CODE","SKU","ItemDescription","Group","Check SKU","Check BarCode","TimeStamp"];
@@ -5922,9 +5931,9 @@ function scShow(v){
   show($("sc-home"),SC.view==="home");
   show($("sc-form"),SC.view==="form");
   show($("sc-work"),SC.view==="work");
-  if(SC.view==="home"){scParkScan(false);show($("scan"),false);scRefreshList($("sc-q")?$("sc-q").value.trim():"");}
-  else if(SC.view==="form"){scParkScan(false);show($("scan"),false);}
-  else {scWork(SC.work||"count");}
+  if(SC.view==="home"){scParkScan(false);show($("scan"),false);scRenderDeadQueueBanner();scRefreshList($("sc-q")?$("sc-q").value.trim():"");}
+  else if(SC.view==="form"){scParkScan(false);show($("scan"),false);scHideBusyRetry();}
+  else {scHideBusyRetry();scWork(SC.work||"count");}
 }
 function scWork(w){
   SC.work=w||"count";
@@ -6024,8 +6033,23 @@ function scIsSessionNotFound(err){
     ?ScCache.isSessionNotFoundError(err)
     :String(err==null?"":err).trim().toLowerCase()==="not found";
 }
-function scNoteServerBusy(){
+function scHideBusyRetry(){
+  SC.busyRetryNo="";
+  var el=$("sc-busy-note"); if(el){ el.innerHTML=""; show(el,false); }
+}
+function scShowBusyRetry(no){
+  no=String(no||""); if(!no) return;
+  SC.busyRetryNo=no;
+  var el=$("sc-busy-note"); if(!el) return;
+  el.innerHTML='เซิร์ฟเวอร์ไม่ว่าง — ลองเปิด '+esc(no)+' อีกครั้ง <button type="button" class="btn2" id="sc-busy-retry">ลองใหม่</button>';
+  show(el,true);
+  var btn=$("sc-busy-retry");
+  if(btn) btn.onclick=function(){ scHideBusyRetry(); scOpen(no); };
+}
+function scNoteServerBusy(opts){
+  opts=opts||{};
   toast("เซิร์ฟเวอร์ไม่ว่าง — แสดงข้อมูลที่บันทึกไว้");
+  if(opts.retryNo&&!opts.openedFromCache) scShowBusyRetry(opts.retryNo);
 }
 function scQueuedEventIds(sessionNo){
   var o=Object.create(null);
@@ -6040,23 +6064,56 @@ function scSnapLineEventIds(lines){
     ?ScCache.lineEventIdSet(lines)
     :(function(){ var o=Object.create(null); (lines||[]).forEach(function(l){ if(l&&l.eventId) o[String(l.eventId)]=1; }); return o; })();
 }
+function scAckedSince(fetchStartedAt){
+  return window.ScCache&&ScCache.ackedEventIdsSince
+    ?ScCache.ackedEventIdsSince(SC.ackedAt||{}, fetchStartedAt)
+    :(function(){
+      var o=Object.create(null), t=Number(fetchStartedAt)||0;
+      Object.keys(SC.ackedAt||{}).forEach(function(id){ if((Number(SC.ackedAt[id])||0)>=t) o[id]=1; });
+      return o;
+    })();
+}
+function scMarkLinesAcked(lines){
+  if(!SC.ackedAt) SC.ackedAt=Object.create(null);
+  var now=Date.now();
+  (lines||[]).forEach(function(l){ if(l&&l.eventId) SC.ackedAt[String(l.eventId)]=now; });
+}
 function scQueueAlive(q){
   if(window.ScCache&&ScCache.filterAliveQueue){
     return ScCache.filterAliveQueue([q], SC.deadSessions||{}).length>0;
   }
   return !!(q&&q.lines&&q.lines.length&&!(SC.deadSessions&&SC.deadSessions[String(q.sessionNo)]));
 }
+function scDeadQueueSessionNos(){
+  var out=[], seen=Object.create(null);
+  (SC.queue||[]).forEach(function(q){
+    var no=String(q.sessionNo||"");
+    if(!no||seen[no]||!(q.lines&&q.lines.length)) return;
+    if(SC.deadSessions&&SC.deadSessions[no]){ seen[no]=1; out.push(no); }
+  });
+  return out;
+}
+function scQueuedLineCount(no){
+  no=String(no||""); var n=0;
+  (SC.queue||[]).forEach(function(q){
+    if(String(q.sessionNo)!==no) return;
+    n+=(q.lines||[]).length;
+  });
+  return n;
+}
 function scMarkSessionQueueDead(no){
   no=String(no||""); if(!no) return;
   if(!SC.deadSessions) SC.deadSessions=Object.create(null);
   SC.deadSessions[no]=1;
   scPersist(true);
+  scRenderDeadQueueBanner();
 }
 function scDiscardDeadQueue(no){
   no=String(no||"");
   SC.queue=(SC.queue||[]).filter(function(q){ return String(q.sessionNo)!==no; });
   if(SC.deadSessions) delete SC.deadSessions[no];
   scPersist(true);
+  scRenderDeadQueueBanner();
 }
 function scExportQueuedLinesCsv(no){
   no=String(no||"");
@@ -6079,20 +6136,47 @@ function scExportQueuedLinesCsv(no){
   document.body.appendChild(a); a.click();
   setTimeout(function(){ try{ URL.revokeObjectURL(a.href); }catch(e){} if(a.parentNode) a.parentNode.removeChild(a); }, 500);
 }
+function scRenderDeadQueueBanner(){
+  var el=$("sc-dead-q"); if(!el) return;
+  var nos=scDeadQueueSessionNos();
+  if(!nos.length){ el.innerHTML=""; show(el,false); return; }
+  el.innerHTML=nos.map(function(no){
+    var n=scQueuedLineCount(no);
+    return '<div class="bx sc-dead-entry" data-no="'+esc(no)+'"><div class="bx-t">ค้างซิงก์ (ลบแล้ว)</div><div class="bx-s">'+esc(no)+' · '+n+' รายการ</div><div class="bx-m">Export / Discard / Keep</div></div>';
+  }).join("");
+  show(el,true);
+  el.onclick=function(e){
+    var card=e.target.closest(".sc-dead-entry"); if(!card) return;
+    scOpenDeadQueueSheet(card.getAttribute("data-no"));
+  };
+}
+function scOpenDeadQueueSheet(no){
+  no=String(no||"");
+  var n=scQueuedLineCount(no);
+  if(!n){ toast("ไม่มีรายการค้างซิงก์"); scRenderDeadQueueBanner(); return; }
+  var body=openSheet("ค้างซิงก์ (ลบแล้ว)", no+" · "+n+" รายการยังอยู่ในเครื่อง");
+  body.innerHTML=
+    '<button type="button" class="btn" id="sc-dq-export">Export CSV</button>'+
+    '<button type="button" class="btn2" id="sc-dq-discard">Discard</button>'+
+    '<button type="button" class="btn2" id="sc-dq-keep">Keep</button>';
+  $("sc-dq-export").onclick=function(){ scExportQueuedLinesCsv(no); };
+  $("sc-dq-discard").onclick=function(){
+    if(!confirm("ลบรายการค้างซิงก์ของ "+no+" จากเครื่อง?\nDiscard queued lines?")) return;
+    scDiscardDeadQueue(no);
+    closeSheet(true);
+    toast("ลบคิวแล้ว");
+  };
+  $("sc-dq-keep").onclick=function(){
+    closeSheet(true);
+    toast("หยุดซิงก์คิวนี้แล้ว — ข้อมูลยังอยู่ในเครื่อง");
+  };
+}
 function scOfferDeletedSessionQueue(no){
   no=String(no||"");
   var queued=(SC.queue||[]).some(function(q){ return String(q.sessionNo)===no&&q.lines&&q.lines.length; });
   if(!queued){ toast("ไม่พบรอบนับ"); return; }
   scMarkSessionQueueDead(no);
-  if(confirm("เซสชัน "+no+" ถูกลบบนเซิร์ฟเวอร์ แต่มีรายการค้างซิงก์\nOK = Export CSV ก่อน\nCancel = ข้ามไป Discard")){
-    scExportQueuedLinesCsv(no);
-  }
-  if(confirm("ลบรายการค้างซิงก์ของ "+no+" จากเครื่อง?\nDiscard queued lines? (หยุด retry)")){
-    scDiscardDeadQueue(no);
-    toast("ลบคิวแล้ว");
-  }else{
-    toast("หยุดซิงก์คิวนี้แล้ว — ข้อมูลยังอยู่ในเครื่อง");
-  }
+  scOpenDeadQueueSheet(no);
 }
 function scRememberCreatedLocal(session){
   if(!session||!session.sessionNo) return;
@@ -6292,14 +6376,28 @@ function scOpen(no){
   no=parseScScan(no)||String(no||"").trim();
   if(!no) return;
   setTab("count",true);
+  scHideBusyRetry();
   var myGen=++SC.openGen;
   var mutAtStart=(SC.localMut&&SC.localMut[no])|0;
   var sohMutAtStart=(SC.sohMut&&SC.sohMut[no])|0;
   var localIdsAtFetch=Object.create(null);
+  var queuedIdsAtFetch=Object.create(null);
+  var fetchStartedAt=Date.now();
   var openedFromCache=false;
   function stillCurrentOpen(){ return myGen===SC.openGen; }
   function snapIdsNow(){
+    // Snapshot BEFORE flush completes so queued ids stay protected if sync wins the race
     localIdsAtFetch=scSnapLineEventIds((SC.sess&&String(SC.sess.sessionNo)===String(no)&&SC.sess.lines)||[]);
+    queuedIdsAtFetch=scQueuedEventIds(no);
+    fetchStartedAt=Date.now();
+  }
+  function mergeOpts(){
+    return {
+      queuedEventIds:scQueuedEventIds(no),
+      queuedEventIdsAtFetch:queuedIdsAtFetch,
+      ackedEventIds:scAckedSince(fetchStartedAt),
+      localEventIdsAtFetch:localIdsAtFetch
+    };
   }
   function applyPayload(session, soh, lines, soft){
     if(!stillCurrentOpen()) return false;
@@ -6350,6 +6448,7 @@ function scOpen(no){
     scCachePutOpen(no, {session:session, soh:soh||[], lines:merged});
   }
   function refreshOpts(serverSession, serverLines, serverSoh){
+    var mo=mergeOpts();
     return {
       openGen:myGen,
       currentOpenGen:SC.openGen,
@@ -6365,8 +6464,10 @@ function scOpen(no){
       localMutNow:(SC.localMut&&SC.localMut[no])|0,
       sohMutAtFetch:sohMutAtStart,
       sohMutNow:(SC.sohMut&&SC.sohMut[no])|0,
-      queuedEventIds:scQueuedEventIds(no),
-      localEventIdsAtFetch:localIdsAtFetch
+      queuedEventIds:mo.queuedEventIds,
+      queuedEventIdsAtFetch:mo.queuedEventIdsAtFetch,
+      ackedEventIds:mo.ackedEventIds,
+      localEventIdsAtFetch:mo.localEventIdsAtFetch
     };
   }
   scCacheGetOpen(no).then(function(hit){
@@ -6374,19 +6475,22 @@ function scOpen(no){
     if(hit&&hit.payload&&hit.payload.session){
       openedFromCache=true;
       applyPayload(hit.payload.session, hit.payload.soh, hit.payload.lines, false);
+      snapIdsNow();
       scFlush();
+    }else{
+      snapIdsNow();
     }
-    snapIdsNow();
     return apiGet({api:"session",no:no}).then(function(r){
       if(!r||!r.ok){
         if(scIsSessionNotFound(r&&r.error)){
           if(openedFromCache||stillCurrentOpen()) evictMissingSession();
           else toast("ไม่พบรอบนับ");
         }else if(stillCurrentOpen()){
-          scNoteServerBusy();
+          scNoteServerBusy({retryNo:no, openedFromCache:openedFromCache});
         }
         return;
       }
+      scHideBusyRetry();
       if(!stillCurrentOpen()){
         cacheOnlyPayload(r.session, r.soh||[], r.lines||[]);
         return;
@@ -6412,25 +6516,32 @@ function scOpen(no){
           return;
         }
         var lines=window.ScCache&&ScCache.mergeLinesByEventId
-          ?ScCache.mergeLinesByEventId(r.lines||[], (SC.sess&&SC.sess.lines)||[], {
-            queuedEventIds:scQueuedEventIds(no),
-            localEventIdsAtFetch:localIdsAtFetch
-          })
+          ?ScCache.mergeLinesByEventId(r.lines||[], (SC.sess&&SC.sess.lines)||[], mergeOpts())
           :(r.lines||[]);
         var keepSoh=!!(SC.pendingSoh&&String(SC.pendingSoh.sessionNo)===String(no))||(((SC.sohMut&&SC.sohMut[no])|0)>sohMutAtStart);
         applyPayload(r.session, keepSoh?((SC.sess&&SC.sess.soh)||[]):(r.soh||[]), lines, true);
         scCachePutOpen(no, {session:SC.sess, soh:(SC.sess&&SC.sess.soh)||[], lines:(SC.sess&&SC.sess.lines)||[]});
         return;
       }
-      applyPayload(r.session, r.soh||[], r.lines||[], false);
-      scCachePutOpen(no, {session:r.session, soh:r.soh||[], lines:r.lines||[]});
+      // No-cache open: still merge any local/queue/acked lines against server
+      var localLines=(SC.sess&&String(SC.sess.sessionNo)===String(no)&&SC.sess.lines)||[];
+      var localQ=[];
+      (SC.queue||[]).forEach(function(q){ if(String(q.sessionNo)===String(no)&&q.lines) localQ=localQ.concat(q.lines); });
+      var baseLocal=localLines.length?localLines:localQ;
+      var mergedOpen=window.ScCache&&ScCache.mergeLinesByEventId
+        ?ScCache.mergeLinesByEventId(r.lines||[], baseLocal, mergeOpts())
+        :(r.lines||[]);
+      applyPayload(r.session, r.soh||[], mergedOpen, false);
+      scCachePutOpen(no, {session:r.session, soh:r.soh||[], lines:mergedOpen});
       scFlush();
     }).catch(function(){
-      if(stillCurrentOpen()) scNoteServerBusy();
+      if(stillCurrentOpen()) scNoteServerBusy({retryNo:no, openedFromCache:openedFromCache});
     });
   }).catch(function(){
-    if(!openedFromCache&&stillCurrentOpen()) toast("โหลดเซสชันไม่ได้");
-    else if(openedFromCache&&stillCurrentOpen()) scNoteServerBusy();
+    if(!openedFromCache&&stillCurrentOpen()){
+      toast("โหลดเซสชันไม่ได้");
+      scShowBusyRetry(no);
+    }else if(openedFromCache&&stillCurrentOpen()) scNoteServerBusy({retryNo:no, openedFromCache:true});
   });
 }
 function scMergeQueue(){
@@ -6487,6 +6598,7 @@ function scFlush(){
       }
       if(j.type==="soh"||j.rows){if(SC.pendingSoh&&SC.pendingSoh.sessionNo===j.sessionNo) SC.pendingSoh=null; if(r.session) Object.assign(SC.sess||{},r.session);}
       else {
+        scMarkLinesAcked(j.lines||[]);
         SC.queue=SC.queue.map(function(q){
           if(q.sessionNo!==j.sessionNo) return q;
           var sent={}; (j.lines||[]).forEach(function(l){if(l.eventId) sent[l.eventId]=1;});
@@ -6527,6 +6639,8 @@ function scPull(){
   var mutAtStart=(SC.localMut&&SC.localMut[no])|0;
   var sohMutAtStart=(SC.sohMut&&SC.sohMut[no])|0;
   var localIdsAtFetch=scSnapLineEventIds(SC.sess.lines||[]);
+  var queuedIdsAtFetch=scQueuedEventIds(no);
+  var fetchStartedAt=Date.now();
   apiGet({api:"session",no:no}).then(function(r){
     if(myGen!==SC.openGen) return;
     if(!SC.sess||String(SC.sess.sessionNo)!==String(no)){
@@ -6547,10 +6661,16 @@ function scPull(){
         scSetSession(null); scShow("home");
         scOfferDeletedSessionQueue(no);
       }else{
-        scNoteServerBusy();
+        scNoteServerBusy({openedFromCache:true});
       }
       return;
     }
+    var mo={
+      queuedEventIds:scQueuedEventIds(no),
+      queuedEventIdsAtFetch:queuedIdsAtFetch,
+      ackedEventIds:scAckedSince(fetchStartedAt),
+      localEventIdsAtFetch:localIdsAtFetch
+    };
     var resolved=window.ScCache&&ScCache.resolveOpenRefresh
       ?ScCache.resolveOpenRefresh({
         openGen:myGen,
@@ -6567,8 +6687,10 @@ function scPull(){
         localMutNow:(SC.localMut&&SC.localMut[no])|0,
         sohMutAtFetch:sohMutAtStart,
         sohMutNow:(SC.sohMut&&SC.sohMut[no])|0,
-        queuedEventIds:scQueuedEventIds(no),
-        localEventIdsAtFetch:localIdsAtFetch
+        queuedEventIds:mo.queuedEventIds,
+        queuedEventIdsAtFetch:mo.queuedEventIdsAtFetch,
+        ackedEventIds:mo.ackedEventIds,
+        localEventIdsAtFetch:mo.localEventIdsAtFetch
       })
       :null;
     if(resolved&&resolved.ignore) return;
@@ -6580,7 +6702,9 @@ function scPull(){
     var qVal=$("q")?$("q").value:null;
     var scrollY=window.scrollY||0;
     var soh=resolved?resolved.soh:(r.soh||[]);
-    var lines=resolved?resolved.lines:(r.lines||[]);
+    var lines=resolved?resolved.lines:(window.ScCache&&ScCache.mergeLinesByEventId
+      ?ScCache.mergeLinesByEventId(r.lines||[], SC.sess.lines||[], mo)
+      :(r.lines||[]));
     scSetSession(r.session, soh, lines);
     scMergeQueue();
     scCachePutOpen(no, {session:SC.sess, soh:SC.sess.soh||[], lines:SC.sess.lines||[]});
@@ -6591,7 +6715,7 @@ function scPull(){
       if($("q")&&qVal!=null) $("q").value=qVal;
       try{ window.scrollTo(0, scrollY); }catch(e2){}
     }
-  }).catch(function(){ scNoteServerBusy(); });
+  }).catch(function(){ scNoteServerBusy({openedFromCache:true}); });
 }
 
 /* ===== POS SOH parser ===== */

@@ -14,6 +14,7 @@ import {
   isSessionNotFoundError,
   mergeLinesByEventId,
   lineEventIdSet,
+  ackedEventIdsSince,
   filterAliveQueue,
   resolveOpenRefresh,
   readTombstones,
@@ -196,7 +197,7 @@ test("server-removed line drops when not queued / not added after fetch", () => 
   var server = [{ eventId: "keep", sku: "A", qty: 1 }];
   var local = [
     { eventId: "keep", sku: "A", qty: 1 },
-    { eventId: "gone", sku: "B", qty: 1 }, // was on device at fetch start, server dropped
+    { eventId: "gone", sku: "B", qty: 1 }, // was on device at fetch start, never queued, server dropped
     { eventId: "new", sku: "C", qty: 1 }, // added after fetch
     { eventId: "queued", sku: "D", qty: 1 }, // still in queue
   ];
@@ -205,9 +206,76 @@ test("server-removed line drops when not queued / not added after fetch", () => 
   var merged = mergeLinesByEventId(server, local, {
     localEventIdsAtFetch: snap,
     queuedEventIds: queued,
+    queuedEventIdsAtFetch: {},
+    ackedEventIds: {},
   });
   var ids = merged.map((l) => l.eventId).sort();
   assert.deepEqual(ids, ["keep", "new", "queued"]);
+});
+
+test("stale pull: lines queued at fetch start survive after sync empties the queue", () => {
+  // Repro: count 3, hide app (sync + scPull). Sync finishes; stale pull has 0 server lines.
+  var server = []; // stale/empty reply
+  var local = [
+    { eventId: "a", sku: "A", qty: 1 },
+    { eventId: "b", sku: "B", qty: 1 },
+    { eventId: "c", sku: "C", qty: 1 },
+  ];
+  var snap = lineEventIdSet(local); // snap after mergeQueue — all 3 in local
+  var queuedAtFetch = { a: 1, b: 1, c: 1 };
+  var queuedNow = {}; // flush already cleared the queue
+  var acked = ackedEventIdsSince({ a: 100, b: 100, c: 100 }, 50);
+  var merged = mergeLinesByEventId(server, local, {
+    localEventIdsAtFetch: snap,
+    queuedEventIdsAtFetch: queuedAtFetch,
+    queuedEventIds: queuedNow,
+    ackedEventIds: acked,
+  });
+  assert.equal(merged.length, 3);
+
+  // Same without relying on ack — queuedAtFetch alone must keep them
+  var merged2 = mergeLinesByEventId(server, local, {
+    localEventIdsAtFetch: snap,
+    queuedEventIdsAtFetch: queuedAtFetch,
+    queuedEventIds: {},
+    ackedEventIds: {},
+  });
+  assert.equal(merged2.length, 3);
+});
+
+test("cached reopen: queued-then-synced lines survive stale open refresh", () => {
+  // Repro: 4 queued offline, cached reopen (flush + fetch). Flush wins; server reply still empty.
+  var server = [];
+  var local = [
+    { eventId: "q1", sku: "A", qty: 1 },
+    { eventId: "q2", sku: "B", qty: 1 },
+    { eventId: "q3", sku: "C", qty: 1 },
+    { eventId: "q4", sku: "D", qty: 1 },
+  ];
+  var snap = lineEventIdSet(local);
+  var queuedAtFetch = { q1: 1, q2: 1, q3: 1, q4: 1 };
+  var keep = resolveOpenRefresh({
+    openGen: 1,
+    currentOpenGen: 1,
+    requestedNo: "SC-1",
+    currentNo: "SC-1",
+    serverSession: { sessionNo: "SC-1" },
+    serverLines: server,
+    localLines: local,
+    serverSoh: [],
+    localSoh: [],
+    pendingSoh: false,
+    localMutAtFetch: 0,
+    localMutNow: 0,
+    sohMutAtFetch: 0,
+    sohMutNow: 0,
+    localEventIdsAtFetch: snap,
+    queuedEventIdsAtFetch: queuedAtFetch,
+    queuedEventIds: {},
+    ackedEventIds: { q1: 1, q2: 1, q3: 1, q4: 1 },
+  });
+  assert.equal(keep.apply, true);
+  assert.equal(keep.lines.length, 4);
 });
 
 test("create openGen bump leaves in-flight open as cache-only", () => {
