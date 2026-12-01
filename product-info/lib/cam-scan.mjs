@@ -901,7 +901,7 @@ export function warmUpCamScan() {
 }
 
 export var CamScan = {
-  VERSION: "20261127r",
+  VERSION: "20261127s",
   create: createCamController,
   warmUp: warmUpCamScan,
   ensureLib: ensureLib,

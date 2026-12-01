@@ -862,12 +862,12 @@ body.typing .tabbar{display:none}
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261127r"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261127r"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261127r"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261127r"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261127s"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261127s"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261127s"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261127s"></script>
 <script>
-var APP_VER="20261127r";
+var APP_VER="20261127s";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -5833,7 +5833,9 @@ function scTypeCountsForFilt(){
   var out={ALL:{sku:0,counted:0,pos:0},STOCK:{sku:0,counted:0,pos:0},TESTER:{sku:0,counted:0,pos:0},GWPS:{sku:0,counted:0,pos:0},OTH:{sku:0,counted:0,pos:0}};
   rows.forEach(function(r){
     if(!scZeroOk({pos:Number(r.pos)||0,counted:Number(r.counted)||0})) return;
-    if(SC.brands&&SC.brands.length&&r.brand&&SC.brands.indexOf(r.brand)<0) return;
+    if(window.CatalogCore&&CatalogCore.stockCountBrandPassesFilter
+      ?!CatalogCore.stockCountBrandPassesFilter(SC.brands, r.brand)
+      :(SC.brands&&SC.brands.length&&SC.brands.indexOf(r.brand||"")<0)) return;
     var counted=Number(r.counted)||0, pos=Number(r.pos)||0;
     out.ALL.sku++; out.ALL.counted+=counted; out.ALL.pos+=pos;
     var t=scRowBucket(r); if(t==="OTHER") t="OTH"; if(!out[t]) t="OTH";
@@ -7317,8 +7319,12 @@ function scZeroOk(r){
 }
 function scActiveBrands(){return SC.brands&&SC.brands.length?SC.brands:scCountBrands();}
 function scPassFilters(row, forRec){
-  var brands=scActiveBrands();
-  if(brands.length&&row.brand&&brands.indexOf(row.brand)<0) return false;
+  // Use selected brands only (empty = ทั้งหมด). Do not expand via scActiveBrands —
+  // that would exclude blank-brand rows when every named brand is "active".
+  var brands=SC.brands&&SC.brands.length?SC.brands:[];
+  if(window.CatalogCore&&CatalogCore.stockCountBrandPassesFilter
+    ?!CatalogCore.stockCountBrandPassesFilter(brands, row&&row.brand)
+    :(brands.length&&brands.indexOf((row&&row.brand)||"")<0)) return false;
   if(SC.cat&&SC.cat!=="ALL"){ if(scRowBucket(row)!==SC.cat) return false; }
   return true;
 }

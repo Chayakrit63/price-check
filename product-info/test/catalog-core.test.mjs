@@ -45,6 +45,7 @@ import {
   findSohInIndex,
   fixedWindowThrottleAction,
   stockCountFlushNeedsRetry,
+  stockCountBrandPassesFilter,
   stockCountReconcileDiffStatus,
   stockCountCountedMap,
   stockCountApplyCountedDelta,
@@ -190,7 +191,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261127r");
+  assert.equal(VERSION, "20261127s");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -895,6 +896,39 @@ test("flush retry: reschedule when queue or pendingSoh remains", () => {
     stockCountFlushNeedsRetry([{ sessionNo: "1", lines: [{ sku: "B" }] }], { type: "soh" }),
     true
   );
+});
+
+test("SC brand filter: blank brand excluded when JA selected; included on ทั้งหมด", () => {
+  var ja = ["JEANNE ARTHES"];
+  assert.equal(stockCountBrandPassesFilter(ja, "JEANNE ARTHES"), true);
+  assert.equal(stockCountBrandPassesFilter(ja, ""), false);
+  assert.equal(stockCountBrandPassesFilter(ja, null), false);
+  assert.equal(stockCountBrandPassesFilter(ja, undefined), false);
+  assert.equal(stockCountBrandPassesFilter(ja, "CREED"), false);
+  // ทั้งหมด / no brand selected
+  assert.equal(stockCountBrandPassesFilter([], ""), true);
+  assert.equal(stockCountBrandPassesFilter([], "JEANNE ARTHES"), true);
+  assert.equal(stockCountBrandPassesFilter(null, ""), true);
+
+  // Type-chip count shape: filter rows the same way scTypeCountsForFilt does
+  var rows = [
+    { brand: "JEANNE ARTHES", sku: "JA1" },
+    { brand: "", sku: "FRV1" },
+    { brand: "CREED", sku: "CR1" },
+  ];
+  var withJa = rows.filter(function (r) {
+    return stockCountBrandPassesFilter(ja, r.brand);
+  });
+  assert.deepEqual(
+    withJa.map(function (r) {
+      return r.sku;
+    }),
+    ["JA1"]
+  );
+  var all = rows.filter(function (r) {
+    return stockCountBrandPassesFilter([], r.brand);
+  });
+  assert.equal(all.length, 3);
 });
 
 test("smartSearch: exact, prefix, token-order, typo, POS-first ranking", () => {
@@ -2043,7 +2077,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261127r");
+  assert.equal(VERSION, "20261127s");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -2417,7 +2451,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261127r");
+  assert.equal(VERSION, "20261127s");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
