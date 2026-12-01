@@ -16,6 +16,7 @@ import {
   shouldHideProgressUi,
   thinBarAcquire,
   thinBarRelease,
+  releaseOwnThinBarOnSettle,
   downloadProgress,
   parseProgress,
   shouldApplyOpenResult,
@@ -114,6 +115,27 @@ test("thin bar ref-count: list finish does not hide open owner", () => {
   assert.ok(c.owners["open:2"]);
   var d = thinBarRelease(c.owners, "open:2");
   assert.equal(d.visible, false);
+});
+
+test("superseded cached open releases own thin-bar token for ok/busy/network/abort", () => {
+  ["ok", "busy", "network", "abort"].forEach(function (outcome) {
+    var start = thinBarAcquire({}, "open:1");
+    start = thinBarAcquire(start.owners, "open:2");
+    assert.ok(start.owners["open:1"]);
+    assert.ok(start.owners["open:2"]);
+    // A settles while B is live — A must drop only open:1
+    var afterA = releaseOwnThinBarOnSettle(start.owners, "open:1", "open:2");
+    assert.equal(afterA.owners["open:1"], undefined, outcome + ": A token gone");
+    assert.equal(afterA.owners["open:2"], 1, outcome + ": B token intact");
+    assert.equal(afterA.visible, true);
+    // Idempotent second release of A
+    var again = thinBarRelease(afterA.owners, "open:1");
+    assert.equal(again.owners["open:2"], 1);
+    // B settles
+    var afterB = releaseOwnThinBarOnSettle(again.owners, "open:2", null);
+    assert.equal(afterB.visible, false, outcome + ": empty after B");
+    assert.deepEqual(Object.keys(afterB.owners), []);
+  });
 });
 
 test("download progress maps bytes 90-97; unknown length returns null", () => {

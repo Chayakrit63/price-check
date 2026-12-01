@@ -4251,6 +4251,8 @@ function setTab(t,noShow){
     show($("out"),false);
     pkShow(curBox()?"box":"home");
   }
+  // Hide a list-refresh thin bar when leaving Count (owners may still be held)
+  if(typeof scRenderThinBar==="function") scRenderThinBar(null);
 }
 function camWanted(){
   if(!camUserOn){if(!$("scan").classList.contains("hidden")) showCamOffUi();return;}
@@ -6635,6 +6637,8 @@ function scOpen(no){
     };
   }
   function finishOpenError(r, fromCatch){
+    // Always drop THIS open's thin-bar token (idempotent), even if superseded
+    scThinBarRelease(thinOwner);
     if(!stillCurrentOpen()) return;
     hideProgressIfCurrent();
     if(fromCatch){
@@ -6655,7 +6659,8 @@ function scOpen(no){
       :stillCurrentOpen();
     if(!canApply||!stillCurrentOpen()){
       if(r&&r.ok) cacheOnlyPayload(r.session, r.soh||[], r.lines||[]);
-      // Do NOT hide a newer open's overlay/thin bar
+      // Release own thin-bar token; do NOT hide a newer open's overlay
+      scThinBarRelease(thinOwner);
       return;
     }
     if(!r||!r.ok){ finishOpenError(r, false); return; }
@@ -6701,7 +6706,7 @@ function scOpen(no){
     var mergedOpen=window.ScCache&&ScCache.mergeLinesByEventId
       ?ScCache.mergeLinesByEventId(r.lines||[], baseLocal, mergeOpts())
       :(r.lines||[]);
-    if(!stillCurrentOpen()){ cacheOnlyPayload(r.session, r.soh||[], mergedOpen); return; }
+    if(!stillCurrentOpen()){ cacheOnlyPayload(r.session, r.soh||[], mergedOpen); scThinBarRelease(thinOwner); return; }
     applyPayload(r.session, r.soh||[], mergedOpen, false);
     scCachePutOpen(no, {session:r.session, soh:r.soh||[], lines:mergedOpen});
     scPaintOpenOverlay(100, "พร้อมแล้ว", Date.now()-SC.openProgressStartedAt);
@@ -6709,6 +6714,7 @@ function scOpen(no){
       ScOpenProgress.recordOpenDuration(localStorage, Date.now()-(openStartedAt||SC.openProgressStartedAt));
     }
     scHideOpenOverlay(false);
+    scThinBarRelease(thinOwner);
     scFlush();
   }
   scCacheGetOpen(no).then(function(hit){
@@ -6723,6 +6729,8 @@ function scOpen(no){
       return apiGet({api:"session",no:no}).then(function(r){
         applyServerResult(r, openStartedAt);
       }).catch(function(err){
+        // Always release own token (ok / busy / network / abort)
+        scThinBarRelease(thinOwner);
         if(err&&err.name==="AbortError") return;
         finishOpenError(null, true);
       });
@@ -6749,6 +6757,7 @@ function scOpen(no){
       applyServerResult(r, openStartedAt);
     }).catch(function(err){
       clearMyAbortSlot();
+      scThinBarRelease(thinOwner);
       if(err&&err.name==="AbortError"){
         if(stillCurrentOpen()) scHideOpenOverlay(true);
         return;
@@ -6756,6 +6765,7 @@ function scOpen(no){
       finishOpenError(null, true);
     });
   }).catch(function(){
+    scThinBarRelease(thinOwner);
     if(stillCurrentOpen()){
       hideProgressIfCurrent();
       if(!openedFromCache){ toast("โหลดเซสชันไม่ได้"); scShowBusyRetry(no); }

@@ -144,6 +144,9 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
   assert.match(HTML, /clearMyAbortSlot|myAbort/);
   assert.match(HTML, /id="sc-thin-bar"/);
   assert.match(HTML, /MODE===["']count["']/);
+  // Thin-bar token always released on settle/exit; setTab re-renders visibility
+  assert.match(HTML, /scThinBarRelease\(thinOwner\)/);
+  assert.match(HTML, /function setTab[\s\S]*scRenderThinBar/);
 });
 
 test("sc-cache.mjs parses (syntax check)", async () => {

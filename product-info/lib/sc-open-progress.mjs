@@ -125,11 +125,29 @@ export function thinBarAcquire(owners, owner) {
 export function thinBarRelease(owners, owner) {
   owners = owners && typeof owners === "object" ? owners : Object.create(null);
   var key = String(owner || "");
+  // Idempotent: missing owner is a no-op
   if (key && owners[key]) {
     owners[key] = (owners[key] | 0) - 1;
     if (owners[key] <= 0) delete owners[key];
   }
   return { owners: owners, visible: Object.keys(owners).length > 0 };
+}
+
+/**
+ * Simulate superseded cached-open settle: always release own token; never touch peer.
+ * outcomes: "ok" | "busy" | "network" | "abort"
+ */
+export function releaseOwnThinBarOnSettle(owners, ownOwner, peerOwner) {
+  var after = thinBarRelease(owners, ownOwner);
+  // peer must remain if present
+  if (peerOwner && after.owners[String(peerOwner)]) {
+    return { owners: after.owners, visible: after.visible, peerIntact: true };
+  }
+  return {
+    owners: after.owners,
+    visible: after.visible,
+    peerIntact: !peerOwner || !owners || !owners[String(peerOwner)],
+  };
 }
 
 export function downloadProgress(bytesRead, contentLength) {
@@ -267,6 +285,7 @@ if (typeof window !== "undefined") {
     shouldHideProgressUi: shouldHideProgressUi,
     thinBarAcquire: thinBarAcquire,
     thinBarRelease: thinBarRelease,
+    releaseOwnThinBarOnSettle: releaseOwnThinBarOnSettle,
     downloadProgress: downloadProgress,
     parseProgress: parseProgress,
     formatElapsed: formatElapsed,
