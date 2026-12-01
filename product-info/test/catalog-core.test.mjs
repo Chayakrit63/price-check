@@ -53,6 +53,7 @@ import {
   stockCheckPushHistory,
   smartNorm,
   smartTokens,
+  smartSplitAlnumQuery,
   smartStockTier,
   buildSmartSearchIndex,
   smartSearchApplySoh,
@@ -1228,7 +1229,10 @@ test("Info Enter: barcode-shaped not-found; partials list without fuzzy", () => 
   assert.equal(isBarcodeShapedQuery("L29413"), false);
   assert.equal(isBarcodeShapedQuery("50ml"), false);
   assert.equal(isBarcodeShapedQuery("edp100"), false);
+  assert.equal(isBarcodeShapedQuery("spicebmb"), false);
   assert.equal(isCodeLikeSearchQuery("3700578504648"), true); // alias
+  assert.equal(smartSplitAlnumQuery("edp100"), "edp 100");
+  assert.equal(smartSplitAlnumQuery("50ml"), "50 ml");
 
   assert.equal(
     infoAllowEnterSuggestion({ userNavigated: false, hasHighlight: false, topIsExactId: false }),
@@ -1250,14 +1254,19 @@ test("Info Enter: barcode-shaped not-found; partials list without fuzzy", () => 
       { sku: "ML50B", brand: "Z", desc: "SERUM 50ML", group: "STOCK", eans: [] },
       { sku: "EDP100A", brand: "W", desc: "EDP100 SPRAY", group: "STOCK", eans: [] },
       { sku: "EDP100B", brand: "W", desc: "BOTTLE EDP100", group: "STOCK", eans: [] },
+      { sku: "EDP100ML", brand: "W", desc: "CHANEL EDP 100ML", group: "STOCK", eans: [] },
+      { sku: "VR-SPICE", brand: "VIKTOR&ROLF", desc: "VIKTOR&ROLF SPICEBOMB EDT", group: "STOCK", eans: [] },
+      { sku: "OTHER1", brand: "X", desc: "UNRELATED ITEM", group: "STOCK", eans: [] },
     ],
     []
   );
 
-  // Mutated 13-digit barcode: not exact; typing may fuzzy, Enter path uses noFuzzy → empty/not list of wrong product
+  // Mutated 13-digit barcode: not exact → empty noFuzzy; Enter must stay not-found
   assert.equal(smartExactIdHit(idx, "3700578504648"), null);
   var noFzBc = smartSearch(idx, "3700578504648", { limit: 20, noFuzzy: true });
   assert.equal(noFzBc.length, 0, "mutated barcode must not list fuzzy neighbors");
+  // Enter gate is barcode-shaped → not-found even if fuzzy neighbors exist
+  assert.ok(isBarcodeShapedQuery("3700578504648"));
 
   // Partials → non-empty noFuzzy lists (Enter shows results, not not-found)
   var l294 = smartSearch(idx, "L29413", { limit: 0, noFuzzy: true });
@@ -1269,12 +1278,24 @@ test("Info Enter: barcode-shaped not-found; partials list without fuzzy", () => 
 
   var ml50 = smartSearch(idx, "50ml", { limit: 0, noFuzzy: true });
   assert.ok(ml50.length >= 2, "50ml should list desc matches");
-  // Fuzzy-only neighbors must not appear under noFuzzy
   assert.ok(ml50.every((h) => h.rank < 3));
 
+  // edp100 → edp + 100 (alnum split) finds "EDP 100ML" as well as joined EDP100
   var edp = smartSearch(idx, "edp100", { limit: 0, noFuzzy: true });
   assert.ok(edp.length >= 2, "edp100 should list desc matches");
-  assert.ok(edp.every((h) => h.rank < 3));
+  assert.ok(
+    edp.some((h) => /EDP\s*100ML/i.test(h.desc) || h.sku === "EDP100ML"),
+    "edp100 Enter list must include an EDP 100ML row"
+  );
+  assert.ok(edp.every((h) => h.rank < 3), "edp100 Enter path stays exact/prefix (no fuzzy)");
+
+  // Typo Enter: noFuzzy empty → fuzzy list with Spicebomb on top (infoResolveHits fallback)
+  var spiceNoFz = smartSearch(idx, "spicebmb", { limit: 30, noFuzzy: true });
+  assert.equal(spiceNoFz.length, 0, "spicebmb has no exact/prefix hit");
+  var spiceFz = smartSearch(idx, "spicebmb", { limit: 30, noFuzzy: false });
+  assert.ok(spiceFz.length >= 1, "spicebmb Enter falls back to fuzzy list");
+  assert.ok(/SPICEBOMB/i.test(spiceFz[0].desc), "Spicebomb ranks at top for spicebmb");
+  assert.equal(spiceFz[0].sku, "VR-SPICE");
 });
 
 test("smartSearch: typeCat filter before limit cut (OTH+byredo)", () => {

@@ -69,6 +69,7 @@ test("index.html: Info tab uses shared smartSearch (not a forked engine)", () =>
   assert.match(HTML, /isBarcodeShapedQuery/);
   assert.match(HTML, /sugUserNav/);
   assert.match(HTML, /noFuzzy:\s*true/);
+  assert.match(HTML, /noFuzzy:\s*false/);
   assert.match(HTML, /fromScan:\s*true/);
   assert.match(HTML, /_smartSohRows/);
   assert.doesNotMatch(HTML, /counts\[cat\]=SUGS\.length/);

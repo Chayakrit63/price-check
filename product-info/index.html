@@ -1702,16 +1702,20 @@ function infoResolveHits(code, opts){
   opts=opts||{};
   var allHits=lookup(code);
   if(!allHits||!allHits.length){
-    // Barcode-shaped or scanner/camera with no exact → not-found. Typed partials get a list.
+    // Barcode-shaped or scanner/camera with no exact → not-found.
     var barcodeShaped=window.CatalogCore&&CatalogCore.isBarcodeShapedQuery
       ?CatalogCore.isBarcodeShapedQuery(code)
       :/^\d{8,14}$/.test(String(code||"").trim());
     if(barcodeShaped||opts.fromScan) return null;
-    // Exact/prefix/substring only — never fuzzy-resolve on Enter
+    // Enter list: exact/prefix/substring first (incl. edp100→edp+100 alnum split)
     var s=infoSearchActive()&&window.CatalogCore&&CatalogCore.smartSearch
       ?suggestInfoSmart(code,{noFuzzy:true}).hits
       :suggest(code);
-    if(s.length) allHits=s.map(function(x){return x.row;});
+    // Typo Enter (spicebmb): if no exact/prefix hits, show fuzzy suggestions (≤30, type-filtered)
+    if((!s||!s.length)&&infoSearchActive()&&window.CatalogCore&&CatalogCore.smartSearch){
+      s=suggestInfoSmart(code,{noFuzzy:false}).hits;
+    }
+    if(s&&s.length) allHits=s.map(function(x){return x.row;});
   }
   if(!allHits||!allHits.length) return null;
   var hits=searchTypeFilterRows(allHits);

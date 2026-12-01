@@ -1598,6 +1598,14 @@ export function smartTokens(s) {
     .filter(Boolean);
 }
 
+/** Insert spaces at letter↔digit boundaries: edp100 → edp 100, 50ml → 50 ml. */
+export function smartSplitAlnumQuery(q) {
+  return String(q || "")
+    .trim()
+    .replace(/([\u0E00-\u0E7Fa-zA-Z])(\d)/g, "$1 $2")
+    .replace(/(\d)([\u0E00-\u0E7Fa-zA-Z])/g, "$1 $2");
+}
+
 /** Fuzzy only for tokens ≥4 with |len diff| ≤ 2. */
 function smartFuzzyOk(a, b) {
   a = String(a || "");
@@ -2057,6 +2065,7 @@ function smartMatchKindRank(kind) {
  * opts.typeCat / opts.bucketFn — filter by type BEFORE limit cut.
  * opts.limit === 0 — no cut (return all matches after type filter).
  * opts.noFuzzy — exact/prefix/substring only (no fuzzy/stem); for Enter lists.
+ * Joined letter+digit queries (edp100) also match split tokens (edp + 100).
  */
 export function smartSearch(index, query, opts) {
   opts = opts || {};
@@ -2093,16 +2102,19 @@ export function smartSearch(index, query, opts) {
     idRanks[index.bySku[qUpper].id] = 0;
   }
 
-  // Multi-token: intersection of per-token id sets
-  if (qTokens.length) {
-    var tokenCache = Object.create(null);
+  var tokenCache = Object.create(null);
+  function matchTokenGroup(tokens) {
+    if (!tokens || !tokens.length) return;
     var uniq = [];
-    qTokens.forEach(function (qt) {
+    tokens.forEach(function (qt) {
       if (!tokenCache[qt]) {
         tokenCache[qt] = smartMatchTokenIds(index, qt, noFuzzy);
         uniq.push(qt);
+      } else if (uniq.indexOf(qt) < 0) {
+        uniq.push(qt);
       }
     });
+    if (!uniq.length) return;
     var first = tokenCache[uniq[0]];
     Object.keys(first.ids).forEach(function (idStr) {
       var id = +idStr;
@@ -2131,6 +2143,13 @@ export function smartSearch(index, query, opts) {
         if (idRanks[id] == null || rk < idRanks[id]) idRanks[id] = rk;
       });
     }
+  }
+
+  // Primary tokens + letter/digit-split form (edp100 → edp + 100; keep 50ml prefix too)
+  matchTokenGroup(qTokens);
+  var splitTokens = smartTokens(smartSplitAlnumQuery(qRaw));
+  if (splitTokens.length && splitTokens.join("\0") !== qTokens.join("\0")) {
+    matchTokenGroup(splitTokens);
   }
 
   Object.keys(idRanks).forEach(function (idStr) {
@@ -4312,6 +4331,7 @@ if (typeof window !== "undefined") {
     stockCheckPushHistory: stockCheckPushHistory,
     smartNorm: smartNorm,
     smartTokens: smartTokens,
+    smartSplitAlnumQuery: smartSplitAlnumQuery,
     smartStockTier: smartStockTier,
     buildSmartSearchIndex: buildSmartSearchIndex,
     smartSearchApplySoh: smartSearchApplySoh,
