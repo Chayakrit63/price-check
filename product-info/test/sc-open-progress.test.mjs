@@ -11,6 +11,11 @@ import {
   medianOpenDuration,
   waitingProgress,
   waitingStage,
+  clampProgressMonotonic,
+  shouldIgnoreDuplicateOpen,
+  shouldHideProgressUi,
+  thinBarAcquire,
+  thinBarRelease,
   downloadProgress,
   parseProgress,
   shouldApplyOpenResult,
@@ -55,7 +60,8 @@ test("progress estimator: monotonic, capped at 90 before data, uses stored media
   assert.ok(waitingProgress(expected, expected) < WAIT_CAP_PCT);
   assert.equal(waitingStage(100, expected), "กำลังเชื่อมต่อเซิร์ฟเวอร์…");
   assert.equal(waitingStage(expected * 0.3, expected), "เซิร์ฟเวอร์กำลังเตรียมข้อมูล…");
-  assert.match(waitingStage(expected * 0.8, expected), /ดาวน์โหลด/);
+  assert.equal(waitingStage(expected * 0.8, expected), "กำลังรอเซิร์ฟเวอร์…");
+  assert.equal(waitingStage(expected * 0.8, expected, { downloadPhase: true }), "กำลังดาวน์โหลด…");
 });
 
 test("progress estimator: slow creep past estimate toward 95, never 100", () => {
@@ -67,6 +73,47 @@ test("progress estimator: slow creep past estimate toward 95, never 100", () => 
   assert.ok(p2 <= SLOW_CAP_PCT);
   assert.ok(waitingProgress(expected * 50, expected) <= SLOW_CAP_PCT);
   assert.equal(waitingStage(expected + 1, expected), "เซิร์ฟเวอร์ช้ากว่าปกติ กำลังรอ…");
+  // Without downloadPhase flag, past-estimate text must win (not stuck on ดาวน์โหลด)
+  assert.doesNotMatch(waitingStage(expected + 1, expected, { downloadPhase: false }), /ดาวน์โหลด/);
+});
+
+test("monotonic clamp never goes backward", () => {
+  assert.equal(clampProgressMonotonic(95, 90), 95);
+  assert.equal(clampProgressMonotonic(90, 93), 93);
+  assert.equal(clampProgressMonotonic(0, 12), 12);
+});
+
+test("duplicate same-session open ignored; A-then-B allowed", () => {
+  assert.equal(
+    shouldIgnoreDuplicateOpen({ overlayOn: true, loadingNo: "SC-A", requestedNo: "SC-A" }),
+    true
+  );
+  assert.equal(
+    shouldIgnoreDuplicateOpen({ overlayOn: true, loadingNo: "SC-A", requestedNo: "SC-B" }),
+    false
+  );
+  assert.equal(
+    shouldIgnoreDuplicateOpen({ overlayOn: false, loadingNo: "SC-A", requestedNo: "SC-A" }),
+    false
+  );
+});
+
+test("stale open must not hide newer overlay; cancel may", () => {
+  assert.equal(shouldHideProgressUi({ stillCurrent: false }), false);
+  assert.equal(shouldHideProgressUi({ stillCurrent: true }), true);
+  assert.equal(shouldHideProgressUi({ stillCurrent: false, cancelledByUser: true }), true);
+});
+
+test("thin bar ref-count: list finish does not hide open owner", () => {
+  var a = thinBarAcquire({}, "list:1");
+  assert.equal(a.visible, true);
+  var b = thinBarAcquire(a.owners, "open:2");
+  assert.equal(b.visible, true);
+  var c = thinBarRelease(b.owners, "list:1");
+  assert.equal(c.visible, true);
+  assert.ok(c.owners["open:2"]);
+  var d = thinBarRelease(c.owners, "open:2");
+  assert.equal(d.visible, false);
 });
 
 test("download progress maps bytes 90-97; unknown length returns null", () => {

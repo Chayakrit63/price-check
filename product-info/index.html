@@ -5642,7 +5642,7 @@ function selectedCsv(){
 
 
 var SCKEY="productInfo.count.v1", SCNAME="productInfo.count.by";
-var SC={sessions:[],sessionsBase:[],sessionsSavedAt:0,cur:"",view:"home",work:"count",mode:"scan",countMode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,lineLimit:80,impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,packSohInflight:null,packSohLoading:false,scrollPinAfterScan:false,lastScanSku:"",listUpdating:false,openGen:0,listGen:0,localMut:Object.create(null),sohMut:Object.create(null),createdLocal:[],deadSessions:Object.create(null),ackedAt:Object.create(null),busyRetryNo:"",openAbort:null,openProgressTimer:0,openProgressStartedAt:0,openProgressExpected:11000,openOverlayOn:false,thinBarOn:false};
+var SC={sessions:[],sessionsBase:[],sessionsSavedAt:0,cur:"",view:"home",work:"count",mode:"scan",countMode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,lineLimit:80,impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,packSohInflight:null,packSohLoading:false,scrollPinAfterScan:false,lastScanSku:"",listUpdating:false,openGen:0,listGen:0,localMut:Object.create(null),sohMut:Object.create(null),createdLocal:[],deadSessions:Object.create(null),ackedAt:Object.create(null),busyRetryNo:"",openAbort:null,openProgressTimer:0,openProgressStartedAt:0,openProgressExpected:11000,openOverlayOn:false,openLoadingNo:"",openDownloadPhase:false,openPctShown:0,thinBarOwners:Object.create(null)};
 var SC_PERSIST_MS=1200;
 var scLastScan="", scLastAt=0, scScanLock=false;
 var SC_C1H=["No","ItemNo FDA","EAN CODE Packaging","QTY","Location","EAN CODE","SKU","ItemDescription","Group","Check SKU","Check BarCode","TimeStamp"];
@@ -6345,11 +6345,12 @@ function scRefreshList(q, opts){
   }
   SC.listUpdating=true;
   if(force||!cached) scSetListStatus({updating:true});
-  scShowThinBar(true);
+  var listBarOwner="list:"+myListGen;
+  if(!quiet&&MODE==="count") scThinBarAcquire(listBarOwner, 42);
   return scFetchSessionsShared(q, limit, {force:force}).then(function(r){
-    if(myListGen!==SC.listGen) return; // older response ignored
+    if(myListGen!==SC.listGen){ scThinBarRelease(listBarOwner); return; }
     SC.listUpdating=false;
-    scShowThinBar(false);
+    scThinBarRelease(listBarOwner);
     var next=(r&&r.sessions)||[];
     next=scFilterSessionsForPaint(next);
     var prev=SC.sessions||[];
@@ -6372,9 +6373,9 @@ function scRefreshList(q, opts){
     else SC.sessions=next;
     scSetListStatus({savedAt:SC.sessionsSavedAt||Date.now()});
   }).catch(function(){
+    scThinBarRelease(listBarOwner);
     if(myListGen!==SC.listGen) return;
     SC.listUpdating=false;
-    scShowThinBar(false);
     if(cached&&cached.sessions&&cached.sessions.length){
       scSetListStatus({error:"ออฟไลน์ — ใช้รายการที่บันทึกไว้", savedAt:cached.savedAt});
       return;
@@ -6383,14 +6384,30 @@ function scRefreshList(q, opts){
     scSetListStatus({error:"โหลดรายการไม่ได้"});
   });
 }
-function scShowThinBar(on, pct){
+function scRenderThinBar(pct){
   var bar=$("sc-thin-bar"), fill=$("sc-thin-fill");
   if(!bar||!fill) return;
-  SC.thinBarOn=!!on;
-  if(!on){ show(bar,false); fill.style.width="0%"; return; }
+  var owners=SC.thinBarOwners||{};
+  var visible=Object.keys(owners).length>0;
+  if(!visible||MODE!=="count"){ show(bar,false); fill.style.width="0%"; return; }
   show(bar,true);
   var w=pct==null?42:Math.max(2, Math.min(100, Number(pct)||0));
   fill.style.width=w+"%";
+}
+function scThinBarAcquire(owner, pct){
+  if(MODE!=="count") return;
+  var res=scProg()&&ScOpenProgress.thinBarAcquire
+    ?ScOpenProgress.thinBarAcquire(SC.thinBarOwners||Object.create(null), owner)
+    :{owners:(function(o){ o=o||Object.create(null); o[String(owner||"")]=(o[String(owner||"")]|0)+1; return o; })(SC.thinBarOwners), visible:true};
+  SC.thinBarOwners=res.owners;
+  scRenderThinBar(pct);
+}
+function scThinBarRelease(owner){
+  var res=scProg()&&ScOpenProgress.thinBarRelease
+    ?ScOpenProgress.thinBarRelease(SC.thinBarOwners||Object.create(null), owner)
+    :{owners:(function(o){ o=o||Object.create(null); var k=String(owner||""); if(o[k]){ o[k]--; if(o[k]<=0) delete o[k]; } return o; })(SC.thinBarOwners), visible:false};
+  SC.thinBarOwners=res.owners;
+  scRenderThinBar(null);
 }
 function scProg(){ return window.ScOpenProgress||null; }
 function scStopOpenProgressTick(){
@@ -6399,13 +6416,20 @@ function scStopOpenProgressTick(){
 function scHideOpenOverlay(immediate){
   scStopOpenProgressTick();
   SC.openOverlayOn=false;
+  SC.openLoadingNo="";
+  SC.openDownloadPhase=false;
+  SC.openPctShown=0;
   var ov=$("sc-open-ov");
   if(!ov) return;
   if(immediate){ show(ov,false); return; }
   setTimeout(function(){ if(!SC.openOverlayOn) show(ov,false); }, 300);
 }
 function scPaintOpenOverlay(pct, stage, elapsedMs){
-  var p=Math.max(0, Math.min(100, Number(pct)||0));
+  var raw=Math.max(0, Math.min(100, Number(pct)||0));
+  var p=scProg()&&ScOpenProgress.clampProgressMonotonic
+    ?ScOpenProgress.clampProgressMonotonic(SC.openPctShown||0, raw)
+    :Math.max(SC.openPctShown||0, raw);
+  SC.openPctShown=p;
   if($("sc-open-ov-pct")) $("sc-open-ov-pct").textContent=Math.round(p)+"%";
   if($("sc-open-ov-fill")) $("sc-open-ov-fill").style.width=p+"%";
   if(stage!=null&&$("sc-open-ov-stage")) $("sc-open-ov-stage").textContent=stage;
@@ -6414,6 +6438,9 @@ function scPaintOpenOverlay(pct, stage, elapsedMs){
 }
 function scShowOpenOverlay(no){
   SC.openOverlayOn=true;
+  SC.openLoadingNo=String(no||"");
+  SC.openDownloadPhase=false;
+  SC.openPctShown=0;
   SC.openProgressStartedAt=Date.now();
   SC.openProgressExpected=scProg()&&ScOpenProgress.medianOpenDuration
     ?ScOpenProgress.medianOpenDuration(localStorage)
@@ -6427,19 +6454,29 @@ function scShowOpenOverlay(no){
     var elapsed=Date.now()-SC.openProgressStartedAt;
     var expected=SC.openProgressExpected||11000;
     var pct=scProg()&&ScOpenProgress.waitingProgress?ScOpenProgress.waitingProgress(elapsed, expected):Math.min(89, (elapsed/expected)*90);
-    var stage=scProg()&&ScOpenProgress.waitingStage?ScOpenProgress.waitingStage(elapsed, expected):"กำลังเชื่อมต่อเซิร์ฟเวอร์…";
-    // Don't overwrite download/parse stages once past waiting
     var cur=$("sc-open-ov-stage")?$("sc-open-ov-stage").textContent:"";
     if(cur&&cur.indexOf("จัดเตรียม")>=0) return;
-    if(cur==="กำลังดาวน์โหลด…"&&pct>=90){ scPaintOpenOverlay(pct, cur, elapsed); return; }
+    if(SC.openDownloadPhase){
+      // Keep download label; still tick elapsed / monotonic wait pct until byte pct arrives
+      scPaintOpenOverlay(pct, "กำลังดาวน์โหลด…", elapsed);
+      return;
+    }
+    var stage=scProg()&&ScOpenProgress.waitingStage
+      ?ScOpenProgress.waitingStage(elapsed, expected, {downloadPhase:false})
+      :(elapsed>expected?"เซิร์ฟเวอร์ช้ากว่าปกติ กำลังรอ…":"กำลังเชื่อมต่อเซิร์ฟเวอร์…");
     scPaintOpenOverlay(pct, stage, elapsed);
   }, 120);
 }
 function scCancelOpenOverlay(){
-  if(SC.openAbort){ try{ SC.openAbort.abort(); }catch(e){} SC.openAbort=null; }
+  var ctrl=SC.openAbort;
+  SC.openAbort=null;
+  if(ctrl){ try{ ctrl.abort(); }catch(e){} }
   SC.openGen=(SC.openGen|0)+1;
   scHideOpenOverlay(true);
-  scShowThinBar(false);
+  // Drop any open-owned thin bar tokens for this cancelled generation
+  Object.keys(SC.thinBarOwners||{}).forEach(function(k){
+    if(String(k).indexOf("open:")===0) scThinBarRelease(k);
+  });
   if(SC.sess) scSetSession(null);
   scShow("home");
   toast("ยกเลิกการเปิดรอบนับ");
@@ -6483,6 +6520,11 @@ function scDelete(no){
 function scOpen(no){
   no=parseScScan(no)||String(no||"").trim();
   if(!no) return;
+  // Same session already loading with overlay — don't abort+restart
+  var ignoreDup=scProg()&&ScOpenProgress.shouldIgnoreDuplicateOpen
+    ?ScOpenProgress.shouldIgnoreDuplicateOpen({overlayOn:SC.openOverlayOn, loadingNo:SC.openLoadingNo, requestedNo:no})
+    :!!(SC.openOverlayOn&&String(SC.openLoadingNo)===String(no));
+  if(ignoreDup) return;
   setTab("count",true);
   scHideBusyRetry();
   var myGen=++SC.openGen;
@@ -6492,7 +6534,21 @@ function scOpen(no){
   var queuedIdsAtFetch=Object.create(null);
   var fetchStartedAt=Date.now();
   var openedFromCache=false;
+  var thinOwner="open:"+myGen;
+  var myAbort=null;
   function stillCurrentOpen(){ return myGen===SC.openGen; }
+  function clearMyAbortSlot(){
+    if(SC.openAbort===myAbort) SC.openAbort=null;
+    myAbort=null;
+  }
+  function hideProgressIfCurrent(){
+    var ok=scProg()&&ScOpenProgress.shouldHideProgressUi
+      ?ScOpenProgress.shouldHideProgressUi({stillCurrent:stillCurrentOpen()})
+      :stillCurrentOpen();
+    if(!ok) return;
+    scHideOpenOverlay(true);
+    scThinBarRelease(thinOwner);
+  }
   function snapIdsNow(){
     // Snapshot BEFORE flush completes so queued ids stay protected if sync wins the race
     localIdsAtFetch=scSnapLineEventIds((SC.sess&&String(SC.sess.sessionNo)===String(no)&&SC.sess.lines)||[]);
@@ -6579,9 +6635,8 @@ function scOpen(no){
     };
   }
   function finishOpenError(r, fromCatch){
-    scHideOpenOverlay(true);
-    scShowThinBar(false);
     if(!stillCurrentOpen()) return;
+    hideProgressIfCurrent();
     if(fromCatch){
       if(openedFromCache) scNoteServerBusy({retryNo:no, openedFromCache:true});
       else { toast("โหลดเซสชันไม่ได้"); scShowBusyRetry(no); }
@@ -6600,14 +6655,13 @@ function scOpen(no){
       :stillCurrentOpen();
     if(!canApply||!stillCurrentOpen()){
       if(r&&r.ok) cacheOnlyPayload(r.session, r.soh||[], r.lines||[]);
-      scHideOpenOverlay(true);
-      scShowThinBar(false);
+      // Do NOT hide a newer open's overlay/thin bar
       return;
     }
     if(!r||!r.ok){ finishOpenError(r, false); return; }
     scHideBusyRetry();
     if(openedFromCache){
-      scShowThinBar(false);
+      scThinBarRelease(thinOwner);
       var resolved=window.ScCache&&ScCache.resolveOpenRefresh
         ?ScCache.resolveOpenRefresh(refreshOpts(r.session, r.lines||[], r.soh||[]))
         :null;
@@ -6638,6 +6692,7 @@ function scOpen(no){
     // No-cache: parse/render stage 97→100
     var nItems=((r.soh&&r.soh.length)||0)+((r.lines&&r.lines.length)||0);
     scStopOpenProgressTick();
+    SC.openDownloadPhase=true;
     scPaintOpenOverlay(97, "กำลังจัดเตรียม "+nItems+" รายการ…", Date.now()-SC.openProgressStartedAt);
     var localLines=(SC.sess&&String(SC.sess.sessionNo)===String(no)&&SC.sess.lines)||[];
     var localQ=[];
@@ -6646,7 +6701,7 @@ function scOpen(no){
     var mergedOpen=window.ScCache&&ScCache.mergeLinesByEventId
       ?ScCache.mergeLinesByEventId(r.lines||[], baseLocal, mergeOpts())
       :(r.lines||[]);
-    if(!stillCurrentOpen()){ cacheOnlyPayload(r.session, r.soh||[], mergedOpen); scHideOpenOverlay(true); return; }
+    if(!stillCurrentOpen()){ cacheOnlyPayload(r.session, r.soh||[], mergedOpen); return; }
     applyPayload(r.session, r.soh||[], mergedOpen, false);
     scCachePutOpen(no, {session:r.session, soh:r.soh||[], lines:mergedOpen});
     scPaintOpenOverlay(100, "พร้อมแล้ว", Date.now()-SC.openProgressStartedAt);
@@ -6664,7 +6719,7 @@ function scOpen(no){
       applyPayload(hit.payload.session, hit.payload.soh, hit.payload.lines, false);
       snapIdsNow();
       scFlush();
-      scShowThinBar(true, 35);
+      scThinBarAcquire(thinOwner, 35);
       return apiGet({api:"session",no:no}).then(function(r){
         applyServerResult(r, openStartedAt);
       }).catch(function(err){
@@ -6674,33 +6729,38 @@ function scOpen(no){
     }
     snapIdsNow();
     scShowOpenOverlay(no);
-    if(SC.openAbort){ try{ SC.openAbort.abort(); }catch(e0){} }
-    SC.openAbort=(typeof AbortController!=="undefined")?new AbortController():null;
-    var signal=SC.openAbort?SC.openAbort.signal:null;
+    // Abort only the previous controller (if any); keep ours in a local slot
+    if(SC.openAbort&&SC.openAbort!==myAbort){ try{ SC.openAbort.abort(); }catch(e0){} }
+    myAbort=(typeof AbortController!=="undefined")?new AbortController():null;
+    SC.openAbort=myAbort;
+    var signal=myAbort?myAbort.signal:null;
     return scFetchSessionProgress(no, function(info){
       if(!stillCurrentOpen()||!SC.openOverlayOn) return;
-      if(info&&info.pct!=null){
-        scStopOpenProgressTick();
-        scPaintOpenOverlay(info.pct, "กำลังดาวน์โหลด…", Date.now()-SC.openProgressStartedAt);
-      }else if(info&&info.phase==="download"){
-        // unknown length — keep waiting estimator, nudge stage
-        if($("sc-open-ov-stage")) $("sc-open-ov-stage").textContent="กำลังดาวน์โหลด…";
+      if(info&&info.phase==="download"){
+        SC.openDownloadPhase=true;
+        if(info.pct!=null){
+          scPaintOpenOverlay(info.pct, "กำลังดาวน์โหลด…", Date.now()-SC.openProgressStartedAt);
+        }else if($("sc-open-ov-stage")){
+          $("sc-open-ov-stage").textContent="กำลังดาวน์โหลด…";
+        }
       }
     }, signal).then(function(r){
-      SC.openAbort=null;
+      clearMyAbortSlot();
       applyServerResult(r, openStartedAt);
     }).catch(function(err){
-      SC.openAbort=null;
-      if(err&&err.name==="AbortError"){ scHideOpenOverlay(true); return; }
+      clearMyAbortSlot();
+      if(err&&err.name==="AbortError"){
+        if(stillCurrentOpen()) scHideOpenOverlay(true);
+        return;
+      }
       finishOpenError(null, true);
     });
   }).catch(function(){
-    scHideOpenOverlay(true);
-    scShowThinBar(false);
-    if(!openedFromCache&&stillCurrentOpen()){
-      toast("โหลดเซสชันไม่ได้");
-      scShowBusyRetry(no);
-    }else if(openedFromCache&&stillCurrentOpen()) scNoteServerBusy({retryNo:no, openedFromCache:true});
+    if(stillCurrentOpen()){
+      hideProgressIfCurrent();
+      if(!openedFromCache){ toast("โหลดเซสชันไม่ได้"); scShowBusyRetry(no); }
+      else scNoteServerBusy({retryNo:no, openedFromCache:true});
+    }
   });
 }
 function scMergeQueue(){

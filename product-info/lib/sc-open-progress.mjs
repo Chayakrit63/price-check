@@ -79,14 +79,57 @@ export function waitingProgress(elapsedMs, expectedMs) {
   return Math.min(SLOW_CAP_PCT, Math.max(WAIT_CAP_PCT, creep));
 }
 
-export function waitingStage(elapsedMs, expectedMs) {
+export function waitingStage(elapsedMs, expectedMs, opts) {
+  opts = opts || {};
   var elapsed = Math.max(0, Number(elapsedMs) || 0);
   var expected = Math.max(1, Number(expectedMs) || SC_OPEN_DUR_DEFAULT_MS);
+  // Real download phase owns the "กำลังดาวน์โหลด…" label (set by the fetch onProgress).
+  if (opts.downloadPhase) return "กำลังดาวน์โหลด…";
   if (elapsed > expected) return "เซิร์ฟเวอร์ช้ากว่าปกติ กำลังรอ…";
   var t = elapsed / expected;
   if (t < 0.12) return "กำลังเชื่อมต่อเซิร์ฟเวอร์…";
   if (t < 0.55) return "เซิร์ฟเวอร์กำลังเตรียมข้อมูล…";
-  return "กำลังดาวน์โหลด…";
+  return "กำลังรอเซิร์ฟเวอร์…";
+}
+
+/** Never let the visible % go backward (e.g. wait-creep 95 then stream starts at 90). */
+export function clampProgressMonotonic(currentPct, nextPct) {
+  var cur = Math.max(0, Number(currentPct) || 0);
+  var next = Math.max(0, Number(nextPct) || 0);
+  return Math.max(cur, next);
+}
+
+/** Ignore a second เปิด for the same session while its overlay load is already in flight. */
+export function shouldIgnoreDuplicateOpen(opts) {
+  opts = opts || {};
+  var req = String(opts.requestedNo || "");
+  if (!req) return false;
+  return !!(opts.overlayOn && String(opts.loadingNo || "") === req);
+}
+
+/** Only the current open generation may tear down the overlay / thin bar. */
+export function shouldHideProgressUi(opts) {
+  opts = opts || {};
+  if (opts.cancelledByUser) return true;
+  return !!opts.stillCurrent;
+}
+
+/** Ref-counted thin-bar owners: acquire/release tokens; visible while any owner remains. */
+export function thinBarAcquire(owners, owner) {
+  owners = owners && typeof owners === "object" ? owners : Object.create(null);
+  var key = String(owner || "");
+  if (key) owners[key] = (owners[key] | 0) + 1;
+  return { owners: owners, visible: Object.keys(owners).length > 0 };
+}
+
+export function thinBarRelease(owners, owner) {
+  owners = owners && typeof owners === "object" ? owners : Object.create(null);
+  var key = String(owner || "");
+  if (key && owners[key]) {
+    owners[key] = (owners[key] | 0) - 1;
+    if (owners[key] <= 0) delete owners[key];
+  }
+  return { owners: owners, visible: Object.keys(owners).length > 0 };
 }
 
 export function downloadProgress(bytesRead, contentLength) {
@@ -219,6 +262,11 @@ if (typeof window !== "undefined") {
     medianOpenDuration: medianOpenDuration,
     waitingProgress: waitingProgress,
     waitingStage: waitingStage,
+    clampProgressMonotonic: clampProgressMonotonic,
+    shouldIgnoreDuplicateOpen: shouldIgnoreDuplicateOpen,
+    shouldHideProgressUi: shouldHideProgressUi,
+    thinBarAcquire: thinBarAcquire,
+    thinBarRelease: thinBarRelease,
     downloadProgress: downloadProgress,
     parseProgress: parseProgress,
     formatElapsed: formatElapsed,

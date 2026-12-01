@@ -138,8 +138,12 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
   assert.match(HTML, /id="sc-open-ov"/);
   assert.match(HTML, /scShowOpenOverlay|scCancelOpenOverlay/);
   assert.match(HTML, /scFetchSessionProgress/);
-  assert.match(HTML, /scShowThinBar/);
+  assert.match(HTML, /scThinBarAcquire|scThinBarRelease/);
+  assert.match(HTML, /shouldIgnoreDuplicateOpen|openLoadingNo/);
+  assert.match(HTML, /openDownloadPhase/);
+  assert.match(HTML, /clearMyAbortSlot|myAbort/);
   assert.match(HTML, /id="sc-thin-bar"/);
+  assert.match(HTML, /MODE===["']count["']/);
 });
 
 test("sc-cache.mjs parses (syntax check)", async () => {
