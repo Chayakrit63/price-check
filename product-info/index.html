@@ -5754,19 +5754,20 @@ function scRefreshPkSohSnapFromSess(){
   if(!SC.sess||!SC.sess.soh||!SC.sess.soh.length) return;
   scApplyPkSohSnap({session:SC.sess, soh:SC.sess.soh, lines:SC.sess.lines||[]});
 }
-/** One-shot warm from IDB/memory LRU (most recently opened). Never on the scan path. */
+/** One-shot warm from IDB/memory cache (newest savedAt). Never on the scan path. */
 function scWarmPkSohSnap(){
   if(SC.pkSohSnap&&SC.pkSohSnap.soh&&SC.pkSohSnap.soh.length) return;
   if(!window.ScCache||!ScCache.getSessionPayloadCache) return;
   try{
     var cache=ScCache.getSessionPayloadCache();
-    Promise.resolve(cache.keys()).then(function(keys){
-      if(!keys||!keys.length) return null;
-      return cache.get(keys[0]);
-    }).then(function(row){
+    var listP=typeof cache.list==="function"?cache.list():Promise.resolve([]);
+    Promise.resolve(listP).then(function(rows){
+      var pick=ScCache.pickNewestSessionCacheRow
+        ?ScCache.pickNewestSessionCacheRow(rows)
+        :null;
       if(SC.sess&&SC.sess.soh&&SC.sess.soh.length) return;
-      if(!row||!row.payload) return;
-      if(scApplyPkSohSnap(row.payload)) pkRefreshSohRowIfVisible();
+      if(!pick||!pick.payload) return;
+      if(scApplyPkSohSnap(pick.payload)) pkRefreshSohRowIfVisible();
     }).catch(function(){});
   }catch(e){}
 }

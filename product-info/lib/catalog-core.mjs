@@ -1446,15 +1446,13 @@ export function findSohInIndex(index, sku, barcode) {
 }
 
 /**
- * Price Check SOH lookup: SKU first, then barcodes. Strips leading ticks / whitespace.
- * Returns the SOH row or null. Does not invent qty via shared EAN when SKU is known and missing.
+ * Price Check SOH lookup. Strips leading ticks / whitespace.
+ * When sku is non-empty: match by SKU ONLY (null if missing) — never barcode fallback
+ * (stock/tester often share one EAN). Barcode fallback only when sku is empty.
  */
 export function priceCheckFindSoh(index, sku, barcodes) {
   var su = stripLeadingTick(sku).toUpperCase();
-  if (su) {
-    var bySku = findSohInIndex(index, su, "");
-    if (bySku) return bySku;
-  }
+  if (su) return findSohInIndex(index, su, "");
   var list = Array.isArray(barcodes) ? barcodes : barcodes ? [barcodes] : [];
   var i;
   for (i = 0; i < list.length; i++) {

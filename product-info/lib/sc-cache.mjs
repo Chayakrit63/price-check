@@ -446,6 +446,25 @@ export function lruTouch(order, key, max) {
   return { order: next, evicted: evicted };
 }
 
+/**
+ * Pick the session-cache row with the newest savedAt (most recently written/opened).
+ * Does not trust key order (IDB key cursors are lexical; LRU order may be missing).
+ */
+export function pickNewestSessionCacheRow(rows) {
+  var best = null;
+  var bestT = -1;
+  (rows || []).forEach(function (row) {
+    if (!row || !row.payload) return;
+    var t = Number(row.savedAt);
+    if (!isFinite(t)) t = 0;
+    if (!best || t > bestT) {
+      best = row;
+      bestT = t;
+    }
+  });
+  return best;
+}
+
 /** In-memory session payload cache (tests + IDB fallback). */
 export function createMemorySessionCache(max) {
   max = max == null ? SC_SESSION_LRU_MAX : max;
@@ -492,6 +511,14 @@ export function createMemorySessionCache(max) {
     },
     keys: function () {
       return Promise.resolve(order.slice());
+    },
+    /** All cached rows without touching LRU order. */
+    list: function () {
+      return Promise.resolve(
+        Object.keys(map).map(function (k) {
+          return map[k];
+        })
+      );
     },
     clear: function () {
       map = Object.create(null);
@@ -648,6 +675,14 @@ export function createIdbSessionCache(max) {
         return [];
       });
     },
+    /** All cached rows without touching LRU order (getAll — not key order). */
+    list: function () {
+      return withStore("readonly", function (store) {
+        return idbReq(store.getAll());
+      }).catch(function () {
+        return [];
+      });
+    },
     clear: function () {
       return withStore("readwrite", function (store, meta) {
         return idbReq(store.clear()).then(function () {
@@ -755,6 +790,7 @@ var api = {
   raceWithTimeout: raceWithTimeout,
   catalogStampsEqual: catalogStampsEqual,
   lruTouch: lruTouch,
+  pickNewestSessionCacheRow: pickNewestSessionCacheRow,
   createMemorySessionCache: createMemorySessionCache,
   createIdbSessionCache: createIdbSessionCache,
   getSessionPayloadCache: getSessionPayloadCache,

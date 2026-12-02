@@ -168,6 +168,9 @@ test("index.html: Price Check result card shows SOH from SC session snap", () =>
   assert.match(HTML, /SC\.sess\.sohAsOf\s*=\s*asOf/);
   assert.match(HTML, /scWarmPkSohSnap\(\)/);
   assert.match(HTML, /scRefreshPkSohSnapFromSess\(\)/);
+  assert.match(HTML, /pickNewestSessionCacheRow/);
+  assert.match(HTML, /cache\.list/);
+  assert.doesNotMatch(HTML, /cache\.get\(keys\[0\]\)/);
   assert.match(HTML, /SOH<span>คงเหลือ<\/span>/);
   assert.match(HTML, /soh-meta|soh-miss|soh-counted/);
 });

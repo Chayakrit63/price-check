@@ -808,11 +808,24 @@ test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status"
   assert.equal(findSohInIndex(idx, "", "222").sku, "T-SKU");
   assert.equal(findSohInIndex(idx, "MISSING", "000"), null);
 
-  // Price Check: SKU first (strip ticks), then barcode; display model for result card
+  // Price Check: non-empty SKU → SKU only (no barcode fallback); empty SKU → barcode
   assert.equal(priceCheckFindSoh(idx, "'SKU1", []).qty, 5);
-  assert.equal(priceCheckFindSoh(idx, "MISSING", ["'222"]).sku, "T-SKU");
+  assert.equal(priceCheckFindSoh(idx, "MISSING", ["'222"]), null);
   assert.equal(priceCheckFindSoh(idx, "MISSING", ["000"]), null);
   assert.equal(priceCheckFindSoh(idx, "SKU1", ["222"]).sku, "SKU1");
+  assert.equal(priceCheckFindSoh(idx, "", ["'222"]).sku, "T-SKU");
+  // Shared EAN: tester SKU missing must not inherit stock qty
+  var sharedIdx = buildSohLookupIndex([
+    { sku: "L3720002", barcode: "3360374507206", qty: 8, desc: "STOCK" },
+  ]);
+  assert.equal(
+    priceCheckFindSoh(sharedIdx, "T3720002", ["3360374507206"]),
+    null
+  );
+  assert.equal(
+    priceCheckFindSoh(sharedIdx, "", ["3360374507206"]).sku,
+    "L3720002"
+  );
   var hide = priceCheckSohDisplay({ hasSessionSoh: false });
   assert.equal(hide, null);
   var hit = priceCheckSohDisplay({
