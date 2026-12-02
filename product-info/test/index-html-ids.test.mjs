@@ -105,7 +105,7 @@ test("index.html: Prestige HQ pinned as Packing From (not Stock Count list)", ()
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261127s"/);
+  assert.match(HTML, /APP_VER="20261127t"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
@@ -151,6 +151,25 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
   // Thin-bar token always released on settle/exit; setTab re-renders visibility
   assert.match(HTML, /scThinBarRelease\(thinOwner\)/);
   assert.match(HTML, /function setTab[\s\S]*scRenderThinBar/);
+});
+
+test("index.html: Price Check result card shows SOH from SC session snap", () => {
+  assert.match(HTML, /id="r-soh-row"/);
+  assert.match(HTML, /id="r-soh"/);
+  assert.match(HTML, /function pkFillSohRow\(/);
+  assert.match(HTML, /function pkSohSource\(/);
+  assert.match(HTML, /function scApplyPkSohSnap\(/);
+  assert.match(HTML, /function scWarmPkSohSnap\(/);
+  assert.match(HTML, /function pkRefreshSohRowIfVisible\(/);
+  assert.match(HTML, /SC\.pkSohSnap/);
+  assert.match(HTML, /priceCheckFindSoh/);
+  assert.match(HTML, /priceCheckSohDisplay/);
+  assert.match(HTML, /pkFillSohRow\(row\)/);
+  assert.match(HTML, /SC\.sess\.sohAsOf\s*=\s*asOf/);
+  assert.match(HTML, /scWarmPkSohSnap\(\)/);
+  assert.match(HTML, /scRefreshPkSohSnapFromSess\(\)/);
+  assert.match(HTML, /SOH<span>คงเหลือ<\/span>/);
+  assert.match(HTML, /soh-meta|soh-miss|soh-counted/);
 });
 
 test("sc-cache.mjs parses (syntax check)", async () => {
