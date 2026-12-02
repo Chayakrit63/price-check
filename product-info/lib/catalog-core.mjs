@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261127t";
+export var VERSION = "20261127u";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -1489,6 +1489,131 @@ export function priceCheckSohDisplay(opts) {
     missingNote: found ? "" : "ไม่อยู่ใน SOH",
     countedText: counted > 0 ? "นับแล้ว " + counted : "",
     metaLine: metaParts.join(" · "),
+  };
+}
+
+/** Default max age for root Price Check SOH cache (~10 minutes). */
+export var ROOT_SOH_CACHE_MAX_AGE_MS = 10 * 60 * 1000;
+
+/**
+ * Parse session countDate / created / updated into ms for sorting.
+ * Accepts Date, epoch ms, ISO, or D/M/YYYY (Thai sheet style).
+ */
+export function parseSessionSortMs(v) {
+  if (v == null || v === "") return 0;
+  if (typeof v === "number" && isFinite(v)) return v;
+  if (v instanceof Date) {
+    var dt = v.getTime();
+    return isFinite(dt) ? dt : 0;
+  }
+  var s = String(v).trim();
+  if (!s) return 0;
+  var m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
+  if (m) {
+    var day = Number(m[1]);
+    var mo = Number(m[2]) - 1;
+    var y = Number(m[3]);
+    if (y < 100) y += 2000;
+    var hh = Number(m[4] || 0);
+    var mm = Number(m[5] || 0);
+    var ss = Number(m[6] || 0);
+    var local = new Date(y, mo, day, hh, mm, ss);
+    var t = local.getTime();
+    return isFinite(t) ? t : 0;
+  }
+  var parsed = Date.parse(s);
+  return isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * Most recent non-deleted session that has SOH rows.
+ * Sort: countDate (desc), then created/updated (desc), then sessionNo (desc).
+ */
+export function pickNewestSohSession(sessions) {
+  var list = (sessions || []).filter(function (s) {
+    if (!s || !s.sessionNo) return false;
+    if (s.deleted || s.isDeleted || s.deletedAt) return false;
+    var rows = Number(s.sohRows);
+    if (isFinite(rows) && rows > 0) return true;
+    return !!(s.soh && s.soh.length);
+  });
+  list.sort(function (a, b) {
+    var da = parseSessionSortMs(a.countDate || a.sohAsOf);
+    var db = parseSessionSortMs(b.countDate || b.sohAsOf);
+    if (db !== da) return db - da;
+    var ca =
+      parseSessionSortMs(a.createdAt || a.created || a.updated || a.updatedAt) ||
+      Number(a.createdAtMs) ||
+      0;
+    var cb =
+      parseSessionSortMs(b.createdAt || b.created || b.updated || b.updatedAt) ||
+      Number(b.createdAtMs) ||
+      0;
+    if (cb !== ca) return cb - ca;
+    return String(b.sessionNo || "").localeCompare(String(a.sessionNo || ""));
+  });
+  return list[0] || null;
+}
+
+/** True when savedAt is within maxAgeMs of now (default 10 min). */
+export function sohCacheIsFresh(savedAt, now, maxAgeMs) {
+  maxAgeMs = maxAgeMs == null ? ROOT_SOH_CACHE_MAX_AGE_MS : maxAgeMs;
+  now = now == null ? Date.now() : now;
+  var t = Number(savedAt) || 0;
+  if (!t) return false;
+  return now - t < maxAgeMs;
+}
+
+/**
+ * Display model for root Price Check SOH line.
+ * null → hide; state loading|found|missing.
+ */
+export function formatRootPriceCheckSoh(opts) {
+  opts = opts || {};
+  if (opts.loading) {
+    return { state: "loading", qty: null, qtyLine: "กำลังโหลดยอด…", metaLine: "" };
+  }
+  if (!opts.hasSessionSoh) return null;
+  var found = !!opts.sohRow;
+  var qty = found ? Number(opts.sohRow.qty) : NaN;
+  if (found && !isFinite(qty)) qty = 0;
+  var sessionNo = String(opts.sessionNo || "").trim();
+  var counter = String(opts.counter || "").trim();
+  var asOf = String(opts.sohAsOf || "").trim();
+  var metaParts = [];
+  if (sessionNo) metaParts.push(sessionNo);
+  if (counter) metaParts.push(counter);
+  if (asOf) metaParts.push("ณ " + asOf);
+  return {
+    state: found ? "found" : "missing",
+    found: found,
+    qty: found ? qty : null,
+    qtyLine: found ? "คงเหลือ " + qty + " ชิ้น" : "คงเหลือ — (ไม่อยู่ใน SOH)",
+    metaLine: metaParts.join(" · "),
+  };
+}
+
+/**
+ * Slim cache payload from api=session response (drop count lines).
+ */
+export function slimSessionSohCache(res, fetchedAt) {
+  if (!res || !res.ok) return null;
+  var soh = res.soh || [];
+  if (!soh.length) return null;
+  var sess = res.session || {};
+  return {
+    savedAt: fetchedAt != null ? fetchedAt : Date.now(),
+    sessionNo: sess.sessionNo || "",
+    counter: sess.counterName || sess.counterCode || "",
+    sohAsOf: sess.sohAsOf || sess.countDate || "",
+    soh: soh.map(function (r) {
+      return {
+        sku: r.sku || r.SKU || "",
+        barcode: r.barcode || r.Barcode || r.ean || "",
+        qty: Number(r.qty != null ? r.qty : r.Qty) || 0,
+        desc: r.desc || r.Description || "",
+      };
+    }),
   };
 }
 
@@ -4385,6 +4510,12 @@ if (typeof window !== "undefined") {
     findSohInIndex: findSohInIndex,
     priceCheckFindSoh: priceCheckFindSoh,
     priceCheckSohDisplay: priceCheckSohDisplay,
+    ROOT_SOH_CACHE_MAX_AGE_MS: ROOT_SOH_CACHE_MAX_AGE_MS,
+    parseSessionSortMs: parseSessionSortMs,
+    pickNewestSohSession: pickNewestSohSession,
+    sohCacheIsFresh: sohCacheIsFresh,
+    formatRootPriceCheckSoh: formatRootPriceCheckSoh,
+    slimSessionSohCache: slimSessionSohCache,
     stockCountCountedMap: stockCountCountedMap,
     stockCountApplyCountedDelta: stockCountApplyCountedDelta,
     formatStockCountSohStatus: formatStockCountSohStatus,
