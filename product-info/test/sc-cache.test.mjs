@@ -24,6 +24,7 @@ import {
   raceWithTimeout,
   catalogStampsEqual,
   lruTouch,
+  pickNewestSessionCacheRow,
   createMemorySessionCache,
   sharedListFetch,
   clearListInflightForTests,
@@ -139,6 +140,54 @@ test("opened-session LRU max 5 with eviction", async () => {
   touched = lruTouch(["a", "b", "c"], "d", 3);
   assert.deepEqual(touched.order, ["d", "a", "b"]);
   assert.deepEqual(touched.evicted, ["c"]);
+});
+
+test("pickNewestSessionCacheRow: newest savedAt wins (not key order)", () => {
+  assert.equal(pickNewestSessionCacheRow(null), null);
+  assert.equal(pickNewestSessionCacheRow([]), null);
+  assert.equal(pickNewestSessionCacheRow([{ sessionNo: "x" }]), null);
+  var rows = [
+    {
+      sessionNo: "SC-ZZZ",
+      savedAt: 100,
+      payload: { session: { sessionNo: "SC-ZZZ" }, soh: [{ sku: "A", qty: 1 }], lines: [] },
+    },
+    {
+      sessionNo: "SC-AAA",
+      savedAt: 500,
+      payload: { session: { sessionNo: "SC-AAA" }, soh: [{ sku: "B", qty: 2 }], lines: [] },
+    },
+    {
+      sessionNo: "SC-MMM",
+      savedAt: 200,
+      payload: { session: { sessionNo: "SC-MMM" }, soh: [{ sku: "C", qty: 3 }], lines: [] },
+    },
+  ];
+  var best = pickNewestSessionCacheRow(rows);
+  assert.equal(best.sessionNo, "SC-AAA");
+  assert.equal(best.payload.soh[0].sku, "B");
+});
+
+test("memory session cache list + pickNewest by savedAt", async () => {
+  var cache = createMemorySessionCache(5);
+  await cache.put("SC-OLD", {
+    session: { sessionNo: "SC-OLD" },
+    soh: [{ sku: "O", qty: 1 }],
+    lines: [],
+  });
+  await new Promise(function (r) {
+    setTimeout(r, 5);
+  });
+  await cache.put("SC-NEW", {
+    session: { sessionNo: "SC-NEW" },
+    soh: [{ sku: "N", qty: 9 }],
+    lines: [],
+  });
+  var listed = await cache.list();
+  assert.equal(listed.length, 2);
+  var newest = pickNewestSessionCacheRow(listed);
+  assert.equal(newest.sessionNo, "SC-NEW");
+  assert.ok(newest.savedAt >= listed.filter((x) => x.sessionNo === "SC-OLD")[0].savedAt);
 });
 
 test("1: stale refresh keeps local lines + local SOH when pending/mutated", () => {

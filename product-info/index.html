@@ -121,6 +121,9 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .kv .v.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15.5px;letter-spacing:.5px}
 .kv .v .e{display:inline-block;background:#f1e3cf;border-radius:8px;padding:2px 8px;margin:0 6px 4px 0}
 .kv .v .e.hit{background:#8b0f14;color:#fff}
+.kv .v .soh-miss{display:block;font-size:11.5px;color:#9a8670;font-weight:300;margin-top:2px}
+.kv .v .soh-counted{display:inline-block;margin-left:8px;font-size:12.5px;color:#7a5a40;font-weight:400}
+.kv .v .soh-meta{display:block;font-size:11px;color:#9a8670;font-weight:300;margin-top:3px;line-height:1.35}
 .multi{margin:22px}
 .multi h4{margin:0 0 4px;font-weight:500;color:#8b0f14;font-size:16px}
 .multi p{margin:0 0 10px;color:#9a8670;font-size:12.5px;font-weight:300}
@@ -625,6 +628,7 @@ body.typing .tabbar{display:none}
     <div class="kv">
       <div class="r"><div class="k">SKU<span>รหัสสินค้า</span></div><div class="v code" id="r-sku"></div></div>
       <div class="r"><div class="k">Barcode / EAN<span>บาร์โค้ด</span></div><div class="v code" id="r-ean"></div></div>
+      <div class="r hidden" id="r-soh-row"><div class="k">SOH<span>คงเหลือ</span></div><div class="v" id="r-soh"></div></div>
       <div class="r"><div class="k">Category<span>ประเภท</span></div><div class="v" id="r-cat"></div></div>
       <div class="r"><div class="k">Group<span>กลุ่ม</span></div><div class="v" id="r-grp"></div></div>
       <div class="r"><div class="k">Brandline<span>ไลน์สินค้า</span></div><div class="v" id="r-bl2"></div></div>
@@ -862,12 +866,12 @@ body.typing .tabbar{display:none}
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261127s"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261127s"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261127s"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261127s"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261127t"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261127t"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261127t"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261127t"></script>
 <script>
-var APP_VER="20261127s";
+var APP_VER="20261127t";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -1385,8 +1389,10 @@ function showHits(hits, q){
   hits.forEach(function(row){box.appendChild(sugButton(row,"",function(){showResult(row,q,true);}));});
   window.scrollTo(0,0);
 }
+var LASTRESULT=null;
 function showResult(row, scanned, fromList){
   if(MODE==="info") infoRememberRecent(row);
+  LASTRESULT=row||null;
   show($("scan"),false);
   show($("out"),true);
   show($("multi"),false);
@@ -1407,12 +1413,15 @@ function showResult(row, scanned, fromList){
     return '<span class="e'+(hit?" hit":"")+'">'+esc(e)+"</span>";
   }).join("");
   $("r-ean").innerHTML=eh||"—";
+  pkFillSohRow(row);
   $("r-cat").textContent=row.cat||"—";
   $("r-grp").textContent=row.group||"—";
   $("r-bl2").textContent=row.line||"—";
   window.scrollTo(0,0);
 }
 function showNotFound(code){
+  LASTRESULT=null;
+  pkFillSohRow(null);
   show($("scan"),false);
   show($("out"),true);
   show($("multi"),false);
@@ -5644,7 +5653,7 @@ function selectedCsv(){
 
 
 var SCKEY="productInfo.count.v1", SCNAME="productInfo.count.by";
-var SC={sessions:[],sessionsBase:[],sessionsSavedAt:0,cur:"",view:"home",work:"count",mode:"scan",countMode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,lineLimit:80,impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,packSohInflight:null,packSohLoading:false,scrollPinAfterScan:false,lastScanSku:"",listUpdating:false,openGen:0,listGen:0,localMut:Object.create(null),sohMut:Object.create(null),createdLocal:[],deadSessions:Object.create(null),ackedAt:Object.create(null),busyRetryNo:"",openAbort:null,openProgressTimer:0,openProgressStartedAt:0,openProgressExpected:11000,openOverlayOn:false,openLoadingNo:"",openDownloadPhase:false,openPctShown:0,thinBarOwners:Object.create(null)};
+var SC={sessions:[],sessionsBase:[],sessionsSavedAt:0,cur:"",view:"home",work:"count",mode:"scan",countMode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,pkSohSnap:null,lineLimit:80,impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,packSohInflight:null,packSohLoading:false,scrollPinAfterScan:false,lastScanSku:"",listUpdating:false,openGen:0,listGen:0,localMut:Object.create(null),sohMut:Object.create(null),createdLocal:[],deadSessions:Object.create(null),ackedAt:Object.create(null),busyRetryNo:"",openAbort:null,openProgressTimer:0,openProgressStartedAt:0,openProgressExpected:11000,openOverlayOn:false,openLoadingNo:"",openDownloadPhase:false,openPctShown:0,thinBarOwners:Object.create(null)};
 var SC_PERSIST_MS=1200;
 var scLastScan="", scLastAt=0, scScanLock=false;
 var SC_C1H=["No","ItemNo FDA","EAN CODE Packaging","QTY","Location","EAN CODE","SKU","ItemDescription","Group","Check SKU","Check BarCode","TimeStamp"];
@@ -5718,6 +5727,117 @@ function scRebuildSohIndex(){
     CatalogCore.smartSearchApplySoh(SC.smartIndex, soh);
   }
 }
+/** Cache last opened session SOH for Price Check after the session is closed (in-memory only). */
+function scApplyPkSohSnap(payload){
+  if(!payload||!payload.soh||!payload.soh.length) return false;
+  var sess=payload.session||{};
+  var soh=payload.soh;
+  var lines=payload.lines||[];
+  var index=window.CatalogCore&&CatalogCore.buildSohLookupIndex
+    ?CatalogCore.buildSohLookupIndex(soh)
+    :null;
+  var countedMap=window.CatalogCore&&CatalogCore.stockCountCountedMap
+    ?CatalogCore.stockCountCountedMap(lines)
+    :null;
+  SC.pkSohSnap={
+    sessionNo:sess.sessionNo||"",
+    counter:sess.counterName||sess.counterCode||"",
+    sohAsOf:sess.sohAsOf||sess.countDate||"",
+    soh:soh,
+    index:index,
+    countedMap:countedMap,
+    savedAt:Date.now()
+  };
+  return true;
+}
+function scRefreshPkSohSnapFromSess(){
+  if(!SC.sess||!SC.sess.soh||!SC.sess.soh.length) return;
+  scApplyPkSohSnap({session:SC.sess, soh:SC.sess.soh, lines:SC.sess.lines||[]});
+}
+/** One-shot warm from IDB/memory cache (newest savedAt). Never on the scan path. */
+function scWarmPkSohSnap(){
+  if(SC.pkSohSnap&&SC.pkSohSnap.soh&&SC.pkSohSnap.soh.length) return;
+  if(!window.ScCache||!ScCache.getSessionPayloadCache) return;
+  try{
+    var cache=ScCache.getSessionPayloadCache();
+    var listP=typeof cache.list==="function"?cache.list():Promise.resolve([]);
+    Promise.resolve(listP).then(function(rows){
+      var pick=ScCache.pickNewestSessionCacheRow
+        ?ScCache.pickNewestSessionCacheRow(rows)
+        :null;
+      if(SC.sess&&SC.sess.soh&&SC.sess.soh.length) return;
+      if(!pick||!pick.payload) return;
+      if(scApplyPkSohSnap(pick.payload)) pkRefreshSohRowIfVisible();
+    }).catch(function(){});
+  }catch(e){}
+}
+/** Live open session SOH preferred; else last cached snap. Hide when neither has rows. */
+function pkSohSource(){
+  if(SC.sess){
+    if(SC.sess.soh&&SC.sess.soh.length){
+      return {
+        hasSessionSoh:true,
+        index:SC.sohIndex,
+        sessionNo:SC.sess.sessionNo||"",
+        counter:SC.sess.counterName||SC.sess.counterCode||"",
+        sohAsOf:SC.sess.sohAsOf||SC.sess.countDate||"",
+        countedOf:function(sku){ return scCountedOf(sku); }
+      };
+    }
+    return {hasSessionSoh:false};
+  }
+  var snap=SC.pkSohSnap;
+  if(snap&&snap.soh&&snap.soh.length){
+    return {
+      hasSessionSoh:true,
+      index:snap.index,
+      sessionNo:snap.sessionNo||"",
+      counter:snap.counter||"",
+      sohAsOf:snap.sohAsOf||"",
+      countedOf:function(sku){
+        var k=String(sku||"").trim().toUpperCase();
+        if(!k||!snap.countedMap) return 0;
+        return snap.countedMap[k]!=null?Number(snap.countedMap[k])||0:0;
+      }
+    };
+  }
+  return {hasSessionSoh:false};
+}
+function pkFillSohRow(row){
+  var el=$("r-soh-row"), box=$("r-soh");
+  if(!el||!box) return;
+  var src=pkSohSource();
+  if(!src.hasSessionSoh||!window.CatalogCore||!CatalogCore.priceCheckSohDisplay){
+    show(el,false); box.innerHTML=""; return;
+  }
+  var sohRow=null;
+  if(row&&CatalogCore.priceCheckFindSoh){
+    sohRow=CatalogCore.priceCheckFindSoh(src.index, row.sku, row.eans||[]);
+  }
+  var counted=row?src.countedOf(row.sku):0;
+  var disp=CatalogCore.priceCheckSohDisplay({
+    hasSessionSoh:true,
+    sohRow:sohRow,
+    counted:counted,
+    sessionNo:src.sessionNo,
+    counter:src.counter,
+    sohAsOf:src.sohAsOf
+  });
+  if(!disp){ show(el,false); box.innerHTML=""; return; }
+  var html=esc(disp.qtyText);
+  if(disp.countedText) html+='<span class="soh-counted">'+esc(disp.countedText)+'</span>';
+  if(disp.missingNote) html+='<span class="soh-miss">'+esc(disp.missingNote)+'</span>';
+  if(disp.metaLine) html+='<span class="soh-meta">'+esc(disp.metaLine)+'</span>';
+  box.innerHTML=html;
+  show(el,true);
+}
+function pkRefreshSohRowIfVisible(){
+  var out=$("out"), hit=$("card-hit");
+  if(!out||out.classList.contains("hidden")) return;
+  if(!hit||hit.classList.contains("hidden")) return;
+  if(!LASTRESULT) return;
+  pkFillSohRow(LASTRESULT);
+}
 function scEnsureSmartIndex(){return ensureSmartIndex();}
 /** Check-mode SOH: session rows, else Packing cache (incl. qty-map), else trigger fetch. */
 function scSmartSohRows(){
@@ -5757,6 +5877,7 @@ function scSetSession(session, soh, lines){
   if(!SC.sess){
     SC.sohIndex=null;
     SC.countedMap=null;
+    pkRefreshSohRowIfVisible();
     return;
   }
   SC.sess.soh=soh!=null?soh:(SC.sess.soh||[]);
@@ -5764,6 +5885,8 @@ function scSetSession(session, soh, lines){
   scNormSohBrands();
   scRebuildSohIndex();
   scRebuildCountedMap();
+  scRefreshPkSohSnapFromSess();
+  pkRefreshSohRowIfVisible();
 }
 function scCountedOf(sku){
   var k=String(sku||"").trim().toUpperCase();
@@ -5904,6 +6027,7 @@ function scRenderOver(){
 }
 function scInit(){
   scLoadStore();
+  scWarmPkSohSnap();
   if($("sc-loc")) $("sc-loc").value=SC.loc;
   fillDatalist($("sc-ctr-list"), pkFilterClosedFrom((pkCounters||[]).map(function(c){return (c.code?c.code+" · ":"")+c.name;})));
   $("sc-new").onclick=function(){scForm();};
@@ -7248,8 +7372,11 @@ function scSaveImport(){
   SC.pendingSoh=payload;
   scBumpSohMut(SC.sess.sessionNo);
   SC.sess.soh=rows; SC.sess.brands=brands.join(", "); SC.sess.countBrands=brands.join(", "); SC.sess.sohRows=rows.length; SC.sess.sohQty=rows.reduce(function(n,x){return n+x.qty;},0);
+  SC.sess.sohAsOf=asOf;
   scNormSohBrands();
   scRebuildSohIndex();
+  scRefreshPkSohSnapFromSess();
+  pkRefreshSohRowIfVisible();
   SC.imp=null; show($("sc-imap"),false);
   scPersist(true);
   toast("กำลังบันทึก "+rows.length+" รายการ…");

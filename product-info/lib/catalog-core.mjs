@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261127s";
+export var VERSION = "20261127t";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -1443,6 +1443,53 @@ export function findSohInIndex(index, sku, barcode) {
   if (!list || !list.length) return null;
   if (list.length === 1) return list[0];
   return null;
+}
+
+/**
+ * Price Check SOH lookup. Strips leading ticks / whitespace.
+ * When sku is non-empty: match by SKU ONLY (null if missing) — never barcode fallback
+ * (stock/tester often share one EAN). Barcode fallback only when sku is empty.
+ */
+export function priceCheckFindSoh(index, sku, barcodes) {
+  var su = stripLeadingTick(sku).toUpperCase();
+  if (su) return findSohInIndex(index, su, "");
+  var list = Array.isArray(barcodes) ? barcodes : barcodes ? [barcodes] : [];
+  var i;
+  for (i = 0; i < list.length; i++) {
+    var bu = stripLeadingTick(list[i]).toUpperCase();
+    if (!bu) continue;
+    var hit = findSohInIndex(index, "", bu);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/**
+ * Build display model for the Price Check SOH row.
+ * Returns null when no session SOH is available (caller hides the row).
+ */
+export function priceCheckSohDisplay(opts) {
+  opts = opts || {};
+  if (!opts.hasSessionSoh) return null;
+  var found = !!opts.sohRow;
+  var qty = found ? Number(opts.sohRow.qty) : NaN;
+  if (found && !isFinite(qty)) qty = 0;
+  var counted = Number(opts.counted);
+  if (!isFinite(counted)) counted = 0;
+  var sessionNo = String(opts.sessionNo || "").trim();
+  var counter = String(opts.counter || "").trim();
+  var asOf = String(opts.sohAsOf || "").trim();
+  var metaParts = [];
+  if (sessionNo) metaParts.push(sessionNo);
+  if (counter) metaParts.push(counter);
+  if (asOf) metaParts.push("ณ " + asOf);
+  return {
+    found: found,
+    qtyText: found ? String(qty) : "—",
+    missingNote: found ? "" : "ไม่อยู่ใน SOH",
+    countedText: counted > 0 ? "นับแล้ว " + counted : "",
+    metaLine: metaParts.join(" · "),
+  };
 }
 
 /**
@@ -4336,6 +4383,8 @@ if (typeof window !== "undefined") {
     parseStockCountSohAoa: parseStockCountSohAoa,
     buildSohLookupIndex: buildSohLookupIndex,
     findSohInIndex: findSohInIndex,
+    priceCheckFindSoh: priceCheckFindSoh,
+    priceCheckSohDisplay: priceCheckSohDisplay,
     stockCountCountedMap: stockCountCountedMap,
     stockCountApplyCountedDelta: stockCountApplyCountedDelta,
     formatStockCountSohStatus: formatStockCountSohStatus,
