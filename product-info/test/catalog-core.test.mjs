@@ -45,6 +45,12 @@ import {
   findSohInIndex,
   priceCheckFindSoh,
   priceCheckSohDisplay,
+  parseSessionSortMs,
+  pickNewestSohSession,
+  sohCacheIsFresh,
+  formatRootPriceCheckSoh,
+  slimSessionSohCache,
+  ROOT_SOH_CACHE_MAX_AGE_MS,
   fixedWindowThrottleAction,
   stockCountFlushNeedsRetry,
   stockCountBrandPassesFilter,
@@ -193,7 +199,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261127t");
+  assert.equal(VERSION, "20261127u");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -2150,7 +2156,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261127t");
+  assert.equal(VERSION, "20261127u");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -2524,7 +2530,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261127t");
+  assert.equal(VERSION, "20261127u");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
@@ -2619,4 +2625,85 @@ test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more",
   assert.match(text400, /\.\.\.\+\d+ more/);
   assert.match(text400, /Total 400 SKU \/ 400 pcs/);
   assert.match(text400, /^PK-BIG BOX 1\/1\n/);
+});
+
+test("root SOH: pickNewestSohSession + cache freshness + format", () => {
+  assert.ok(parseSessionSortMs("02/12/2026") > parseSessionSortMs("01/12/2026"));
+  assert.ok(parseSessionSortMs("02/12/2026 14:00") > parseSessionSortMs("02/12/2026 08:00"));
+  assert.equal(parseSessionSortMs(""), 0);
+
+  var picked = pickNewestSohSession([
+    { sessionNo: "SC-OLD", sohRows: 10, countDate: "01/12/2026", updated: "2026-12-01T10:00:00Z" },
+    { sessionNo: "SC-261201-003", sohRows: 543, countDate: "02/12/2026", counterName: "WHS", updated: "2026-12-02T08:00:00Z" },
+    { sessionNo: "SC-EMPTY", sohRows: 0, countDate: "03/12/2026" },
+    { sessionNo: "SC-DEL", sohRows: 99, countDate: "04/12/2026", deleted: true },
+    { sessionNo: "SC-SAME-DAY", sohRows: 20, countDate: "02/12/2026", updated: "2026-12-02T07:00:00Z" },
+  ]);
+  assert.equal(picked.sessionNo, "SC-261201-003");
+
+  var sameDay = pickNewestSohSession([
+    { sessionNo: "SC-A", sohRows: 5, countDate: "02/12/2026", updated: "2026-12-02T07:00:00Z" },
+    { sessionNo: "SC-B", sohRows: 5, countDate: "02/12/2026", updated: "2026-12-02T09:00:00Z" },
+  ]);
+  assert.equal(sameDay.sessionNo, "SC-B");
+
+  assert.equal(pickNewestSohSession([{ sessionNo: "X", sohRows: 0 }]), null);
+  assert.equal(pickNewestSohSession([]), null);
+
+  var now = 1_000_000;
+  assert.equal(ROOT_SOH_CACHE_MAX_AGE_MS, 10 * 60 * 1000);
+  assert.equal(sohCacheIsFresh(now - 60_000, now), true);
+  assert.equal(sohCacheIsFresh(now - 11 * 60_000, now), false);
+  assert.equal(sohCacheIsFresh(0, now), false);
+  assert.equal(sohCacheIsFresh(now - 1000, now, 500), false);
+
+  var load = formatRootPriceCheckSoh({ loading: true });
+  assert.equal(load.state, "loading");
+  assert.match(load.qtyLine, /กำลังโหลดยอด/);
+  assert.equal(formatRootPriceCheckSoh({ hasSessionSoh: false }), null);
+  var hit = formatRootPriceCheckSoh({
+    hasSessionSoh: true,
+    sohRow: { sku: "A", qty: 12 },
+    sessionNo: "SC-261201-003",
+    counter: "WHS",
+    sohAsOf: "02/12/2026",
+  });
+  assert.equal(hit.state, "found");
+  assert.equal(hit.qty, 12);
+  assert.equal(hit.qtyLine, "คงเหลือ 12 ชิ้น");
+  assert.equal(hit.metaLine, "SC-261201-003 · WHS · ณ 02/12/2026");
+  var miss = formatRootPriceCheckSoh({
+    hasSessionSoh: true,
+    sohRow: null,
+    sessionNo: "SC-261201-003",
+    counter: "WHS",
+    sohAsOf: "02/12/2026",
+  });
+  assert.equal(miss.state, "missing");
+  assert.match(miss.qtyLine, /ไม่อยู่ใน SOH/);
+
+  var slim = slimSessionSohCache(
+    {
+      ok: true,
+      session: {
+        sessionNo: "SC-261201-003",
+        counterName: "WHS",
+        sohAsOf: "02/12/2026",
+      },
+      soh: [
+        { sku: "L3720002", barcode: "3360374507206", qty: 8, desc: "EDT" },
+        { sku: "X", qty: 1 },
+      ],
+      lines: [{ sku: "L3720002", qty: 1 }, { sku: "Y", qty: 2 }],
+    },
+    12345
+  );
+  assert.equal(slim.savedAt, 12345);
+  assert.equal(slim.sessionNo, "SC-261201-003");
+  assert.equal(slim.counter, "WHS");
+  assert.equal(slim.sohAsOf, "02/12/2026");
+  assert.equal(slim.soh.length, 2);
+  assert.equal(slim.lines, undefined);
+  assert.equal(slimSessionSohCache({ ok: true, soh: [] }), null);
+  assert.equal(slimSessionSohCache({ ok: false, soh: [{ sku: "A", qty: 1 }] }), null);
 });

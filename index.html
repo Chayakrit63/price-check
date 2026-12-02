@@ -93,6 +93,11 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .new small{font-size:22px}
 .save{color:#2e7d32;font-size:14px;margin-top:8px}
 .meta{margin-top:18px;border-top:1px dashed #e3cfae;padding-top:12px;font-size:11.5px;color:#9a8670;font-weight:300;word-break:break-all}
+.soh-block{margin-top:10px;font-size:13px;color:#5a3a30;font-weight:400;line-height:1.4}
+.soh-block.hidden{display:none}
+.soh-block .soh-qty b{font-weight:500;color:#2a1a17}
+.soh-block .soh-meta{display:block;font-size:11px;color:#9a8670;font-weight:300;margin-top:3px;line-height:1.35}
+.soh-block.loading{font-size:11.5px;color:#9a8670;font-weight:300}
 .btn{margin:0 22px 28px;background:#8b0f14;color:#fff;text-align:center;border-radius:14px;padding:15px;font:400 16px Prompt;border:0;width:calc(100% - 44px);cursor:pointer;display:block}
 .nf .mark{width:54px;height:54px;border:1.5px solid #d8c29c;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:4px auto 14px;font-family:"Bodoni Moda",serif;font-size:28px;color:#8b0f14;line-height:1}
 .nf .br{letter-spacing:2px}
@@ -166,6 +171,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
     </div>
     <div class="ask hidden" id="r-ask">สอบถามหัวหน้างาน<i>Please ask supervisor</i></div>
     <div class="meta" id="r-meta"></div>
+    <div class="soh-block hidden" id="r-soh" aria-live="polite"></div>
   </div>
   <div class="card nf hidden" id="card-miss">
     <div class="mark">×</div>
@@ -178,9 +184,10 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<script type="module" src="product-info/lib/cam-scan.mjs?v=20261124a"></script>
+<script type="module" src="product-info/lib/catalog-core.mjs?v=20261127u"></script>
+<script type="module" src="product-info/lib/cam-scan.mjs?v=20261127u"></script>
 <script>
-var APP_VER="20261124a";
+var APP_VER="20261127u";
 var SAMPLE = {updated:"16/11/2026",count:603,rows:[
   ["L3720002","CACHAREL ANAIS ANAIS EDT 50ML","ANAIS ANAIS EDT","CACHAREL","50 ML",2500,800,0.68,"3360374507206","3360374507206"],
   ["S0960303","RALPH LAUREN RALPH EDT 100ML FEMALE","RALPH EDT","RALPH LAUREN","100 ML",3550,1200,0.6619718309859155,"NOT FOUND",""]
@@ -199,7 +206,13 @@ var decoding = false;
 
 function $(id){return document.getElementById(id);}
 var API="https://script.google.com/macros/s/AKfycbwraU4L3FMUtv_AHniqAD9c9LMzPCIhIaMeieEAY1sGmTx9qignMBtoNAm1vkHtZEJ0ow/exec";
+/** Stock Count sessions live on the product-info Apps Script (not the catalog API). */
+var SC_API="https://script.google.com/macros/s/AKfycbwk305ikcfnVjLh4JbCRdgKUZI2W5FDYt0rxt1aQqF0IhrQgtLKO_3Ggg5gXePFEg/exec";
 var STORE="priceCheck.catalog.v1";
+var SOH_STORE="priceCheck.scSoh.v1";
+var SOH_MAX_AGE_MS=10*60*1000;
+var ROOT_SOH={loading:false, ready:false, failed:false, index:null, meta:null, inflight:null};
+var LASTRESULT=null;
 var camOk=false;
 var camPaused=false;
 var torchOn=false;
@@ -520,10 +533,178 @@ function stopLoop(){ /* CamScan owns the decode loop */ }
 function showScan(){
   show($("out"),false);
   show($("scan"),true);
+  LASTRESULT=null;
+  fillRootSoh(null);
   if(camOk) resumeCam();
   else showPhotoUi();
 }
+function scApiGet(params){
+  var qs=Object.keys(params).map(function(k){
+    return encodeURIComponent(k)+"="+encodeURIComponent(params[k]==null?"":params[k]);
+  }).join("&");
+  var url=SC_API+"?"+qs;
+  return fetch(url,{cache:"no-store",redirect:"follow"}).then(function(r){
+    if(!r.ok) throw new Error("http "+r.status);
+    return r.json();
+  }).catch(function(){
+    return new Promise(function(resolve,reject){
+      var name="pcSc"+Date.now();
+      var s=document.createElement("script");
+      var t=setTimeout(function(){cleanup();reject(new Error("timeout"));},20000);
+      function cleanup(){clearTimeout(t);try{delete window[name];}catch(e){window[name]=undefined;}if(s.parentNode)s.parentNode.removeChild(s);}
+      window[name]=function(data){cleanup();resolve(data);};
+      s.onerror=function(){cleanup();reject(new Error("jsonp"));};
+      s.src=url+(url.indexOf("?")>=0?"&":"?")+"callback="+name;
+      document.head.appendChild(s);
+    });
+  });
+}
+function readSohStore(){
+  try{
+    var s=localStorage.getItem(SOH_STORE);
+    if(!s) return null;
+    var d=JSON.parse(s);
+    if(d&&Array.isArray(d.soh)&&d.soh.length) return d;
+  }catch(e){}
+  return null;
+}
+function writeSohStore(payload){
+  try{localStorage.setItem(SOH_STORE,JSON.stringify(payload));}catch(e){}
+}
+function applyRootSohCache(payload){
+  if(!payload||!payload.soh||!payload.soh.length){
+    ROOT_SOH.ready=false; ROOT_SOH.index=null; ROOT_SOH.meta=null;
+    return false;
+  }
+  var index=window.CatalogCore&&CatalogCore.buildSohLookupIndex
+    ?CatalogCore.buildSohLookupIndex(payload.soh)
+    :null;
+  ROOT_SOH.index=index;
+  ROOT_SOH.meta={
+    sessionNo:payload.sessionNo||"",
+    counter:payload.counter||"",
+    sohAsOf:payload.sohAsOf||""
+  };
+  ROOT_SOH.ready=!!index;
+  ROOT_SOH.failed=false;
+  return ROOT_SOH.ready;
+}
+function fillRootSoh(row){
+  var el=$("r-soh"); if(!el) return;
+  function paint(disp){
+    if(!disp){ el.className="soh-block hidden"; el.innerHTML=""; return; }
+    if(disp.state==="loading"){
+      el.className="soh-block loading";
+      el.textContent=disp.qtyLine||"กำลังโหลดยอด…";
+      return;
+    }
+    var html="";
+    if(disp.state==="found"&&disp.qty!=null){
+      html='<span class="soh-qty">คงเหลือ <b>'+esc(String(disp.qty))+'</b> ชิ้น</span>';
+    }else{
+      html='<span class="soh-qty">'+esc(disp.qtyLine||"คงเหลือ — (ไม่อยู่ใน SOH)")+'</span>';
+    }
+    if(disp.metaLine) html+='<span class="soh-meta">'+esc(disp.metaLine)+'</span>';
+    el.className="soh-block";
+    el.innerHTML=html;
+  }
+  var fmt=window.CatalogCore&&CatalogCore.formatRootPriceCheckSoh;
+  if(!fmt){ paint(null); return; }
+  if(ROOT_SOH.ready&&ROOT_SOH.index&&ROOT_SOH.meta){
+    var sohRow=null;
+    if(row&&CatalogCore.priceCheckFindSoh){
+      sohRow=CatalogCore.priceCheckFindSoh(ROOT_SOH.index, row.sku, []);
+    }
+    paint(fmt({
+      hasSessionSoh:true,
+      sohRow:sohRow,
+      sessionNo:ROOT_SOH.meta.sessionNo,
+      counter:ROOT_SOH.meta.counter,
+      sohAsOf:ROOT_SOH.meta.sohAsOf
+    }));
+    return;
+  }
+  if(ROOT_SOH.loading){ paint(fmt({loading:true})); return; }
+  paint(null);
+}
+function refreshRootSohIfVisible(){
+  var out=$("out"), hit=$("card-hit");
+  if(!out||out.classList.contains("hidden")) return;
+  if(!hit||hit.classList.contains("hidden")) return;
+  if(!LASTRESULT) return;
+  fillRootSoh(LASTRESULT);
+}
+function fetchRootSoh(force){
+  if(ROOT_SOH.inflight) return ROOT_SOH.inflight;
+  var cached=readSohStore();
+  var fresh=window.CatalogCore&&CatalogCore.sohCacheIsFresh
+    ?CatalogCore.sohCacheIsFresh(cached&&cached.savedAt, Date.now(), SOH_MAX_AGE_MS)
+    :(cached&&cached.savedAt&&(Date.now()-cached.savedAt)<SOH_MAX_AGE_MS);
+  if(cached&&!ROOT_SOH.ready) applyRootSohCache(cached);
+  if(cached&&fresh&&!force){
+    refreshRootSohIfVisible();
+    return Promise.resolve(cached);
+  }
+  ROOT_SOH.loading=true;
+  if(!ROOT_SOH.ready) refreshRootSohIfVisible();
+  ROOT_SOH.inflight=scApiGet({api:"sessions",q:"",limit:80}).then(function(listRes){
+    var sessions=(listRes&&listRes.sessions)||[];
+    var pick=window.CatalogCore&&CatalogCore.pickNewestSohSession
+      ?CatalogCore.pickNewestSohSession(sessions)
+      :null;
+    if(!pick||!pick.sessionNo) throw new Error("no soh session");
+    return scApiGet({api:"session",no:pick.sessionNo}).then(function(sessRes){
+      var slim=window.CatalogCore&&CatalogCore.slimSessionSohCache
+        ?CatalogCore.slimSessionSohCache(sessRes, Date.now())
+        :null;
+      if(!slim){
+        // Fallback slim without CatalogCore
+        var soh=(sessRes&&sessRes.soh)||[];
+        var sess=(sessRes&&sessRes.session)||{};
+        if(!soh.length) throw new Error("empty soh");
+        slim={
+          savedAt:Date.now(),
+          sessionNo:sess.sessionNo||pick.sessionNo||"",
+          counter:sess.counterName||sess.counterCode||pick.counterName||pick.counterCode||"",
+          sohAsOf:sess.sohAsOf||sess.countDate||pick.countDate||"",
+          soh:soh
+        };
+      }
+      // Prefer list meta for as-of / counter when session payload omits them
+      if(!slim.counter) slim.counter=pick.counterName||pick.counterCode||"";
+      if(!slim.sohAsOf) slim.sohAsOf=pick.sohAsOf||pick.countDate||"";
+      writeSohStore(slim);
+      applyRootSohCache(slim);
+      ROOT_SOH.loading=false;
+      ROOT_SOH.failed=false;
+      refreshRootSohIfVisible();
+      return slim;
+    });
+  }).catch(function(err){
+    ROOT_SOH.loading=false;
+    if(!ROOT_SOH.ready){
+      ROOT_SOH.failed=true;
+      refreshRootSohIfVisible();
+    }
+    return null;
+  }).then(function(v){
+    ROOT_SOH.inflight=null;
+    return v;
+  });
+  return ROOT_SOH.inflight;
+}
+function warmRootSoh(attempt){
+  attempt=attempt||0;
+  if(!window.CatalogCore||!CatalogCore.pickNewestSohSession){
+    if(attempt<25) setTimeout(function(){ warmRootSoh(attempt+1); }, 120);
+    return;
+  }
+  var run=function(){ fetchRootSoh(false); };
+  if(typeof requestIdleCallback==="function") requestIdleCallback(run,{timeout:2500});
+  else setTimeout(run, 200);
+}
 function showResult(row, scanned){
+  LASTRESULT=row||null;
   show($("scan"),false);
   show($("out"),true);
   show($("card-hit"),true);
@@ -550,9 +731,12 @@ function showResult(row, scanned){
   }
   var bc=row.barcode&&row.barcode.toUpperCase()!=="NOT FOUND"?row.barcode:"—";
   $("r-meta").textContent="SKU "+row.sku+" · Barcode "+bc;
+  fillRootSoh(row);
   window.scrollTo(0,0);
 }
 function showNotFound(code){
+  LASTRESULT=null;
+  fillRootSoh(null);
   show($("scan"),false);
   show($("out"),true);
   show($("card-hit"),false);
@@ -799,6 +983,7 @@ function reloadCatalog(){
     writeStore(data);
     onCat(data);
   }, onCatFail);
+  fetchRootSoh(true);
 }
 $("go").onclick=searchManual;
 $("q").addEventListener("input",onQueryInput);
@@ -862,7 +1047,14 @@ document.addEventListener("visibilitychange",function(){
   if(!$("scan").classList.contains("hidden")&&camOk&&!scanning&&!starting&&!decoding) resumeCam();
 });
 setTimeout(function(){ if(window.CamScan&&CamScan.warmUp) CamScan.warmUp(); }, 0);
-window.__pc={lookup:lookup,showResult:showResult,showNotFound:showNotFound,startCam:startCam,reloadCatalog:reloadCatalog,decodeImage:decodeImage,openCapture:openCapture,showPhotoUi:showPhotoUi,suggest:suggest,runSuggest:runSuggest,hideSug:hideSug,onCat:onCat};
+window.__pc={lookup:lookup,showResult:showResult,showNotFound:showNotFound,startCam:startCam,reloadCatalog:reloadCatalog,decodeImage:decodeImage,openCapture:openCapture,showPhotoUi:showPhotoUi,suggest:suggest,runSuggest:runSuggest,hideSug:hideSug,onCat:onCat,fetchRootSoh:fetchRootSoh};
 loadCatalog();
+(function bootRootSoh(){
+  var cached=readSohStore();
+  if(cached) applyRootSohCache(cached);
+  // Wait briefly for CatalogCore module; fetch never blocks scan/catalog
+  setTimeout(warmRootSoh, 0);
+  setTimeout(function(){ if(!ROOT_SOH.ready&&!ROOT_SOH.inflight) warmRootSoh(); }, 800);
+})();
 </script>
 </body></html>
