@@ -85,7 +85,17 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .br{font-family:"Bodoni Moda",serif;color:#8b0f14;letter-spacing:4px;font-size:17px;font-weight:600}
 .nm{font-size:16px;margin:10px 0 4px;color:#2a1a17;line-height:1.4}
 .sz{display:inline-block;background:#f1e3cf;color:#8b0f14;border-radius:20px;padding:3px 14px;font-size:13px;margin-top:6px}
-.sz.hidden,.badge.hidden,.save.hidden{display:none}
+.type-badge{display:inline-block;background:#5a3a30;color:#f1e3cf;border-radius:20px;padding:3px 12px;font-size:12px;margin:8px 4px 0;font-weight:400;letter-spacing:.5px}
+.master-note{margin-top:14px;font-size:13px;color:#8b0f14;font-weight:400;line-height:1.45}
+.master-note i{display:block;font-family:"Cormorant Garamond",serif;font-style:italic;font-size:15px;color:#5a3a30;margin-top:4px;font-weight:300}
+.nf-sugs{margin:14px 0 4px;text-align:left}
+.nf-sugs .lab{font-size:11.5px;color:#9a8670;font-weight:300;margin:0 0 8px}
+.nf-sug{display:block;width:100%;text-align:left;background:#faf4ea;border:1px solid #e3cfae;border-radius:12px;padding:10px 12px;margin:0 0 8px;font:400 13.5px Prompt;color:#2a1a17;cursor:pointer}
+.nf-sug:active{background:#f1e3cf}
+.nf-sug .t{font-family:"Bodoni Moda",serif;color:#8b0f14;font-size:12px;letter-spacing:1px}
+.nf-sug .n{margin-top:2px;line-height:1.35}
+.nf-sug .m{margin-top:3px;font-size:11.5px;color:#9a8670;font-weight:300;word-break:break-all}
+.sz.hidden,.badge.hidden,.save.hidden,.type-badge.hidden,.master-note.hidden,.nf-sugs.hidden{display:none}
 .badge{display:inline-block;margin-top:22px;background:#c0262d;color:#fff;font-family:"Bodoni Moda",serif;font-size:30px;font-weight:600;padding:6px 22px;border-radius:40px}
 .old{margin-top:18px;color:#9a8670;font-size:15px}
 .old s{color:#9a8670}
@@ -105,7 +115,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .nf .nm{color:#9a8670;font-family:"Cormorant Garamond",serif;font-style:italic;font-size:20px;margin:4px 0 16px}
 .nf-code{display:inline-block;background:#f1e3cf;color:#2a1a17;border-radius:12px;padding:8px 14px;font-size:14px;font-weight:400;word-break:break-all;max-width:100%}
 .nf-help{font-weight:300;font-size:13.5px;color:#5a3a30;line-height:1.55;margin:16px 0 4px}
-#scan.hidden,#out.hidden,#card-hit.hidden,#card-miss.hidden,#r-price.hidden,#r-ask.hidden,.hidden{display:none}
+#scan.hidden,#out.hidden,#card-hit.hidden,#card-miss.hidden,#r-price.hidden,#r-ask.hidden,#r-type.hidden,#r-master-note.hidden,#m-sugs.hidden,.hidden{display:none}
 .spin{width:28px;height:28px;border:2px solid rgba(241,227,207,.25);border-top-color:#d8c29c;border-radius:50%;animation:spin .8s linear infinite;margin-bottom:14px}
 @keyframes spin{to{transform:rotate(360deg)}}
 </style>
@@ -163,6 +173,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
     <div class="br" id="r-brand"></div>
     <div class="nm" id="r-name"></div>
     <div class="sz" id="r-size"></div>
+    <div class="type-badge hidden" id="r-type"></div>
     <div id="r-price">
       <div><div class="badge" id="r-badge"></div></div>
       <div class="old" id="r-old">ราคาปกติ <s id="r-rsp"></s></div>
@@ -171,24 +182,26 @@ body{padding-bottom:env(safe-area-inset-bottom)}
       <div class="save" id="r-save"></div>
     </div>
     <div class="ask hidden" id="r-ask">สอบถามหัวหน้างาน<i>Please ask supervisor</i></div>
+    <div class="master-note hidden" id="r-master-note">ไม่มีในราคาขาย · Not on sale price list — กรุณาตรวจสอบกับหัวหน้างาน</div>
     <div class="meta" id="r-meta"></div>
     <div class="soh-block hidden" id="r-soh" aria-live="polite"></div>
   </div>
   <div class="card nf hidden" id="card-miss">
-    <div class="mark">×</div>
-    <div class="br">ไม่พบสินค้า</div>
-    <div class="nm">Not found</div>
+    <div class="mark" id="m-mark">×</div>
+    <div class="br" id="m-title">ไม่พบสินค้า</div>
+    <div class="nm" id="m-sub">Not found</div>
     <div class="nf-code" id="m-code"></div>
-    <p class="nf-help">กรุณาตรวจสอบกับหัวหน้างาน<br>Please check with a supervisor</p>
+    <p class="nf-help" id="m-help">กรุณาตรวจสอบกับหัวหน้างาน<br>Please check with a supervisor</p>
+    <div class="nf-sugs hidden" id="m-sugs"></div>
   </div>
   <button type="button" class="btn" id="next">📷 สแกนชิ้นต่อไป · Scan next</button>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<script type="module" src="product-info/lib/catalog-core.mjs?v=20261127v"></script>
-<script type="module" src="product-info/lib/cam-scan.mjs?v=20261127v"></script>
+<script type="module" src="product-info/lib/catalog-core.mjs?v=20261127w"></script>
+<script type="module" src="product-info/lib/cam-scan.mjs?v=20261127w"></script>
 <script>
-var APP_VER="20261127v";
+var APP_VER="20261127w";
 var SAMPLE = {updated:"16/11/2026",count:603,rows:[
   ["L3720002","CACHAREL ANAIS ANAIS EDT 50ML","ANAIS ANAIS EDT","CACHAREL","50 ML",2500,800,0.68,"3360374507206","3360374507206"],
   ["S0960303","RALPH LAUREN RALPH EDT 100ML FEMALE","RALPH EDT","RALPH LAUREN","100 ML",3550,1200,0.6619718309859155,"NOT FOUND",""]
@@ -214,6 +227,10 @@ var SOH_STORE="priceCheck.scSoh.v1";
 var SOH_MAX_AGE_MS=10*60*1000;
 var ROOT_SOH={loading:false, ready:false, failed:false, index:null, meta:null, inflight:null};
 var LASTRESULT=null;
+var PENDING_CODE=null;
+var IM_STORE="priceCheck.itemMaster.v1";
+var IM_TTL_MS=6*60*60*1000;
+var IM={loaded:false, loading:false, index:null, inflight:null, pendingCodes:[]};
 var camOk=false;
 var camPaused=false;
 var torchOn=false;
@@ -278,6 +295,12 @@ function addKey(k,row){
   if(!k||k==="NOTFOUND"||k==="NOT_FOUND") return;
   if(!INDEX[k]) INDEX[k]=row;
 }
+function addBarcodeKeys(code, row){
+  var keys=window.CatalogCore&&CatalogCore.barcodeIndexKeys
+    ?CatalogCore.barcodeIndexKeys(code)
+    :[code];
+  keys.forEach(function(k){ addKey(k, row); });
+}
 var CATALOG = [];
 function buildIndex(data){
   INDEX={};
@@ -290,10 +313,11 @@ function buildIndex(data){
     addKey(row.sku,row);
     var all=String(row.all||"").split(",");
     all.push(row.barcode);
-    all.forEach(function(b){addKey(b,row);});
+    all.forEach(function(b){addBarcodeKeys(b,row);});
   });
 }
 function variants(code){
+  if(window.CatalogCore&&CatalogCore.barcodeLookupKeys) return CatalogCore.barcodeLookupKeys(code);
   var c=norm(code);
   if(!c) return [];
   var out=[c];
@@ -304,6 +328,10 @@ function variants(code){
   return list;
 }
 function findExact(code){
+  var c=norm(code);
+  if(!c) return null;
+  var direct=INDEX[c.toUpperCase()];
+  if(direct) return direct;
   var list=variants(code);
   for(var i=0;i<list.length;i++){
     var hit=INDEX[list[i].toUpperCase()];
@@ -312,6 +340,7 @@ function findExact(code){
   return null;
 }
 function skuToken(tok){
+  if(window.CatalogCore&&CatalogCore.isSkuLikeToken) return CatalogCore.isSkuLikeToken(tok);
   tok=String(tok||"").trim();
   if(!/^[A-Za-z0-9][A-Za-z0-9\-]{3,19}$/.test(tok)) return false;
   if(!/[A-Za-z]/.test(tok)) return false;
@@ -537,13 +566,125 @@ function onPhotoFile(ev){
     showPhotoUi("อ่านบาร์โค้ดไม่ได้ ลองถ่ายใกล้ๆ ให้ชัด หรือพิมพ์รหัส");
   });
 }
+function readImStore(){
+  try{
+    var s=localStorage.getItem(IM_STORE);
+    if(!s) return null;
+    var d=JSON.parse(s);
+    if(d&&Array.isArray(d.rows)&&d.rows.length) return d;
+  }catch(e){}
+  return null;
+}
+function writeImStore(payload){
+  try{localStorage.setItem(IM_STORE,JSON.stringify(payload));}catch(e){}
+}
+function applyImCache(payload){
+  if(!payload||!payload.rows||!payload.rows.length) return false;
+  if(window.CatalogCore&&CatalogCore.buildItemMasterIndex){
+    IM.index=CatalogCore.buildItemMasterIndex(payload.rows);
+  }else IM.index=null;
+  IM.loaded=!!(IM.index&&IM.index.byKey);
+  return IM.loaded;
+}
+function lookupItemMaster(code){
+  if(!IM.loaded||!IM.index||!window.CatalogCore||!CatalogCore.findInItemMasterIndex) return null;
+  var list=candidates(code);
+  for(var i=0;i<list.length;i++){
+    var hit=CatalogCore.findInItemMasterIndex(IM.index, list[i]);
+    if(hit) return hit;
+  }
+  return null;
+}
+function fetchItemMaster(force){
+  if(IM.inflight) return IM.inflight;
+  var cached=readImStore();
+  var fresh=window.CatalogCore&&CatalogCore.itemMasterCacheIsFresh
+    ?CatalogCore.itemMasterCacheIsFresh(cached&&cached.savedAt, Date.now(), IM_TTL_MS)
+    :(cached&&cached.savedAt&&(Date.now()-cached.savedAt)<IM_TTL_MS);
+  if(cached&&!IM.loaded) applyImCache(cached);
+  if(cached&&fresh&&!force&&IM.loaded) return Promise.resolve(cached);
+  IM.loading=true;
+  IM.inflight=scApiGet({api:"catalog"}).then(function(data){
+    if(!data||!data.rows||!data.rows.length) throw new Error("bad item master");
+    var payload={savedAt:Date.now(), count:data.count||data.rows.length, updated:data.updated||"", rows:data.rows};
+    writeImStore(payload);
+    applyImCache(payload);
+    IM.loading=false;
+    var pending=IM.pendingCodes.slice(); IM.pendingCodes=[];
+    pending.forEach(function(code){ resolveAndShow(code, {fromImRetry:true}); });
+    return payload;
+  }).catch(function(){
+    IM.loading=false;
+    return null;
+  }).then(function(v){ IM.inflight=null; return v; });
+  return IM.inflight;
+}
+function warmItemMaster(){
+  var run=function(){ fetchItemMaster(false); };
+  if(typeof requestIdleCallback==="function") requestIdleCallback(run,{timeout:4000});
+  else setTimeout(run, 900);
+}
+function resolveAndShow(text, opts){
+  opts=opts||{};
+  text=String(text||"").trim();
+  if(!text) return;
+  if(!catLoaded){
+    PENDING_CODE=text;
+    showMissState({
+      mark:"…",
+      title:"กำลังโหลดข้อมูล…",
+      sub:"Loading catalog",
+      code:text,
+      help:"รอสักครู่ ระบบจะค้นหาให้อัตโนมัติเมื่อโหลดเสร็จ<br>Please wait — search retries when catalog is ready",
+      sugs:[]
+    });
+    return;
+  }
+  var hit=lookup(text);
+  if(hit){
+    showResult(hit, text);
+    if(!opts.skipLog) logScan(text, hit.sku||"");
+    return;
+  }
+  var cands=candidates(text);
+  var hasProd=window.CatalogCore&&CatalogCore.hasProductCodeCandidate
+    ?CatalogCore.hasProductCodeCandidate(cands)
+    :cands.some(function(c){return skuToken(c)||/^\d{8,}$/.test(norm(c));});
+  var urlLike=window.CatalogCore&&CatalogCore.isUrlLikeScan
+    ?CatalogCore.isUrlLikeScan(text)
+    :/^https?:\/\//i.test(text);
+  if((urlLike||(!hasProd&&/^[a-z][a-z0-9+.-]*:\/\//i.test(text)))&&!hasProd){
+    showMissState({
+      mark:"×",
+      title:"QR นี้ไม่ใช่รหัสสินค้า",
+      sub:"This QR is not a product code",
+      code:text,
+      help:"กรุณาสแกนบาร์โค้ดหรือ SKU สินค้า<br>Please scan a product barcode or SKU",
+      sugs:[]
+    });
+    if(!opts.skipLog) logScan(text, "");
+    return;
+  }
+  var master=lookupItemMaster(text);
+  if(master){
+    showResult(master, text);
+    if(!opts.skipLog) logScan(text, ""); // Found=NO — keep log columns unchanged
+    return;
+  }
+  if(!IM.loaded&&!opts.fromImRetry){
+    if(IM.pendingCodes.indexOf(text)<0) IM.pendingCodes.push(text);
+    fetchItemMaster(false);
+  }
+  var close=window.CatalogCore&&CatalogCore.priceCheckCloseMatches
+    ?CatalogCore.priceCheckCloseMatches(text, CATALOG, {limit:5})
+    :[];
+  showNotFound(text, close);
+  if(!opts.skipLog) logScan(text, "");
+}
 function applyDecoded(text){
   lastKey=norm(text).toUpperCase(); lastAt=Date.now();
   vibrate(); beep();
-  var hit=lookup(text);
-  if(hit) showResult(hit, text);
-  else showNotFound(text);
-  logScan(text, hit?hit.sku:"");
+  resolveAndShow(text);
 }
 function onScanFromCam(text){
   text=String(text||"").trim();
@@ -739,6 +880,14 @@ function warmRootSoh(attempt){
   if(typeof requestIdleCallback==="function") requestIdleCallback(run,{timeout:2500});
   else setTimeout(run, 200);
 }
+function typeBadgeLabel(t){
+  t=String(t||"").toUpperCase();
+  if(t==="TESTER") return "Tester";
+  if(t==="GWPS"||t==="GWP") return "GWP";
+  if(t==="OTH"||t==="OTHER") return "Other";
+  if(t==="STOCK") return "Stock";
+  return t||"Stock";
+}
 function showResult(row, scanned){
   LASTRESULT=row||null;
   show($("scan"),false);
@@ -749,10 +898,18 @@ function showResult(row, scanned){
   $("r-name").textContent=row.name||row.desc||"";
   if(row.size){$("r-size").textContent=row.size;show($("r-size"),true);}
   else show($("r-size"),false);
-  var noPrice=!(Number(row.rsp)>0)||!(Number(row.disc)>0);
-  show($("r-price"),!noPrice);
-  show($("r-ask"),noPrice);
-  if(!noPrice){
+  var fromMaster=!!row.fromMaster;
+  var typeEl=$("r-type");
+  if(fromMaster&&row.type){
+    typeEl.textContent=typeBadgeLabel(row.type);
+    show(typeEl,true);
+  }else show(typeEl,false);
+  var note=$("r-master-note");
+  show(note, fromMaster);
+  var noPrice=fromMaster||!(Number(row.rsp)>0)||!(Number(row.disc)>0);
+  show($("r-price"),!noPrice&&!fromMaster);
+  show($("r-ask"),noPrice&&!fromMaster);
+  if(!noPrice&&!fromMaster){
     var p=pctOf(row);
     var pctShow=Math.round(p*100);
     if(row.disc<row.rsp&&pctShow>0){
@@ -765,20 +922,59 @@ function showResult(row, scanned){
     if(saved>0){$("r-save").textContent="ประหยัด ฿"+money(saved);show($("r-save"),true);}
     else show($("r-save"),false);
   }
-  var bc=row.barcode&&row.barcode.toUpperCase()!=="NOT FOUND"?row.barcode:"—";
-  $("r-meta").textContent="SKU "+row.sku+" · Barcode "+bc;
+  var bc=row.barcode&&String(row.barcode).toUpperCase()!=="NOT FOUND"?row.barcode:"—";
+  $("r-meta").textContent="SKU "+(row.sku||"—")+" · Barcode "+bc;
   fillRootSoh(row);
   window.scrollTo(0,0);
 }
-function showNotFound(code){
+function showMissState(opts){
+  opts=opts||{};
   LASTRESULT=null;
   fillRootSoh(null);
   show($("scan"),false);
   show($("out"),true);
   show($("card-hit"),false);
   show($("card-miss"),true);
-  $("m-code").textContent=String(code||"").trim()||"—";
+  if($("m-mark")) $("m-mark").textContent=opts.mark!=null?opts.mark:"×";
+  if($("m-title")) $("m-title").textContent=opts.title||"ไม่พบสินค้า";
+  if($("m-sub")) $("m-sub").textContent=opts.sub||"Not found";
+  $("m-code").textContent=String(opts.code||"").trim()||"—";
+  if($("m-help")) $("m-help").innerHTML=opts.help||"กรุณาตรวจสอบกับหัวหน้างาน<br>Please check with a supervisor";
+  var box=$("m-sugs");
+  if(box){
+    box.innerHTML="";
+    var sugs=opts.sugs||[];
+    if(sugs.length){
+      var lab=document.createElement("div");
+      lab.className="lab";
+      lab.textContent="รายการใกล้เคียง · Close matches";
+      box.appendChild(lab);
+      sugs.forEach(function(row){
+        var btn=document.createElement("button");
+        btn.type="button";
+        btn.className="nf-sug";
+        var bc=row.barcode&&String(row.barcode).toUpperCase()!=="NOT FOUND"?row.barcode:"—";
+        btn.innerHTML='<div class="t">'+esc(row.brand||"")+'</div><div class="n">'+esc(row.name||row.desc||"")+'</div><div class="m">'+esc(row.sku||"")+" · "+esc(bc)+"</div>";
+        btn.addEventListener("click",function(){
+          showResult(row, row.sku||row.barcode||"");
+          logScan(row.sku||row.barcode||"", row.sku||"");
+        });
+        box.appendChild(btn);
+      });
+      show(box,true);
+    }else show(box,false);
+  }
   window.scrollTo(0,0);
+}
+function showNotFound(code, closeRows){
+  showMissState({
+    mark:"×",
+    title:"ไม่พบสินค้า",
+    sub:"Not found",
+    code:code,
+    help:"กรุณาตรวจสอบกับหัวหน้างาน<br>Please check with a supervisor",
+    sugs:closeRows||[]
+  });
 }
 function barcodesOf(row){
   var list=[], seen={};
@@ -946,16 +1142,16 @@ function onQueryInput(){
 function searchManual(){
   var q=$("q").value.trim();
   if(!q){$("q").focus();return;}
+  hideSug();
+  // Prefer typeahead pick only when PriceList already has an exact/prefix hit
   var hit=lookup(q);
   if(!hit&&SUGS.length) hit=SUGS[0].row;
-  if(!hit){
-    var list=suggest(q);
-    if(list.length) hit=list[0].row;
+  if(hit){
+    showResult(hit,q);
+    logScan(q, hit.sku||"");
+  }else{
+    resolveAndShow(q);
   }
-  hideSug();
-  if(hit) showResult(hit,q);
-  else showNotFound(q);
-  logScan(q, hit?hit.sku:"");
   stopCam();
 }
 function onCat(data){
@@ -966,6 +1162,11 @@ function onCat(data){
   setReloading(false);
   setFooter();
   $("shot").disabled=false;
+  warmItemMaster();
+  if(PENDING_CODE){
+    var pending=PENDING_CODE; PENDING_CODE=null;
+    resolveAndShow(pending);
+  }
   var prev=(/preview=([a-z]+)/.exec(location.search||"")||[])[1];
   if(prev==="result"){
     var row=INDEX["L3720002"]||INDEX["3360374507206"]||unpack(SAMPLE.rows[0]);

@@ -52,6 +52,15 @@ import {
   slimSessionSohCache,
   formatSohAsOfDisplay,
   formatRootSohFooterLine,
+  stripLeadingZerosNumeric,
+  barcodeIndexKeys,
+  barcodeLookupKeys,
+  hasProductCodeCandidate,
+  isUrlLikeScan,
+  isProductCodeCandidate,
+  priceCheckCloseMatches,
+  buildItemMasterIndex,
+  findInItemMasterIndex,
   ROOT_SOH_CACHE_MAX_AGE_MS,
   fixedWindowThrottleAction,
   stockCountFlushNeedsRetry,
@@ -201,7 +210,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261127v");
+  assert.equal(VERSION, "20261127w");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -2158,7 +2167,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261127v");
+  assert.equal(VERSION, "20261127w");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -2532,7 +2541,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261127v");
+  assert.equal(VERSION, "20261127w");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
@@ -2729,4 +2738,63 @@ test("root SOH: pickNewestSohSession + cache freshness + format", () => {
     formatRootSohFooterLine({ sohAsOf: "2/12/26 10:24", sessionNo: "SC-261201-003" }),
     "ยอดคงเหลือ (SOH) · ณ 02/12/2026 10:24 · SC-261201-003"
   );
+});
+
+test("root lookup: zero-strip barcodes, 20-digit keys, URL QR, close matches", () => {
+  assert.equal(stripLeadingZerosNumeric("0022548289655"), "22548289655");
+  assert.equal(stripLeadingZerosNumeric("0000123"), "123");
+  assert.equal(stripLeadingZerosNumeric("ABC"), "ABC");
+
+  var keysStored = barcodeIndexKeys("22548289655");
+  assert.ok(keysStored.indexOf("22548289655") >= 0);
+  var keysScan = barcodeLookupKeys("0022548289655");
+  assert.ok(keysScan.indexOf("22548289655") >= 0);
+  // Under 8 digits after strip must not be a product barcode candidate
+  assert.equal(isProductCodeCandidate("0000123"), false);
+  assert.equal(isProductCodeCandidate("0022548289655"), true);
+
+  var long = "80021351391838002135";
+  var longKeys = barcodeIndexKeys(long);
+  assert.ok(longKeys.indexOf(long) >= 0);
+  assert.ok(longKeys.indexOf("8002135139183") >= 0);
+  assert.ok(longKeys.indexOf("1391838002135") >= 0);
+
+  // Index/lookup simulation: stored short form, scan padded
+  var idx = Object.create(null);
+  barcodeIndexKeys("022548289655").forEach(function (k) {
+    idx[k.toUpperCase()] = { sku: "X1", barcode: "022548289655" };
+  });
+  var hit = null;
+  barcodeLookupKeys("0022548289655").forEach(function (k) {
+    if (!hit && idx[k.toUpperCase()]) hit = idx[k.toUpperCase()];
+  });
+  assert.equal(hit.sku, "X1");
+
+  assert.equal(isUrlLikeScan("https://example.com/p/1"), true);
+  assert.equal(isUrlLikeScan("L3720002"), false);
+  assert.equal(hasProductCodeCandidate(["https://x.com", "p", "qr"]), false);
+  assert.equal(hasProductCodeCandidate(["https://x.com", "L3720002"]), true);
+  assert.equal(hasProductCodeCandidate(["3360374507206"]), true);
+
+  var cat = [
+    { sku: "L3720002", barcode: "3360374507206", all: "3360374507206", name: "ANAIS", brand: "CACHAREL" },
+    { sku: "L3720003", barcode: "3360374507207", all: "", name: "NEAR", brand: "CACHAREL" },
+    { sku: "S0960303", barcode: "3605971234567", all: "", name: "RALPH", brand: "RL" },
+  ];
+  var prefix = priceCheckCloseMatches("L372", cat, { limit: 5 });
+  assert.ok(prefix.some(function (r) { return r.sku === "L3720002"; }));
+  assert.ok(prefix.some(function (r) { return r.sku === "L3720003"; }));
+  // edit distance 1 on barcode
+  var near = priceCheckCloseMatches("3360374507208", cat, { limit: 5 });
+  assert.ok(near.length >= 1);
+  assert.ok(near.some(function (r) { return r.sku === "L3720002" || r.sku === "L3720003"; }));
+
+  var im = buildItemMasterIndex([
+    ["T3720002", "CACHAREL", "ANAIS", "ANAIS ANAIS EDT 50ML TESTER", "TESTER", "FRAGRANCE", "Active", "3360374507206", "", ""],
+  ]);
+  var imHit = findInItemMasterIndex(im, "3360374507206");
+  assert.equal(imHit.sku, "T3720002");
+  assert.equal(imHit.fromMaster, true);
+  assert.equal(imHit.type, "TESTER");
+  assert.equal(findInItemMasterIndex(im, "00000000"), null);
 });

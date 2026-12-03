@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261127v";
+export var VERSION = "20261127w";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -1672,6 +1672,254 @@ export function formatRootSohFooterLine(opts) {
   else if (asOf) parts.push("ณ " + asOf);
   if (sessionNo) parts.push(sessionNo);
   return parts.join(" · ");
+}
+
+/** Compact whitespace-free code (barcode/SKU token). */
+export function compactCode(s) {
+  return String(s == null ? "" : s)
+    .trim()
+    .replace(/\s+/g, "");
+}
+
+/**
+ * Strip leading zeros from an all-digit string. Non-digit → unchanged compact form.
+ * Empty/all-zeros → "0".
+ */
+export function stripLeadingZerosNumeric(code) {
+  var c = compactCode(code);
+  if (!c) return "";
+  if (!/^\d+$/.test(c)) return c;
+  return c.replace(/^0+/, "") || "0";
+}
+
+/**
+ * Keys to index/lookup a barcode so 11/12/13/14-digit forms match after zero-strip.
+ * Never emits stripped keys shorter than 8 digits. Codes longer than 14 digits also
+ * get first-13 and last-13 keys (concatenated EANs).
+ */
+export function barcodeIndexKeys(code) {
+  var c = compactCode(code);
+  if (!c) return [];
+  var u = c.toUpperCase();
+  if (u === "NOTFOUND" || u === "NOT_FOUND") return [];
+  var out = [];
+  var seen = Object.create(null);
+  function push(v) {
+    v = compactCode(v);
+    if (!v) return;
+    var k = v.toUpperCase();
+    if (seen[k]) return;
+    seen[k] = 1;
+    out.push(v);
+  }
+  push(c);
+  if (/^\d+$/.test(c)) {
+    var stripped = stripLeadingZerosNumeric(c);
+    if (stripped.length >= 8) push(stripped);
+    if (c.length > 14) {
+      push(c.slice(0, 13));
+      push(c.slice(-13));
+      var a = stripLeadingZerosNumeric(c.slice(0, 13));
+      var b = stripLeadingZerosNumeric(c.slice(-13));
+      if (a.length >= 8) push(a);
+      if (b.length >= 8) push(b);
+    }
+  }
+  return out;
+}
+
+/** Alias — same key set for lookup as for indexing. */
+export function barcodeLookupKeys(code) {
+  return barcodeIndexKeys(code);
+}
+
+/** True when token looks like a Prestige SKU (letter + alnum/dash). */
+export function isSkuLikeToken(tok) {
+  tok = String(tok || "").trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9\-]{3,19}$/.test(tok)) return false;
+  if (!/[A-Za-z]/.test(tok)) return false;
+  return true;
+}
+
+/** True when a candidate looks like a product SKU or barcode (≥8 digits after zero-strip). */
+export function isProductCodeCandidate(tok) {
+  tok = String(tok || "").trim();
+  if (!tok) return false;
+  if (isSkuLikeToken(tok)) return true;
+  var n = compactCode(tok);
+  if (!/^\d+$/.test(n)) return false;
+  return stripLeadingZerosNumeric(n).length >= 8;
+}
+
+export function hasProductCodeCandidate(candidates) {
+  var list = Array.isArray(candidates) ? candidates : [];
+  for (var i = 0; i < list.length; i++) {
+    if (isProductCodeCandidate(list[i])) return true;
+  }
+  return false;
+}
+
+export function isUrlLikeScan(raw) {
+  var t = String(raw || "").trim();
+  return /^https?:\/\//i.test(t) || /^[a-z][a-z0-9+.-]*:\/\//i.test(t);
+}
+
+/**
+ * Close matches for not-found: SKU prefix + barcode edit-distance
+ * (≤1, or ≤2 when query digits length ≥12). Returns unique rows, max `limit` (default 5).
+ */
+export function priceCheckCloseMatches(query, catalog, opts) {
+  opts = opts || {};
+  var limit = opts.limit == null ? 5 : Math.max(1, Number(opts.limit) || 5);
+  var q = String(query || "").trim();
+  if (!q || !catalog || !catalog.length) return [];
+  var qn = compactCode(q).toUpperCase();
+  var qDigits = /^\d+$/.test(qn) ? stripLeadingZerosNumeric(qn) : "";
+  var maxDist = qDigits && qDigits.length >= 12 ? 2 : 1;
+  var hits = [];
+  var seen = Object.create(null);
+  function push(row, rank, field, value) {
+    if (!row) return;
+    var id = String(row.sku || "").toUpperCase() || String(value || "").toUpperCase();
+    if (!id || seen[id]) return;
+    seen[id] = 1;
+    hits.push({ row: row, rank: rank, field: field, value: value });
+  }
+  var i, j;
+  for (i = 0; i < catalog.length; i++) {
+    var row = catalog[i];
+    var skuU = String(row.sku || "")
+      .trim()
+      .toUpperCase();
+    if (skuU && qn && skuU.indexOf(qn) === 0) push(row, 0, "sku", row.sku);
+  }
+  for (i = 0; i < catalog.length; i++) {
+    row = catalog[i];
+    var bcs = [];
+    if (Array.isArray(row.eans)) bcs = row.eans.slice();
+    if (row.barcode) bcs.push(row.barcode);
+    if (row.all) bcs = bcs.concat(String(row.all).split(","));
+    for (j = 0; j < bcs.length; j++) {
+      var bc = compactCode(bcs[j]);
+      if (!bc || !/^\d/.test(bc)) continue;
+      var keys = barcodeIndexKeys(bc);
+      var k;
+      for (k = 0; k < keys.length; k++) {
+        var ku = keys[k].toUpperCase();
+        var against = qDigits || qn;
+        if (!against) continue;
+        var dist = editDistance(ku, against);
+        if (dist <= maxDist) {
+          push(row, 1 + dist, "bc", bcs[j]);
+          break;
+        }
+        // Also compare stripped forms
+        if (/^\d+$/.test(ku) && qDigits) {
+          var ks = stripLeadingZerosNumeric(ku);
+          if (ks.length >= 8) {
+            dist = editDistance(ks, qDigits);
+            if (dist <= maxDist) {
+              push(row, 1 + dist, "bc", bcs[j]);
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+  hits.sort(function (a, b) {
+    return a.rank - b.rank || String(a.row.sku || "").localeCompare(String(b.row.sku || ""));
+  });
+  return hits.slice(0, limit).map(function (h) {
+    return h.row;
+  });
+}
+
+/**
+ * Unpack product-info Item Master catalog AOA row.
+ * Layout: sku, brand, line, desc, group, cat, av, ean1, ean2, ean3
+ */
+export function unpackItemMasterRow(a) {
+  a = a || [];
+  var eans = [];
+  [a[7], a[8], a[9]].forEach(function (e) {
+    e = String(e == null ? "" : e).trim();
+    if (e && eans.indexOf(e) < 0) eans.push(e);
+  });
+  return {
+    sku: String(a[0] || ""),
+    brand: a[1] || "",
+    line: a[2] || "",
+    desc: a[3] || "",
+    group: a[4] || "",
+    cat: a[5] || "",
+    av: a[6] || "",
+    eans: eans,
+  };
+}
+
+/** Build O(1) Item Master index (SKU + barcodeIndexKeys). */
+export function buildItemMasterIndex(rows) {
+  var byKey = Object.create(null);
+  var list = [];
+  (rows || []).forEach(function (raw) {
+    var row = Array.isArray(raw) ? unpackItemMasterRow(raw) : raw;
+    if (!row || (!row.sku && !(row.eans && row.eans.length))) return;
+    var type = itemTypeBucket(row.sku, row.desc, row.group, "");
+    var display = {
+      sku: row.sku || "",
+      brand: row.brand || "",
+      name: row.desc || "",
+      desc: row.desc || "",
+      size: row.line || row.cat || "",
+      barcode: (row.eans && row.eans[0]) || "",
+      all: (row.eans || []).join(","),
+      eans: row.eans || [],
+      group: row.group || "",
+      cat: row.cat || "",
+      av: row.av || "",
+      type: type,
+      rsp: 0,
+      disc: 0,
+      fromMaster: true,
+    };
+    list.push(display);
+    function add(k) {
+      k = compactCode(k).toUpperCase();
+      if (!k || k === "NOTFOUND" || k === "NOT_FOUND") return;
+      if (!byKey[k]) byKey[k] = display;
+    }
+    add(display.sku);
+    (display.eans || []).forEach(function (e) {
+      barcodeIndexKeys(e).forEach(add);
+    });
+  });
+  return { byKey: byKey, rows: list };
+}
+
+export function findInItemMasterIndex(index, code) {
+  if (!index || !index.byKey) return null;
+  var c = compactCode(code);
+  if (!c) return null;
+  var hit = index.byKey[c.toUpperCase()];
+  if (hit) return hit;
+  var keys = barcodeLookupKeys(c);
+  var i;
+  for (i = 0; i < keys.length; i++) {
+    hit = index.byKey[keys[i].toUpperCase()];
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** TTL helper for Item Master localStorage cache. Default 6h. */
+export var ITEM_MASTER_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+export function itemMasterCacheIsFresh(savedAt, now, ttlMs) {
+  ttlMs = ttlMs == null ? ITEM_MASTER_CACHE_TTL_MS : ttlMs;
+  now = now == null ? Date.now() : now;
+  var t = Number(savedAt) || 0;
+  if (!t) return false;
+  return now - t < ttlMs;
 }
 
 /**
@@ -4575,6 +4823,20 @@ if (typeof window !== "undefined") {
     slimSessionSohCache: slimSessionSohCache,
     formatSohAsOfDisplay: formatSohAsOfDisplay,
     formatRootSohFooterLine: formatRootSohFooterLine,
+    compactCode: compactCode,
+    stripLeadingZerosNumeric: stripLeadingZerosNumeric,
+    barcodeIndexKeys: barcodeIndexKeys,
+    barcodeLookupKeys: barcodeLookupKeys,
+    isSkuLikeToken: isSkuLikeToken,
+    isProductCodeCandidate: isProductCodeCandidate,
+    hasProductCodeCandidate: hasProductCodeCandidate,
+    isUrlLikeScan: isUrlLikeScan,
+    priceCheckCloseMatches: priceCheckCloseMatches,
+    unpackItemMasterRow: unpackItemMasterRow,
+    buildItemMasterIndex: buildItemMasterIndex,
+    findInItemMasterIndex: findInItemMasterIndex,
+    ITEM_MASTER_CACHE_TTL_MS: ITEM_MASTER_CACHE_TTL_MS,
+    itemMasterCacheIsFresh: itemMasterCacheIsFresh,
     stockCountCountedMap: stockCountCountedMap,
     stockCountApplyCountedDelta: stockCountApplyCountedDelta,
     formatStockCountSohStatus: formatStockCountSohStatus,
