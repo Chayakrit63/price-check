@@ -105,7 +105,7 @@ test("index.html: Prestige HQ pinned as Packing From (not Stock Count list)", ()
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261127u"/);
+  assert.match(HTML, /APP_VER="20261127v"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
@@ -155,8 +155,8 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
 
 test("root index.html: SOH from Stock Count sessions API + no duplicate ids", () => {
   const rootHtml = readFileSync(join(ROOT, "..", "index.html"), "utf8");
-  assert.match(rootHtml, /APP_VER="20261127u"/);
-  assert.match(rootHtml, /catalog-core\.mjs\?v=20261127u/);
+  assert.match(rootHtml, /APP_VER="20261127v"/);
+  assert.match(rootHtml, /catalog-core\.mjs\?v=20261127v/);
   assert.match(rootHtml, /id="r-soh"/);
   assert.match(rootHtml, /SC_API=/);
   assert.match(rootHtml, /api:"sessions"/);
@@ -166,6 +166,9 @@ test("root index.html: SOH from Stock Count sessions API + no duplicate ids", ()
   assert.match(rootHtml, /fetchRootSoh/);
   assert.match(rootHtml, /SOH_STORE/);
   assert.match(rootHtml, /คงเหลือ/);
+  assert.match(rootHtml, /โหลดเมื่อ/);
+  assert.match(rootHtml, /formatRootSohFooterLine|sohFooterLine/);
+  assert.match(rootHtml, /ยอดคงเหลือ \(SOH\)/);
   var counts = idCounts(rootHtml);
   var dups = Object.keys(counts).filter((id) => counts[id] > 1).sort();
   assert.deepEqual(dups, [], "root duplicate ids: " + dups.join(", "));

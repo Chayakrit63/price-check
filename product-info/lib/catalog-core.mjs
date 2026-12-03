@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261127u";
+export var VERSION = "20261127v";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -1595,17 +1595,23 @@ export function formatRootPriceCheckSoh(opts) {
 
 /**
  * Slim cache payload from api=session response (drop count lines).
+ * Always keeps sessionNo + sohAsOf (fallbacks from opts / countDate).
  */
-export function slimSessionSohCache(res, fetchedAt) {
+export function slimSessionSohCache(res, fetchedAt, opts) {
   if (!res || !res.ok) return null;
   var soh = res.soh || [];
   if (!soh.length) return null;
   var sess = res.session || {};
+  opts = opts || {};
+  var sessionNo = String(sess.sessionNo || opts.sessionNo || "").trim();
+  var sohAsOf = String(
+    sess.sohAsOf || sess.countDate || opts.sohAsOf || opts.countDate || ""
+  ).trim();
   return {
     savedAt: fetchedAt != null ? fetchedAt : Date.now(),
-    sessionNo: sess.sessionNo || "",
-    counter: sess.counterName || sess.counterCode || "",
-    sohAsOf: sess.sohAsOf || sess.countDate || "",
+    sessionNo: sessionNo,
+    counter: sess.counterName || sess.counterCode || opts.counter || opts.counterName || opts.counterCode || "",
+    sohAsOf: sohAsOf,
     soh: soh.map(function (r) {
       return {
         sku: r.sku || r.SKU || "",
@@ -1615,6 +1621,57 @@ export function slimSessionSohCache(res, fetchedAt) {
       };
     }),
   };
+}
+
+/**
+ * Format SOH as-of for display as dd/MM/yyyy HH:mm.
+ * Accepts "2/12/26 10:24", "02/12/2026", ISO, Date, epoch ms.
+ * Unparseable → trimmed raw string (or "").
+ */
+export function formatSohAsOfDisplay(raw) {
+  if (raw == null) return "";
+  if (raw instanceof Date) {
+    var dt = raw.getTime();
+    if (!isFinite(dt)) return "";
+    return pad2(raw.getDate()) + "/" + pad2(raw.getMonth() + 1) + "/" + raw.getFullYear() +
+      " " + pad2(raw.getHours()) + ":" + pad2(raw.getMinutes());
+  }
+  if (typeof raw === "number" && isFinite(raw)) {
+    var dNum = new Date(raw);
+    if (!isFinite(dNum.getTime())) return "";
+    return formatSohAsOfDisplay(dNum);
+  }
+  var s = String(raw).trim();
+  if (!s) return "";
+  var ms = parseSessionSortMs(s);
+  if (!ms) return s;
+  var d = new Date(ms);
+  if (!isFinite(d.getTime())) return s;
+  return pad2(d.getDate()) + "/" + pad2(d.getMonth() + 1) + "/" + d.getFullYear() +
+    " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+}
+
+function pad2(n) {
+  n = Number(n) || 0;
+  return (n < 10 ? "0" : "") + n;
+}
+
+/**
+ * Root footer SOH status line (line 2).
+ * loading → กำลังโหลด…; no meta → ยังไม่มีข้อมูล; else ณ <asOf> · <sessionNo>
+ */
+export function formatRootSohFooterLine(opts) {
+  opts = opts || {};
+  if (opts.loading) return "ยอดคงเหลือ (SOH) กำลังโหลด…";
+  var asOf = String(opts.sohAsOf || "").trim();
+  var sessionNo = String(opts.sessionNo || "").trim();
+  if (!asOf && !sessionNo) return "ยอดคงเหลือ (SOH) — ยังไม่มีข้อมูล";
+  var when = formatSohAsOfDisplay(asOf);
+  var parts = ["ยอดคงเหลือ (SOH)"];
+  if (when) parts.push("ณ " + when);
+  else if (asOf) parts.push("ณ " + asOf);
+  if (sessionNo) parts.push(sessionNo);
+  return parts.join(" · ");
 }
 
 /**
@@ -4516,6 +4573,8 @@ if (typeof window !== "undefined") {
     sohCacheIsFresh: sohCacheIsFresh,
     formatRootPriceCheckSoh: formatRootPriceCheckSoh,
     slimSessionSohCache: slimSessionSohCache,
+    formatSohAsOfDisplay: formatSohAsOfDisplay,
+    formatRootSohFooterLine: formatRootSohFooterLine,
     stockCountCountedMap: stockCountCountedMap,
     stockCountApplyCountedDelta: stockCountApplyCountedDelta,
     formatStockCountSohStatus: formatStockCountSohStatus,

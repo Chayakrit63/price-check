@@ -50,6 +50,8 @@ import {
   sohCacheIsFresh,
   formatRootPriceCheckSoh,
   slimSessionSohCache,
+  formatSohAsOfDisplay,
+  formatRootSohFooterLine,
   ROOT_SOH_CACHE_MAX_AGE_MS,
   fixedWindowThrottleAction,
   stockCountFlushNeedsRetry,
@@ -199,7 +201,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261127u");
+  assert.equal(VERSION, "20261127v");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -2156,7 +2158,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261127u");
+  assert.equal(VERSION, "20261127v");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -2530,7 +2532,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261127u");
+  assert.equal(VERSION, "20261127v");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
@@ -2706,4 +2708,25 @@ test("root SOH: pickNewestSohSession + cache freshness + format", () => {
   assert.equal(slim.lines, undefined);
   assert.equal(slimSessionSohCache({ ok: true, soh: [] }), null);
   assert.equal(slimSessionSohCache({ ok: false, soh: [{ sku: "A", qty: 1 }] }), null);
+
+  // slim keeps sohAsOf + sessionNo from opts when session payload omits them
+  var slimFb = slimSessionSohCache(
+    { ok: true, session: {}, soh: [{ sku: "A", qty: 1 }] },
+    99,
+    { sessionNo: "SC-261201-003", sohAsOf: "2/12/26 10:24", counterName: "WHS" }
+  );
+  assert.equal(slimFb.sessionNo, "SC-261201-003");
+  assert.equal(slimFb.sohAsOf, "2/12/26 10:24");
+  assert.equal(slimFb.counter, "WHS");
+
+  assert.equal(formatSohAsOfDisplay("2/12/26 10:24"), "02/12/2026 10:24");
+  assert.equal(formatSohAsOfDisplay("02/12/2026"), "02/12/2026 00:00");
+  assert.equal(formatSohAsOfDisplay("not-a-date"), "not-a-date");
+  assert.equal(formatSohAsOfDisplay(""), "");
+  assert.equal(formatRootSohFooterLine({ loading: true }), "ยอดคงเหลือ (SOH) กำลังโหลด…");
+  assert.equal(formatRootSohFooterLine({}), "ยอดคงเหลือ (SOH) — ยังไม่มีข้อมูล");
+  assert.equal(
+    formatRootSohFooterLine({ sohAsOf: "2/12/26 10:24", sessionNo: "SC-261201-003" }),
+    "ยอดคงเหลือ (SOH) · ณ 02/12/2026 10:24 · SC-261201-003"
+  );
 });
