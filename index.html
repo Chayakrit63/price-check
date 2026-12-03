@@ -74,7 +74,8 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .sug-meta b,.sug-name b,.sug-brand b{font-weight:600;color:#5a3a30;background:#f1e3cf;border-radius:3px;padding:0 2px}
 .sug-empty{padding:18px 14px;text-align:center;color:#9a8670;font-size:14px;font-weight:300}
 .foot{text-align:center;margin:16px 16px 24px}
-.cnt{color:#9a8670;font-size:11.5px;margin:0 0 8px;font-weight:300}
+.cnt{color:#9a8670;font-size:11.5px;margin:0 0 8px;font-weight:300;line-height:1.45}
+.cnt .soh-foot{display:block;margin-top:2px}
 .refresh{background:none;border:0;color:#8b0f14;font:300 12.5px Prompt;cursor:pointer;padding:4px 10px;border-radius:20px}
 .refresh:active{background:#f1e3cf}
 .refresh:disabled{opacity:.45;cursor:default}
@@ -184,10 +185,10 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<script type="module" src="product-info/lib/catalog-core.mjs?v=20261127u"></script>
-<script type="module" src="product-info/lib/cam-scan.mjs?v=20261127u"></script>
+<script type="module" src="product-info/lib/catalog-core.mjs?v=20261127v"></script>
+<script type="module" src="product-info/lib/cam-scan.mjs?v=20261127v"></script>
 <script>
-var APP_VER="20261127u";
+var APP_VER="20261127v";
 var SAMPLE = {updated:"16/11/2026",count:603,rows:[
   ["L3720002","CACHAREL ANAIS ANAIS EDT 50ML","ANAIS ANAIS EDT","CACHAREL","50 ML",2500,800,0.68,"3360374507206","3360374507206"],
   ["S0960303","RALPH LAUREN RALPH EDT 100ML FEMALE","RALPH EDT","RALPH LAUREN","100 ML",3550,1200,0.6619718309859155,"NOT FOUND",""]
@@ -370,10 +371,33 @@ function pad(n){return (n<10?"0":"")+n;}
 function formatLoadTime(d){
   return pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear()+" "+pad(d.getHours())+":"+pad(d.getMinutes());
 }
+function sohFooterLine(){
+  var fmt=window.CatalogCore&&CatalogCore.formatRootSohFooterLine;
+  if(fmt){
+    if(ROOT_SOH.ready&&ROOT_SOH.meta){
+      return fmt({sohAsOf:ROOT_SOH.meta.sohAsOf||"", sessionNo:ROOT_SOH.meta.sessionNo||""});
+    }
+    if(ROOT_SOH.loading) return fmt({loading:true});
+    return fmt({});
+  }
+  if(ROOT_SOH.ready&&ROOT_SOH.meta&&(ROOT_SOH.meta.sohAsOf||ROOT_SOH.meta.sessionNo)){
+    var bits=["ยอดคงเหลือ (SOH)"];
+    if(ROOT_SOH.meta.sohAsOf) bits.push("ณ "+ROOT_SOH.meta.sohAsOf);
+    if(ROOT_SOH.meta.sessionNo) bits.push(ROOT_SOH.meta.sessionNo);
+    return bits.join(" · ");
+  }
+  if(ROOT_SOH.loading) return "ยอดคงเหลือ (SOH) กำลังโหลด…";
+  return "ยอดคงเหลือ (SOH) — ยังไม่มีข้อมูล";
+}
 function setFooter(){
+  var el=$("cnt"); if(!el) return;
   var n=META.count||0;
   var d=META.loadedAt?formatLoadTime(META.loadedAt):"";
-  $("cnt").textContent=d?("ข้อมูลสินค้า "+n.toLocaleString("en-US")+" รายการ · อัปเดต "+d):("ข้อมูลสินค้า "+n.toLocaleString("en-US")+" รายการ");
+  var line1=d
+    ?("ข้อมูลสินค้า "+n.toLocaleString("en-US")+" รายการ · โหลดเมื่อ "+d)
+    :("ข้อมูลสินค้า "+n.toLocaleString("en-US")+" รายการ");
+  var line2=sohFooterLine();
+  el.innerHTML=esc(line1)+'<span class="soh-foot">'+esc(line2)+"</span>";
 }
 function setReloading(on){
   reloading=on;
@@ -574,6 +598,7 @@ function writeSohStore(payload){
 function applyRootSohCache(payload){
   if(!payload||!payload.soh||!payload.soh.length){
     ROOT_SOH.ready=false; ROOT_SOH.index=null; ROOT_SOH.meta=null;
+    setFooter();
     return false;
   }
   var index=window.CatalogCore&&CatalogCore.buildSohLookupIndex
@@ -587,6 +612,7 @@ function applyRootSohCache(payload){
   };
   ROOT_SOH.ready=!!index;
   ROOT_SOH.failed=false;
+  setFooter();
   return ROOT_SOH.ready;
 }
 function fillRootSoh(row){
@@ -646,6 +672,7 @@ function fetchRootSoh(force){
     return Promise.resolve(cached);
   }
   ROOT_SOH.loading=true;
+  setFooter();
   if(!ROOT_SOH.ready) refreshRootSohIfVisible();
   ROOT_SOH.inflight=scApiGet({api:"sessions",q:"",limit:80}).then(function(listRes){
     var sessions=(listRes&&listRes.sessions)||[];
@@ -654,8 +681,16 @@ function fetchRootSoh(force){
       :null;
     if(!pick||!pick.sessionNo) throw new Error("no soh session");
     return scApiGet({api:"session",no:pick.sessionNo}).then(function(sessRes){
+      var pickOpts={
+        sessionNo:pick.sessionNo||"",
+        sohAsOf:pick.sohAsOf||pick.countDate||"",
+        countDate:pick.countDate||"",
+        counter:pick.counterName||pick.counterCode||"",
+        counterName:pick.counterName||"",
+        counterCode:pick.counterCode||""
+      };
       var slim=window.CatalogCore&&CatalogCore.slimSessionSohCache
-        ?CatalogCore.slimSessionSohCache(sessRes, Date.now())
+        ?CatalogCore.slimSessionSohCache(sessRes, Date.now(), pickOpts)
         :null;
       if(!slim){
         // Fallback slim without CatalogCore
@@ -666,17 +701,17 @@ function fetchRootSoh(force){
           savedAt:Date.now(),
           sessionNo:sess.sessionNo||pick.sessionNo||"",
           counter:sess.counterName||sess.counterCode||pick.counterName||pick.counterCode||"",
-          sohAsOf:sess.sohAsOf||sess.countDate||pick.countDate||"",
+          sohAsOf:sess.sohAsOf||sess.countDate||pick.sohAsOf||pick.countDate||"",
           soh:soh
         };
       }
-      // Prefer list meta for as-of / counter when session payload omits them
+      if(!slim.sessionNo) slim.sessionNo=pick.sessionNo||"";
       if(!slim.counter) slim.counter=pick.counterName||pick.counterCode||"";
       if(!slim.sohAsOf) slim.sohAsOf=pick.sohAsOf||pick.countDate||"";
       writeSohStore(slim);
-      applyRootSohCache(slim);
       ROOT_SOH.loading=false;
       ROOT_SOH.failed=false;
+      applyRootSohCache(slim);
       refreshRootSohIfVisible();
       return slim;
     });
@@ -686,6 +721,7 @@ function fetchRootSoh(force){
       ROOT_SOH.failed=true;
       refreshRootSohIfVisible();
     }
+    setFooter();
     return null;
   }).then(function(v){
     ROOT_SOH.inflight=null;
@@ -956,7 +992,11 @@ function onCatFail(err){
   setReloading(false);
   var m=(err&&err.message)||String(err||"โหลดข้อมูลไม่สำเร็จ / Could not load catalog");
   if(catLoaded){
-    $("cnt").textContent=$("cnt").textContent+" · อัปเดตไม่สำเร็จ";
+    setFooter();
+    var el=$("cnt");
+    if(el) el.innerHTML=el.innerHTML.replace(/(<\/span>|$)/, function(end){
+      return ' · โหลดไม่สำเร็จ'+end;
+    });
     return;
   }
   $("cnt").textContent=m;
