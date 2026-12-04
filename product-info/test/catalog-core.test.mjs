@@ -148,7 +148,11 @@ import {
   packingSaveRetryDelayMs,
   packingSaveShouldRetry,
   packingEnsureSaveId,
+  packingLineQtyMap,
+  packingSaveLinesMatch,
+  packingSaveMetaMatch,
   packingSaveAlreadyApplied,
+  packingSaveMaxWaitMs,
   packingFlushStartAction,
   packingActivePeers,
   packingPeerBannerText,
@@ -236,7 +240,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261204b");
+  assert.equal(VERSION, "20261204c");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -2550,7 +2554,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261204b");
+  assert.equal(VERSION, "20261204c");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -2772,6 +2776,7 @@ test("applyPackingOps: concurrent deltas merge; duplicate opId ignored; negative
 test("packing save retry/idempotency: transient errors, backoff, saveId, recover", () => {
   assert.ok(PACKING_SAVE_POST_TIMEOUT_MS >= 60000);
   assert.equal(PACKING_SAVE_MAX_ATTEMPTS, 3);
+  assert.equal(packingSaveMaxWaitMs(3, 90000), 3 * 90000 + 1500 + 4000);
   assert.equal(packingIsTransientSaveError(new Error("timeout")), true);
   assert.equal(packingIsTransientSaveError(new Error("LOCK_BUSY")), true);
   assert.equal(packingIsTransientSaveError(new Error("Failed to fetch")), true);
@@ -2786,34 +2791,123 @@ test("packing save retry/idempotency: transient errors, backoff, saveId, recover
   var id1 = packingEnsureSaveId("", 1000, "abc");
   assert.equal(id1, "sv-1000-abc");
   assert.equal(packingEnsureSaveId(id1, 9999, "zzz"), id1);
+
+  var lines6 = [{ sku: "A", qty: 6, boxSeq: 1, k: "S:A" }];
+  var lines7 = [{ sku: "A", qty: 7, boxSeq: 1, k: "S:A" }];
+  assert.equal(packingSaveLinesMatch(lines6, lines6), true);
+  assert.equal(packingSaveLinesMatch(lines6, lines7), false);
+  assert.equal(
+    packingSaveMetaMatch(
+      { from: "POS 3044", shipTo: "WH" },
+      { from: "pos 3044", shipTo: "WH" }
+    ),
+    true
+  );
+  assert.equal(
+    packingSaveMetaMatch({ from: "A", shipTo: "WH" }, { from: "B", shipTo: "WH" }),
+    false
+  );
+
+  // BLOCKER case: closed earlier, re-edit 6→7, timeout, GET still shows old Closed+6 → NOT applied
   assert.equal(
     packingSaveAlreadyApplied(
-      { boxNo: "PK-1", rev: 2 },
-      { boxNo: "PK-1", status: "Closed", rev: 3 }
+      {
+        boxNo: "PK-1",
+        rev: 2,
+        from: "POS 3044",
+        shipTo: "WH",
+        lines: lines7,
+      },
+      {
+        boxNo: "PK-1",
+        status: "Closed",
+        rev: 2,
+        from: "POS 3044",
+        shipTo: "WH",
+        lines: lines6,
+      }
+    ),
+    false
+  );
+  // Matching lines + Closed → applied (old-server path)
+  assert.equal(
+    packingSaveAlreadyApplied(
+      {
+        boxNo: "PK-1",
+        rev: 2,
+        from: "POS 3044",
+        shipTo: "WH",
+        lines: lines7,
+      },
+      {
+        boxNo: "PK-1",
+        status: "Closed",
+        rev: 3,
+        from: "POS 3044",
+        shipTo: "WH",
+        lines: lines7,
+      }
+    ),
+    true
+  );
+  // Closed alone without lines on server → not applied (empty ≠ local)
+  assert.equal(
+    packingSaveAlreadyApplied(
+      { boxNo: "PK-1", rev: 2, lines: lines7, from: "", shipTo: "" },
+      { boxNo: "PK-1", status: "Closed", rev: 3, lines: [], from: "", shipTo: "" }
+    ),
+    false
+  );
+  // Rev bumped by another device with DIFFERENT lines → not applied
+  assert.equal(
+    packingSaveAlreadyApplied(
+      {
+        boxNo: "PK-1",
+        rev: 2,
+        from: "POS 3044",
+        shipTo: "WH",
+        lines: lines7,
+      },
+      {
+        boxNo: "PK-1",
+        status: "Open",
+        rev: 5,
+        from: "POS 3044",
+        shipTo: "WH",
+        lines: lines6,
+      }
+    ),
+    false
+  );
+  // Rev bumped + matching lines → applied
+  assert.equal(
+    packingSaveAlreadyApplied(
+      {
+        boxNo: "PK-1",
+        rev: 2,
+        from: "POS 3044",
+        shipTo: "WH",
+        lines: lines7,
+      },
+      {
+        boxNo: "PK-1",
+        status: "Open",
+        rev: 5,
+        from: "POS 3044",
+        shipTo: "WH",
+        lines: lines7,
+      }
     ),
     true
   );
   assert.equal(
     packingSaveAlreadyApplied(
-      { boxNo: "PK-1", rev: 2 },
-      { boxNo: "PK-1", status: "Open", rev: 3 }
-    ),
-    true
-  );
-  assert.equal(
-    packingSaveAlreadyApplied(
-      { boxNo: "PK-1", rev: 2 },
-      { boxNo: "PK-1", status: "Open", rev: 2 }
+      { boxNo: "PK-A", rev: 1, lines: lines6, from: "", shipTo: "" },
+      { boxNo: "PK-B", status: "Closed", rev: 9, lines: lines6, from: "", shipTo: "" }
     ),
     false
   );
-  assert.equal(
-    packingSaveAlreadyApplied(
-      { boxNo: "PK-A", rev: 1 },
-      { boxNo: "PK-B", status: "Closed", rev: 9 }
-    ),
-    false
-  );
+
   // Same saveId replay must not double-count when applying ops (opId path)
   var base = [{ sku: "A", qty: 1, boxSeq: 1, k: "S:A" }];
   var op = buildPackingDeltaOp({
@@ -2989,7 +3083,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261204b");
+  assert.equal(VERSION, "20261204c");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,

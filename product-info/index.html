@@ -890,12 +890,12 @@ body.typing .tabbar{display:none}
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261204b"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261204b"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261204b"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261204b"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261204c"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261204c"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261204c"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261204c"></script>
 <script>
-var APP_VER="20261204b";
+var APP_VER="20261204c";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -2205,7 +2205,7 @@ var MODE="info", PKVIEW="home";
 var PKKEY="productInfo.pack.v1", PKNAME="productInfo.pack.name", PKSHIP="productInfo.pack.shipTos", PKFROM="productInfo.pack.from", PKFROMS="productInfo.pack.froms", PKLIST="productInfo.pack.list", TABKEY="productInfo.tab", PKTYPEKEY="productInfo.pack.typeCat", PKRECENTKEY="productInfo.pack.recent", INFOTYPEKEY="productInfo.info.typeCat", INFORECENTKEY="productInfo.info.recent", PKSOHTYPEKEY="productInfo.sohLeft.typeCat";
 var INFO={typeCat:"ALL"};
 var PK={drafts:{},cur:""};
-var pkResumeAt=0, pkTouched="", pkSheetOpen=false, pkViewBox=null, pkLabelBox=null, pkBoxes=[], pkServerShip=[], pkFormEdit=false, pkSaving=false, pkListQ="", pkSel={}, pkCounters=[];
+var pkResumeAt=0, pkTouched="", pkSheetOpen=false, pkViewBox=null, pkLabelBox=null, pkBoxes=[], pkServerShip=[], pkFormEdit=false, pkSaving=false, pkSaveAttempt=0, pkSaveAttemptMax=0, pkListQ="", pkSel={}, pkCounters=[];
 var PK_BIG_QTY=(window.CatalogCore&&CatalogCore.PK_BIG_QTY)||20;
 var pkUndo=null, pkLastAddSku="", pkLastAddAt=0, pkSaveFail=false;
 var SHIP_PRESETS=["Pullback to Warehouse","Pullback to Office"];
@@ -2610,7 +2610,11 @@ function pkStopPackPoll(){
   if(PK_DELTA.pollTimer){clearInterval(PK_DELTA.pollTimer);PK_DELTA.pollTimer=null;}
 }
 function pkSaveStatusText(b){
-  if(pkSaving) return {t:"กำลังบันทึก…",c:"busy"};
+  if(pkSaving){
+    if(pkSaveAttempt>1&&pkSaveAttemptMax)
+      return {t:"กำลังบันทึก… (retry "+pkSaveAttempt+"/"+pkSaveAttemptMax+")",c:"busy"};
+    return {t:"กำลังบันทึก…",c:"busy"};
+  }
   if(pkSaveFail) return {t:"บันทึกไม่สำเร็จ",c:"err"};
   if(b&&b.dirty) return {t:"ยังไม่บันทึก",c:"warn"};
   return {t:"บันทึกแล้ว",c:"ok"};
@@ -4989,16 +4993,22 @@ function pkPostSaveBoxOnce(b, n, saveId){
     return res;
   });
 }
+function pkSaveBusyLabel(attempt, max){
+  if(attempt>1&&max)
+    return "กำลังบันทึก… (retry "+attempt+"/"+max+") · Saving… (retry "+attempt+"/"+max+")";
+  return "กำลังบันทึก… · Saving…";
+}
 function pkDoSaveBox(){
   var b=curBox(); if(!b||pkSaving) return;
   var n=boxCountOf(b);
-  pkSaving=true; pkSaveFail=false; pkRenderHead();
-  var btn=$("b-save"); btn.disabled=true; btn.textContent="กำลังบันทึก… · Saving…";
+  pkSaving=true; pkSaveFail=false; pkSaveAttempt=1; pkSaveAttemptMax=pkSaveMaxAttempts();
+  pkRenderHead();
+  var btn=$("b-save"); btn.disabled=true; btn.textContent=pkSaveBusyLabel(1, pkSaveAttemptMax);
   var saveId=window.CatalogCore&&CatalogCore.packingEnsureSaveId
     ? CatalogCore.packingEnsureSaveId(b.saveId)
     : (b.saveId||("sv-"+Date.now()+"-"+Math.floor(Math.random()*1e9)));
   b.saveId=saveId; pkPersist();
-  var max=pkSaveMaxAttempts();
+  var max=pkSaveAttemptMax;
   var attempt=0;
   function finishOk(res){
     delete b.saveId;
@@ -5013,6 +5023,9 @@ function pkDoSaveBox(){
   }
   function trySave(){
     attempt++;
+    pkSaveAttempt=attempt; pkSaveAttemptMax=max;
+    try{btn.textContent=pkSaveBusyLabel(attempt, max);}catch(e){}
+    pkRenderHead();
     return pkPostSaveBoxOnce(b, n, saveId).then(function(res){
       if(!res||!res.ok||!res.box){
         if(res&&res.error==="STALE_VERSION"){
@@ -5036,7 +5049,7 @@ function pkDoSaveBox(){
           var delay=window.CatalogCore&&CatalogCore.packingSaveRetryDelayMs
             ? CatalogCore.packingSaveRetryDelayMs(attempt-1)
             : 1500;
-          toast("กำลังลองบันทึกอีกครั้ง… · Retrying save ("+attempt+"/"+max+")","");
+          toast("กำลังลองบันทึกอีกครั้ง… · Retrying save ("+(attempt+1)+"/"+max+")","");
           return pkSleep(delay).then(trySave);
         });
       }
@@ -5059,7 +5072,7 @@ function pkDoSaveBox(){
     pkFeedback("warn");
     toast("บันทึกไม่สำเร็จ ข้อมูลยังอยู่ในเครื่อง ลองใหม่อีกครั้ง · Save failed, draft kept ("+((err&&err.message)||err)+")","err");
   }).then(function(){
-    pkSaving=false;
+    pkSaving=false; pkSaveAttempt=0; pkSaveAttemptMax=0;
     try{btn.textContent="💾 บันทึก & ปิดใบแพ็ค · Save / Close packing list";}catch(e){}
     pkRenderHead();
   });

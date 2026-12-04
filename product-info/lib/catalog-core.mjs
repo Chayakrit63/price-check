@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261204b";
+export var VERSION = "20261204c";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -5016,9 +5016,54 @@ export function packingEnsureSaveId(existing, nowMs, rand) {
   return "sv-" + t + "-" + r;
 }
 
+/** Qty multiset keyed by packingLineMapKey (sku/lineKey|boxSeq). */
+export function packingLineQtyMap(lines) {
+  var m = Object.create(null);
+  (lines || []).forEach(function (l) {
+    if (!l) return;
+    var key = packingLineMapKey(l);
+    if (!key || key.charAt(0) === "|") return;
+    var q = Number(l.qty) || 0;
+    if (q <= 0) return;
+    m[key] = (m[key] || 0) + q;
+  });
+  return m;
+}
+
+/** True when local and server line qty multisets are identical. */
+export function packingSaveLinesMatch(localLines, serverLines) {
+  var a = packingLineQtyMap(localLines);
+  var b = packingLineQtyMap(serverLines);
+  var ak = Object.keys(a).sort();
+  var bk = Object.keys(b).sort();
+  if (ak.length !== bk.length) return false;
+  var i;
+  for (i = 0; i < ak.length; i++) {
+    if (ak[i] !== bk[i]) return false;
+    if (Number(a[ak[i]]) !== Number(b[bk[i]])) return false;
+  }
+  return true;
+}
+
+/** Compare saved box header fields that matter for “same save” (from / shipTo). */
+export function packingSaveMetaMatch(localBox, serverBox) {
+  function norm(v) {
+    return String(v == null ? "" : v)
+      .trim()
+      .toLowerCase();
+  }
+  if (!localBox || !serverBox) return false;
+  if (norm(localBox.from) !== norm(serverBox.from)) return false;
+  if (norm(localBox.shipTo) !== norm(serverBox.shipTo)) return false;
+  return true;
+}
+
 /**
- * After a savebox timeout, decide if a subsequent GET already shows the save landed
- * (old server without saveId replay, or response lost after commit).
+ * After a savebox timeout, decide if a subsequent GET already shows THIS save landed.
+ * Never trust status=closed alone (re-edit of a previously closed box keeps Closed until
+ * the new save commits). Always require line qty multiset (+ from/shipTo) to match.
+ * With rev: srv > expected is allowed only when lines/meta also match (another device
+ * could have bumped rev with different content).
  */
 export function packingSaveAlreadyApplied(localBox, serverBox) {
   if (!localBox || !serverBox) return false;
@@ -5033,7 +5078,14 @@ export function packingSaveAlreadyApplied(localBox, serverBox) {
     .trim()
     .toLowerCase();
   if (st === "cancelled" || st === "deleted") return false;
+
+  var localLines = localBox.lines || localBox.items || [];
+  var serverLines = serverBox.lines || serverBox.items || [];
+  if (!packingSaveLinesMatch(localLines, serverLines)) return false;
+  if (!packingSaveMetaMatch(localBox, serverBox)) return false;
+
   if (st === "closed" || st === "saved" || st === "done" || st === "complete") return true;
+
   var expected = localBox.rev;
   var srv = serverBox.rev;
   if (
@@ -5048,6 +5100,18 @@ export function packingSaveAlreadyApplied(localBox, serverBox) {
     return true;
   }
   return false;
+}
+
+/** Worst-case wall clock for savebox attempts: attempts × timeout + backoff between them. */
+export function packingSaveMaxWaitMs(maxAttempts, timeoutMs) {
+  var max = maxAttempts != null ? Number(maxAttempts) : PACKING_SAVE_MAX_ATTEMPTS;
+  var t = timeoutMs != null ? Number(timeoutMs) : PACKING_SAVE_POST_TIMEOUT_MS;
+  if (!(max > 0)) max = PACKING_SAVE_MAX_ATTEMPTS;
+  if (!(t > 0)) t = PACKING_SAVE_POST_TIMEOUT_MS;
+  var backoff = 0;
+  var i;
+  for (i = 0; i < max - 1; i++) backoff += packingSaveRetryDelayMs(i);
+  return max * t + backoff;
 }
 
 /**
@@ -5517,7 +5581,11 @@ if (typeof window !== "undefined") {
     packingSaveRetryDelayMs: packingSaveRetryDelayMs,
     packingSaveShouldRetry: packingSaveShouldRetry,
     packingEnsureSaveId: packingEnsureSaveId,
+    packingLineQtyMap: packingLineQtyMap,
+    packingSaveLinesMatch: packingSaveLinesMatch,
+    packingSaveMetaMatch: packingSaveMetaMatch,
     packingSaveAlreadyApplied: packingSaveAlreadyApplied,
+    packingSaveMaxWaitMs: packingSaveMaxWaitMs,
     packingFlushStartAction: packingFlushStartAction,
     packingActivePeers: packingActivePeers,
     packingPeerBannerText: packingPeerBannerText,

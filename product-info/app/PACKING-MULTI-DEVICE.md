@@ -7,7 +7,7 @@
 3. **Counter-wide line SOH** — `POS 6 · แพ็คแล้ว 3 (กล่องนี้ 1) · เหลือ 3` using `packtotals` (other PKs) + open draft. Summary bar uses the same numbers. Over = red.
 4. **Close/save** — flush pending ops first; `savebox` sends `expectedRev` + stable `saveId`. Client retries on timeout/`LOCK_BUSY` with backoff; recovers via GET if the save already landed. Draft kept on final failure (no data loss). `STALE_VERSION` → merge + ask to save again (no silent overwrite).
 
-## Concurrent save fix (20261204b)
+## Concurrent save fix (20261204c)
 
 **Root cause:** `LockService.getScriptLock()` + `waitLock(30000)` shared with PosSOH. A second phone waited up to 30s for the lock, then still had sheet work left — past the client’s 30s `apiPost` timeout → toast *Save failed, draft kept (timeout)* / stuck *Saving…*.
 
@@ -37,7 +37,9 @@ Until Apps Script is redeployed, the new client still works with the old server 
 
 ## Version bump
 
-`APP_VER` / `CatalogCore.VERSION` = **20261204b** (cache-bust).
+`APP_VER` / `CatalogCore.VERSION` = **20261204c** (cache-bust).
+
+GET-after-timeout recover requires **line qty multiset + from/shipTo** match — never trust `status=Closed` alone (re-edit of a previously closed box).
 
 ## Frontend safety (v6 → v7 cutover)
 
