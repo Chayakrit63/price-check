@@ -1948,16 +1948,17 @@ export function stockCountLineKey(line) {
 }
 
 /**
- * Code shown on the count row and stored in data-sku for แก้/ลบ.
- * Never blank when the net map has a key.
+ * Code shown on the count row (display only).
+ * Prefer SKU, else full scanned (not truncated barcode), else barcode, else key.
+ * Edit/void lookup must use the exact net map key, not this string.
  */
 export function stockCountRowCode(entry, key) {
   var sku = String((entry && entry.sku) || "").trim();
   if (sku) return sku;
-  var bc = String((entry && entry.barcode) || "").trim();
-  if (bc) return bc;
   var scanned = String((entry && entry.scanned) || "").trim();
   if (scanned) return scanned;
+  var bc = String((entry && entry.barcode) || "").trim();
+  if (bc) return bc;
   return String(key || "").trim();
 }
 

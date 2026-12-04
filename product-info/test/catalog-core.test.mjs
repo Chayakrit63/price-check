@@ -1048,6 +1048,91 @@ test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status"
   var emptyVoid = stockCountVoidEvent(emptyNet["000111222333"], emptyCode, {});
   assert.equal(stockCountNetFromLines(emptySkuLines.concat([emptyVoid]))["000111222333"].qty, 0);
 
+  // >60-char QR: truncated barcode ≠ net key — lookup must use key, not rowCode
+  var longRaw = "https://example.com/qr/" + "X".repeat(60);
+  var longBc = stockCountNotInMasterBarcode(longRaw, "");
+  assert.equal(longBc.length, 60);
+  assert.ok(longRaw.length > 60);
+  var longLines = [
+    {
+      kind: "count",
+      sku: "",
+      scanned: longRaw,
+      barcode: longBc,
+      qty: 2,
+      flag: "NOT IN MASTER",
+    },
+  ];
+  var longKey = stockCountLineKey(longLines[0]);
+  assert.equal(longKey, longRaw.toUpperCase());
+  var longNet = stockCountNetFromLines(longLines);
+  assert.equal(longNet[longKey].qty, 2);
+  var longDisplay = stockCountRowCode(longNet[longKey], longKey);
+  // Display prefers full scanned; truncated barcode must NOT be the lookup id
+  assert.equal(longDisplay, longRaw);
+  assert.notEqual(longBc.toUpperCase(), longKey);
+  // Lookup uppercases, so full display/scanned resolves; truncated barcode does not
+  assert.ok(stockCountNetLookup(longNet, longDisplay));
+  assert.ok(stockCountNetLookup(longNet, longKey));
+  assert.equal(stockCountNetLookup(longNet, longBc), null);
+  // Simulate pre-fix UI bug: data-sku = rowCode when rowCode preferred truncated barcode
+  function legacyRowCodeBarcodeFirst(entry, key) {
+    var sku = String((entry && entry.sku) || "").trim();
+    if (sku) return sku;
+    var bc = String((entry && entry.barcode) || "").trim();
+    if (bc) return bc;
+    var scanned = String((entry && entry.scanned) || "").trim();
+    if (scanned) return scanned;
+    return String(key || "").trim();
+  }
+  assert.equal(
+    stockCountNetLookup(
+      longNet,
+      legacyRowCodeBarcodeFirst(longNet[longKey], longKey)
+    ),
+    null
+  );
+  // ลบ + แก้ via exact key
+  var longVoid = stockCountVoidEvent(longNet[longKey], longKey, {});
+  assert.equal(longVoid.qty, -2);
+  assert.equal(stockCountLineKey(longVoid), longKey);
+  assert.equal(stockCountNetFromLines(longLines.concat([longVoid]))[longKey].qty, 0);
+  var longEditVoid = stockCountVoidEvent(longNet[longKey], longKey, {});
+  var longEditNew = {
+    kind: "count",
+    sku: "",
+    scanned: longRaw,
+    barcode: longBc,
+    qty: 5,
+    flag: "NOT IN MASTER",
+  };
+  assert.equal(
+    stockCountNetFromLines(longLines.concat([longEditVoid, longEditNew]))[longKey].qty,
+    5
+  );
+
+  // Surrounding spaces on scan: trim into key / barcode
+  var spacedRaw = "  8850999888776  ";
+  var spacedTrim = spacedRaw.trim();
+  var spacedBc = stockCountNotInMasterBarcode(spacedTrim, "");
+  assert.equal(spacedBc, "8850999888776");
+  var spacedLines = [
+    {
+      kind: "count",
+      sku: "",
+      scanned: spacedTrim,
+      barcode: spacedBc,
+      qty: 1,
+      flag: "NOT IN MASTER",
+    },
+  ];
+  var spacedKey = stockCountLineKey(spacedLines[0]);
+  assert.equal(spacedKey, "8850999888776");
+  var spacedNet = stockCountNetFromLines(spacedLines);
+  assert.ok(stockCountNetLookup(spacedNet, spacedKey));
+  var spacedVoid = stockCountVoidEvent(spacedNet[spacedKey], spacedKey, {});
+  assert.equal(stockCountNetFromLines(spacedLines.concat([spacedVoid]))[spacedKey].qty, 0);
+
   var partial = formatStockCountSohStatus(5, 3);
   assert.equal(partial.status, "ok");
   assert.match(partial.text, /เหลือ 2/);

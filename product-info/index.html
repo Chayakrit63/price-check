@@ -7980,9 +7980,12 @@ function scRenderStage(){
 }
 function scLineHtml(r, pinned){
   var bucket=scRowBucket(r);
-  var code=scRowCode(r, r.key||"");
+  var key=String(r.key||"").trim();
+  var code=scRowCode(r, key);
+  var ovSku=String(r.sku||"").trim(); // group-override looks up SOH by real SKU only
   var st=scSohStatusFor(r.sku, r.barcode||code, r.qty);
-  return '<div class="sc-line'+(pinned?" sc-line-pin":"")+'" data-sku="'+esc(code)+'"><div class="d"><div class="sku">'+esc(code)+(r.flag?'<span class="sc-flag">'+esc(r.flag)+"</span>":"")+(pinned?'<span class="sc-flag" style="background:#8b0f14">ล่าสุด</span>':"")+' <span class="sc-gchip">'+esc(bucket)+"</span></div><div>"+esc(r.desc||"")+'</div><div class="sc-soh '+esc(st.className)+'">'+esc(st.text)+'</div><div class="bx-m">'+esc(r.brand||"")+(r.location?" · "+esc(r.location):"")+'</div></div><div class="q">'+r.qty+'</div><div><button type="button" class="pk-ib sc-ed">แก้</button> <button type="button" class="pk-ib sc-rm">ลบ</button><div><select class="sc-ov" data-sku="'+esc(code)+'"><option value="">'+bucket+'</option><option value="STOCK">Stock</option><option value="TESTER">Tester</option><option value="GWPS">GWPs</option><option value="OTH">OTH</option></select></div></div></div>';
+  // data-sku on the row = exact net key (edit/void lookup); display uses scRowCode
+  return '<div class="sc-line'+(pinned?" sc-line-pin":"")+'" data-sku="'+esc(key||code)+'"><div class="d"><div class="sku">'+esc(code)+(r.flag?'<span class="sc-flag">'+esc(r.flag)+"</span>":"")+(pinned?'<span class="sc-flag" style="background:#8b0f14">ล่าสุด</span>':"")+' <span class="sc-gchip">'+esc(bucket)+"</span></div><div>"+esc(r.desc||"")+'</div><div class="sc-soh '+esc(st.className)+'">'+esc(st.text)+'</div><div class="bx-m">'+esc(r.brand||"")+(r.location?" · "+esc(r.location):"")+'</div></div><div class="q">'+r.qty+'</div><div><button type="button" class="pk-ib sc-ed">แก้</button> <button type="button" class="pk-ib sc-rm">ลบ</button><div><select class="sc-ov" data-sku="'+esc(ovSku)+'"><option value="">'+bucket+'</option><option value="STOCK">Stock</option><option value="TESTER">Tester</option><option value="GWPS">GWPs</option><option value="OTH">OTH</option></select></div></div></div>';
 }
 function scRenderCount(){
   if(!SC.sess) return;
@@ -8011,7 +8014,8 @@ function scRenderCount(){
   var pinIdx=-1;
   if(lastKey){
     for(var i=0;i<rows.length;i++){
-      if(String(scRowCode(rows[i], rows[i].key)||"").toUpperCase()===lastKey){ pinIdx=i; break; }
+      // lastScanSku is sku||scanned — compare to net key, not display code
+      if(String(rows[i].key||"").toUpperCase()===lastKey){ pinIdx=i; break; }
     }
   }
   var html="";
@@ -8037,13 +8041,16 @@ function scRenderCount(){
 }
 function scLineClick(e){
   var line=e.target.closest(".sc-line"); if(!line) return;
-  var sku=line.getAttribute("data-sku");
+  var sku=line.getAttribute("data-sku"); // net key for แก้/ลบ
   if(e.target.classList.contains("sc-ov")){
     e.target.onchange=function(){
       var v=e.target.value; if(!v||!SC.sess) return;
-      var rec=(SC.sess.soh||[]).filter(function(r){return String(r.sku)===sku;})[0];
+      // select carries the real SKU (empty for NOT IN MASTER) — not the net key
+      var ovSku=e.target.getAttribute("data-sku")||"";
+      if(!ovSku) return;
+      var rec=(SC.sess.soh||[]).filter(function(r){return String(r.sku)===ovSku;})[0];
       if(rec) rec.groupOverride=v;
-      apiPost({action:"setsohgroup",sessionNo:SC.sess.sessionNo,sku:sku,groupOverride:v}).then(function(){scRenderCount();scRenderRec();});
+      apiPost({action:"setsohgroup",sessionNo:SC.sess.sessionNo,sku:ovSku,groupOverride:v}).then(function(){scRenderCount();scRenderRec();});
     };
     return;
   }

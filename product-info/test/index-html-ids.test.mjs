@@ -96,8 +96,13 @@ test("index.html: Stock Count NIM rows use shared net key helpers for แก้/
   assert.match(HTML, /CatalogCore\.stockCountNotInMasterBarcode/);
   assert.match(HTML, /function scNetLookup\(/);
   assert.match(HTML, /function scRowCode\(/);
-  assert.match(HTML, /data-sku="'\+esc\(code\)\+'/);
-  // Must not look up net with bare empty sku for edit/void
+  // Row data-sku = exact net key; display uses scRowCode; ov select keeps real SKU
+  assert.match(HTML, /data-sku="'\+esc\(key\|\|code\)\+'/);
+  assert.match(HTML, /var ovSku=String\(r\.sku\|\|""\)\.trim\(\)/);
+  assert.match(HTML, /sc-ov" data-sku="'\+esc\(ovSku\)\+'/);
+  assert.match(HTML, /var ovSku=e\.target\.getAttribute\("data-sku"\)/);
+  assert.match(HTML, /if\(!ovSku\) return;/);
+  assert.match(HTML, /rows\[i\]\.key\|\|""\)\.toUpperCase\(\)===lastKey/);
   assert.match(HTML, /scNetLookup\(net,\s*sku\)/);
   assert.match(HTML, /Missing row code/);
 });
