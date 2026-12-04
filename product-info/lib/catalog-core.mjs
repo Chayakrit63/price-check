@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261127z";
+export var VERSION = "20261204a";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -2054,6 +2054,377 @@ export function stockCountVoidEvent(entry, key, meta) {
     location: String((entry && entry.location) || meta.location || ""),
     mode: meta.mode || "key",
     user: meta.user || (entry && entry.user) || "",
+  };
+}
+
+/** Parse Stock Count `scTime` "dd/MM/yyyy HH:mm[:ss]" → epoch ms (0 if bad). */
+export function stockCountParseTsMs(ts) {
+  var s = String(ts || "").trim();
+  var m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(
+    s
+  );
+  if (!m) return 0;
+  var y = Number(m[3]);
+  if (y < 100) y += 2000;
+  var t = new Date(
+    y,
+    Number(m[2]) - 1,
+    Number(m[1]),
+    Number(m[4]),
+    Number(m[5]),
+    Number(m[6] || 0)
+  ).getTime();
+  return isFinite(t) ? t : 0;
+}
+
+function scPad2_(n) {
+  return (n < 10 ? "0" : "") + n;
+}
+
+/**
+ * Log clock: HH:mm:ss today, else dd/MM HH:mm:ss.
+ * @param {string} ts
+ * @param {Date} [now]
+ */
+export function stockCountFormatLogClock(ts, now) {
+  now = now instanceof Date ? now : new Date();
+  var ms = stockCountParseTsMs(ts);
+  if (!ms) return String(ts || "");
+  var d = new Date(ms);
+  var clock =
+    scPad2_(d.getHours()) +
+    ":" +
+    scPad2_(d.getMinutes()) +
+    ":" +
+    scPad2_(d.getSeconds());
+  var same =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (same) return clock;
+  return scPad2_(d.getDate()) + "/" + scPad2_(d.getMonth() + 1) + " " + clock;
+}
+
+export function stockCountModeLabel(mode) {
+  var m = String(mode || "")
+    .trim()
+    .toLowerCase();
+  if (m === "key") return "key qty";
+  if (m === "check") return "check";
+  if (m === "scan" || !m) return "scan +1";
+  return m;
+}
+
+/**
+ * Annotate session lines for the Scan log: voided state, edit labels, keys.
+ *
+ * Walk each stockCountLineKey in time order. Active counts sit on a stack.
+ * - Per-event void (refEventId = that event, |qty| = that event's qty) marks
+ *   just that event.
+ * - Whole-row void (empty refEventId) or a void whose |qty| exceeds the
+ *   referenced event's qty cancels still-active counts for the key at or
+ *   before it, up to |qty|, newest first (remainder unused).
+ * - A count with refEventId pointing at a void is an edit result (active).
+ */
+export function stockCountAnnotateLogLines(lines) {
+  lines = lines || [];
+  var n = lines.length;
+  var byId = Object.create(null);
+  var byKey = Object.create(null);
+  var i;
+  for (i = 0; i < n; i++) {
+    var L = lines[i] || {};
+    if (L.eventId) byId[String(L.eventId)] = { line: L, index: i };
+    var k = stockCountLineKey(L);
+    if (!k) continue;
+    if (!byKey[k]) byKey[k] = [];
+    byKey[k].push(i);
+  }
+
+  var isVoided = Object.create(null);
+  var voidedById = Object.create(null);
+
+  Object.keys(byKey).forEach(function (key) {
+    var idxs = byKey[key].slice();
+    idxs.sort(function (ia, ib) {
+      var am = stockCountParseTsMs(lines[ia] && lines[ia].ts);
+      var bm = stockCountParseTsMs(lines[ib] && lines[ib].ts);
+      if (am !== bm) return am - bm;
+      return ia - ib;
+    });
+
+    var active = []; // { id, qty }
+
+    function cancelNewest(need, voidId) {
+      while (need > 0 && active.length) {
+        var top = active[active.length - 1];
+        var take = Math.abs(Number(top.qty) || 0);
+        if (!top.id || take <= 0) {
+          active.pop();
+          continue;
+        }
+        isVoided[top.id] = true;
+        voidedById[top.id] = voidId || "";
+        active.pop();
+        need -= take;
+      }
+      return need;
+    }
+
+    idxs.forEach(function (idx) {
+      var ev = lines[idx] || {};
+      var id = String(ev.eventId || "");
+      var kind = ev.kind || "count";
+      var qty = Number(ev.qty) || 0;
+
+      if (kind === "void") {
+        var need = Math.abs(qty);
+        var ref = String(ev.refEventId || "").trim();
+        var refQty =
+          ref && byId[ref] ? Math.abs(Number(byId[ref].line.qty) || 0) : 0;
+        var exactPerEvent = !!(ref && refQty > 0 && need === refQty);
+
+        if (exactPerEvent) {
+          var found = -1;
+          var a;
+          for (a = 0; a < active.length; a++) {
+            if (active[a].id === ref) {
+              found = a;
+              break;
+            }
+          }
+          if (found >= 0) {
+            isVoided[ref] = true;
+            voidedById[ref] = id;
+            active.splice(found, 1);
+          }
+        } else {
+          // Empty ref, or |qty| ≠ / exceeds referenced event → bulk newest-first
+          cancelNewest(need, id);
+        }
+      } else if (kind === "count" || !kind) {
+        if (id && qty) active.push({ id: id, qty: qty });
+      }
+    });
+  });
+
+  var editAfterVoid = Object.create(null);
+  for (i = 0; i < n; i++) {
+    var c = lines[i] || {};
+    if (
+      c.kind === "count" &&
+      c.refEventId &&
+      byId[c.refEventId] &&
+      byId[c.refEventId].line.kind === "void"
+    ) {
+      editAfterVoid[c.refEventId] = c;
+    }
+  }
+
+  return lines.map(function (raw, index) {
+    var l = raw || {};
+    var id = String(l.eventId || "");
+    var key = stockCountLineKey(l);
+    var code = stockCountRowCode(l, key);
+    var voided = !!(id && isVoided[id]);
+    var editLabel = "";
+    if (l.kind === "count" && l.refEventId && editAfterVoid[l.refEventId] === l) {
+      var v = byId[l.refEventId] && byId[l.refEventId].line;
+      if (v) {
+        // |void.qty| is the removed amount (whole-row or per-event)
+        editLabel =
+          "แก้ " +
+          Math.abs(Number(v.qty) || 0) +
+          " → " +
+          (Number(l.qty) || 0);
+      }
+    }
+    var qty = Number(l.qty) || 0;
+    return {
+      line: l,
+      index: index,
+      key: key,
+      code: code,
+      ms: stockCountParseTsMs(l.ts),
+      isVoid: l.kind === "void",
+      isVoided: voided,
+      voidedById: voided ? String(voidedById[id] || "") : "",
+      editLabel: editLabel,
+      canFix: l.kind === "count" && !!id && !voided && qty !== 0,
+    };
+  });
+}
+
+/**
+ * True if voiding `event` (subtracting its qty from the key net) would
+ * push that key's counted net below zero.
+ */
+export function stockCountVoidMakesNetNegative(lines, event) {
+  if (!event) return true;
+  var key = stockCountLineKey(event);
+  if (!key) return true;
+  var net = Number(stockCountCountedMap(lines)[key]) || 0;
+  var q = Math.abs(Number(event.qty) || 0);
+  return net - q < 0;
+}
+
+/** Newest-first by ts, then by original insert index (later first). */
+export function stockCountSortLogNewestFirst(annotated) {
+  return (annotated || []).slice().sort(function (a, b) {
+    var am = a.ms || 0;
+    var bm = b.ms || 0;
+    if (bm !== am) return bm - am;
+    return (b.index || 0) - (a.index || 0);
+  });
+}
+
+/**
+ * Filter annotated log rows.
+ * filt: { q, user, location, onlyFixes, onlyNim }
+ */
+export function stockCountFilterLogRows(rows, filt) {
+  filt = filt || {};
+  var q = String(filt.q || "")
+    .trim()
+    .toLowerCase();
+  var user = String(filt.user || "")
+    .trim()
+    .toLowerCase();
+  var loc = String(filt.location || "")
+    .trim()
+    .toLowerCase();
+  var onlyFixes = !!filt.onlyFixes;
+  var onlyNim = !!filt.onlyNim;
+  return (rows || []).filter(function (r) {
+    var l = (r && r.line) || {};
+    if (onlyNim && String(l.flag || "") !== "NOT IN MASTER") return false;
+    if (onlyFixes) {
+      if (!(r.isVoid || r.isVoided || r.editLabel)) return false;
+    }
+    if (user && String(l.user || "").toLowerCase().indexOf(user) < 0) {
+      return false;
+    }
+    if (loc && String(l.location || "").toLowerCase().indexOf(loc) < 0) {
+      return false;
+    }
+    if (q) {
+      var hay = (
+        (r.code || "") +
+        " " +
+        (l.desc || "") +
+        " " +
+        (l.sku || "") +
+        " " +
+        (l.scanned || "") +
+        " " +
+        (l.barcode || "")
+      ).toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  });
+}
+
+/**
+ * Build sorted+filtered Scan log view with render cap.
+ * @returns {{ rows, total, allTotal, hasMore }}
+ */
+export function stockCountBuildLogView(lines, filt, opts) {
+  opts = opts || {};
+  var annotated = stockCountSortLogNewestFirst(
+    stockCountAnnotateLogLines(lines)
+  );
+  var filtered = stockCountFilterLogRows(annotated, filt);
+  var limit = opts.limit > 0 ? opts.limit : 80;
+  return {
+    rows: filtered.slice(0, limit),
+    total: filtered.length,
+    allTotal: annotated.length,
+    hasMore: filtered.length > limit,
+  };
+}
+
+/**
+ * Chronological history for one stockCountLineKey with running totals.
+ */
+export function stockCountCodeHistory(lines, key) {
+  key = String(key || "")
+    .trim()
+    .toUpperCase();
+  var chron = [];
+  (lines || []).forEach(function (l, index) {
+    if (stockCountLineKey(l) === key) chron.push({ line: l, index: index });
+  });
+  chron.sort(function (a, b) {
+    var am = stockCountParseTsMs(a.line && a.line.ts);
+    var bm = stockCountParseTsMs(b.line && b.line.ts);
+    if (am !== bm) return am - bm;
+    return a.index - b.index;
+  });
+  var run = 0;
+  return chron.map(function (x) {
+    run += Number(x.line && x.line.qty) || 0;
+    return { line: x.line, index: x.index, running: run };
+  });
+}
+
+/**
+ * Void a single count event (qty = −that event only; refEventId = its eventId).
+ * Returns null if the event cannot be voided.
+ */
+export function stockCountPerEventVoid(event, meta) {
+  meta = meta || {};
+  if (!event || event.kind === "void") return null;
+  var id = String(event.eventId || "").trim();
+  if (!id) return null;
+  var qty = Number(event.qty) || 0;
+  if (!qty) return null;
+  return {
+    kind: "void",
+    refEventId: id,
+    scanned: String(event.scanned || event.barcode || "").trim(),
+    sku: String(event.sku || "").trim(),
+    barcode: String(event.barcode || "").trim(),
+    desc: String(event.desc || ""),
+    qty: -Math.abs(qty),
+    flag: String(event.flag || ""),
+    location: String(event.location || meta.location || ""),
+    mode: meta.mode || "key",
+    user: meta.user || "",
+    group: String(event.group || ""),
+  };
+}
+
+/**
+ * Per-event edit: void the source count + append a new count.
+ * meta.voidEventId / meta.newEventId assigned by caller (uids).
+ * @returns {{ voidEvent, countEvent }|null}
+ */
+export function stockCountPerEventEdit(event, newQty, meta) {
+  meta = meta || {};
+  var voidEv = stockCountPerEventVoid(event, meta);
+  if (!voidEv) return null;
+  var n = Number(newQty);
+  if (!isFinite(n)) return null;
+  var voidId = String(meta.voidEventId || "").trim();
+  var newId = String(meta.newEventId || "").trim();
+  return {
+    voidEvent: Object.assign({}, voidEv, voidId ? { eventId: voidId } : {}),
+    countEvent: {
+      kind: "count",
+      eventId: newId || undefined,
+      refEventId: voidId,
+      scanned: voidEv.scanned,
+      sku: voidEv.sku,
+      barcode: voidEv.barcode,
+      desc: voidEv.desc,
+      qty: n,
+      flag: voidEv.flag,
+      location: voidEv.location,
+      mode: meta.mode || "key",
+      user: meta.user || "",
+      group: voidEv.group || "",
+    },
   };
 }
 
@@ -4975,6 +5346,17 @@ if (typeof window !== "undefined") {
     stockCountNetFromLines: stockCountNetFromLines,
     stockCountNetLookup: stockCountNetLookup,
     stockCountVoidEvent: stockCountVoidEvent,
+    stockCountParseTsMs: stockCountParseTsMs,
+    stockCountFormatLogClock: stockCountFormatLogClock,
+    stockCountModeLabel: stockCountModeLabel,
+    stockCountAnnotateLogLines: stockCountAnnotateLogLines,
+    stockCountVoidMakesNetNegative: stockCountVoidMakesNetNegative,
+    stockCountSortLogNewestFirst: stockCountSortLogNewestFirst,
+    stockCountFilterLogRows: stockCountFilterLogRows,
+    stockCountBuildLogView: stockCountBuildLogView,
+    stockCountCodeHistory: stockCountCodeHistory,
+    stockCountPerEventVoid: stockCountPerEventVoid,
+    stockCountPerEventEdit: stockCountPerEventEdit,
     stockCountCountedMap: stockCountCountedMap,
     stockCountApplyCountedDelta: stockCountApplyCountedDelta,
     formatStockCountSohStatus: formatStockCountSohStatus,

@@ -90,6 +90,26 @@ test("index.html: Check-mode scSmartSohRows still uses scCheckSohContext (fetch)
   assert.match(HTML, /function scPackingSohRowsFromEntry\(pack\)/);
 });
 
+test("index.html: Scan log filters + per-event fix wiring", () => {
+  assert.match(HTML, /id="sc-log-filt"/);
+  assert.match(HTML, /id="sc-log-q"/);
+  assert.match(HTML, /id="sc-log-user"/);
+  assert.match(HTML, /id="sc-log-loc"/);
+  assert.match(HTML, /id="sc-log-fixes"/);
+  assert.match(HTML, /id="sc-log-nim"/);
+  assert.match(HTML, /CatalogCore\.stockCountBuildLogView/);
+  assert.match(HTML, /CatalogCore\.stockCountPerEventVoid/);
+  assert.match(HTML, /CatalogCore\.stockCountPerEventEdit/);
+  assert.match(HTML, /CatalogCore\.stockCountCodeHistory/);
+  assert.match(HTML, /function scLogVoidEvent\(/);
+  assert.match(HTML, /function scLogEditEvent\(/);
+  assert.match(HTML, /stockCountVoidMakesNetNegative|scLogVoidWouldGoNegative/);
+  assert.match(HTML, /Void would make net negative/);
+  assert.match(HTML, /sc-log-ed/);
+  assert.match(HTML, /sc-log-rm/);
+  assert.match(HTML, /ยกเลิกแล้ว/);
+});
+
 test("index.html: Stock Count NIM rows use shared net key helpers for แก้/ลบ", () => {
   assert.match(HTML, /CatalogCore\.stockCountNetFromLines/);
   assert.match(HTML, /CatalogCore\.stockCountVoidEvent/);
@@ -127,7 +147,7 @@ test("index.html: Kilian 054 + Prestige HQ pinned as Packing From (not Stock Cou
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261127z"/);
+  assert.match(HTML, /APP_VER="20261204a"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
@@ -177,8 +197,8 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
 
 test("root index.html: SOH from Stock Count sessions API + no duplicate ids", () => {
   const rootHtml = readFileSync(join(ROOT, "..", "index.html"), "utf8");
-  assert.match(rootHtml, /APP_VER="20261127z"/);
-  assert.match(rootHtml, /catalog-core\.mjs\?v=20261127z/);
+  assert.match(rootHtml, /APP_VER="20261204a"/);
+  assert.match(rootHtml, /catalog-core\.mjs\?v=20261204a/);
   assert.match(rootHtml, /id="r-soh"/);
   assert.match(rootHtml, /SC_API=/);
   assert.match(rootHtml, /api:"sessions"/);
