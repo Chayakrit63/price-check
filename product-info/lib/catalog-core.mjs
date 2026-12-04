@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261204c";
+export var VERSION = "20261204d";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -5127,6 +5127,96 @@ export function packingFlushStartAction(opts) {
   return "start";
 }
 
+/** Presence heartbeat — at most this often while packing. */
+export var PACKING_PRESENCE_INTERVAL_MS = 30000;
+/** Stop presence if no local user action for this long. */
+export var PACKING_PRESENCE_IDLE_MS = 120000;
+/** Base poll interval for api=box + packtotals. */
+export var PACKING_POLL_INTERVAL_MS = 20000;
+/** Cap when GETs are slow/erroring. */
+export var PACKING_POLL_MAX_INTERVAL_MS = 60000;
+/** GET duration above this → double poll interval. */
+export var PACKING_POLL_SLOW_MS = 10000;
+/** Debounce appendpackops after last scan (also flushed before save). */
+export var PACKING_FLUSH_DEBOUNCE_MS = 3000;
+
+/** Open/Draft/empty = still packing; Closed/Cancelled/Deleted = stop presence. */
+export function packingBoxIsOpenStatus(status) {
+  var st = String(status == null ? "" : status)
+    .trim()
+    .toLowerCase();
+  if (!st) return true;
+  if (
+    st === "closed" ||
+    st === "saved" ||
+    st === "done" ||
+    st === "complete" ||
+    st === "cancelled" ||
+    st === "canceled" ||
+    st === "deleted"
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Whether to POST packpresence now.
+ * @param {{
+ *   boxNo?: string, status?: string, pageVisible?: boolean, onBoxScreen?: boolean,
+ *   saving?: boolean, flushing?: boolean, lastUserActMs?: number, lastPresenceMs?: number,
+ *   nowMs?: number, idleMs?: number, intervalMs?: number
+ * }} opts
+ */
+export function packingPresenceShouldSend(opts) {
+  opts = opts || {};
+  if (opts.saving || opts.flushing) return false;
+  if (!opts.pageVisible) return false;
+  if (!opts.onBoxScreen) return false;
+  if (!String(opts.boxNo || "").trim()) return false;
+  if (!packingBoxIsOpenStatus(opts.status)) return false;
+  var now = opts.nowMs != null ? Number(opts.nowMs) : Date.now();
+  var lastAct = Number(opts.lastUserActMs) || 0;
+  var idleMs = opts.idleMs != null ? Number(opts.idleMs) : PACKING_PRESENCE_IDLE_MS;
+  if (!(now - lastAct <= idleMs)) return false;
+  var lastSent = Number(opts.lastPresenceMs) || 0;
+  var interval =
+    opts.intervalMs != null ? Number(opts.intervalMs) : PACKING_PRESENCE_INTERVAL_MS;
+  if (!(interval > 0)) interval = PACKING_PRESENCE_INTERVAL_MS;
+  if (lastSent > 0 && now - lastSent < interval) return false;
+  return true;
+}
+
+/**
+ * Next poll delay after a cycle.
+ * Slow (>10s) or errored → double (cap 60s); fast success → reset to 20s.
+ */
+export function packingPollNextIntervalMs(prevIntervalMs, durationMs, errored) {
+  var base = PACKING_POLL_INTERVAL_MS;
+  var max = PACKING_POLL_MAX_INTERVAL_MS;
+  var slow = PACKING_POLL_SLOW_MS;
+  var prev = Number(prevIntervalMs);
+  if (!(prev > 0)) prev = base;
+  if (errored || (durationMs != null && Number(durationMs) > slow)) {
+    return Math.min(max, Math.max(base, prev) * 2);
+  }
+  return base;
+}
+
+/**
+ * Whether to start a poll cycle (api=box + packtotals).
+ * @returns {boolean}
+ */
+export function packingPollShouldRun(opts) {
+  opts = opts || {};
+  if (opts.saving || opts.flushing) return false;
+  if (!opts.pageVisible) return false;
+  if (!opts.onBoxScreen) return false;
+  if (!String(opts.boxNo || "").trim()) return false;
+  if (opts.pollInFlight) return false;
+  return true;
+}
+
 /**
  * Devices (excluding me) seen within windowMs.
  * @param {Array<{deviceId:string,lastSeen:number}>} devices
@@ -5587,6 +5677,16 @@ if (typeof window !== "undefined") {
     packingSaveAlreadyApplied: packingSaveAlreadyApplied,
     packingSaveMaxWaitMs: packingSaveMaxWaitMs,
     packingFlushStartAction: packingFlushStartAction,
+    PACKING_PRESENCE_INTERVAL_MS: PACKING_PRESENCE_INTERVAL_MS,
+    PACKING_PRESENCE_IDLE_MS: PACKING_PRESENCE_IDLE_MS,
+    PACKING_POLL_INTERVAL_MS: PACKING_POLL_INTERVAL_MS,
+    PACKING_POLL_MAX_INTERVAL_MS: PACKING_POLL_MAX_INTERVAL_MS,
+    PACKING_POLL_SLOW_MS: PACKING_POLL_SLOW_MS,
+    PACKING_FLUSH_DEBOUNCE_MS: PACKING_FLUSH_DEBOUNCE_MS,
+    packingBoxIsOpenStatus: packingBoxIsOpenStatus,
+    packingPresenceShouldSend: packingPresenceShouldSend,
+    packingPollNextIntervalMs: packingPollNextIntervalMs,
+    packingPollShouldRun: packingPollShouldRun,
     packingActivePeers: packingActivePeers,
     packingPeerBannerText: packingPeerBannerText,
     PACK_QR_MAX: PACK_QR_MAX,
