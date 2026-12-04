@@ -340,7 +340,7 @@ function doPost(e) {
   try {
     var a = String(body.action).toLowerCase();
     if (a === 'newbox') res = newBox(body.box || {});
-    else if (a === 'savebox') res = saveBox(body.box || {}, { expectedRev: body.expectedRev, deviceId: body.deviceId });
+    else if (a === 'savebox') res = saveBox(body.box || {}, { expectedRev: body.expectedRev, deviceId: body.deviceId, saveId: body.saveId });
     else if (a === 'appendpackops') res = appendPackOps(body);
     else if (a === 'packpresence') res = packPresence(body);
     else if (a === 'cancelbox') res = cancelBox(body.boxNo);
@@ -448,10 +448,63 @@ function str_(v, max) { return String(v == null ? '' : v).replace(/[\r\n\t]+/g, 
 /** Text that the sheet must never treat as a formula. */
 function safe_(v, max) { var t = str_(v, max); return /^[=+\-@]/.test(t) ? "'" + t : t; }
 function fmt_(d) { return d instanceof Date && !isNaN(d) ? Utilities.formatDate(d, TZ, 'dd/MM/yyyy HH:mm') : str_(d); }
-function lockOrThrow_() {
+/** Short tryLock + retries. Prefer this over waitLock(30000) so clients can get LOCK_BUSY and retry. */
+function tryAcquireLock_(opts) {
+  opts = opts || {};
+  var tries = opts.tries != null ? opts.tries : 3;
+  var waitMs = opts.waitMs != null ? opts.waitMs : 8000;
+  var sleepMs = opts.sleepMs != null ? opts.sleepMs : 250;
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) throw new Error('ระบบไม่ว่าง ลองใหม่ / Busy, try again');
+  var i;
+  for (i = 0; i < tries; i++) {
+    if (lock.tryLock(waitMs)) return lock;
+    if (i < tries - 1) {
+      try { Utilities.sleep(sleepMs); } catch (e) {}
+    }
+  }
+  return null;
+}
+function lockBusy_() { return { ok: false, error: 'LOCK_BUSY', retryable: true }; }
+function lockOrThrow_() {
+  var lock = tryAcquireLock_();
+  if (!lock) throw new Error('ระบบไม่ว่าง ลองใหม่ / Busy, try again');
   return lock;
+}
+function packSaveIdKey_(id) { return 'pksave_' + String(id || ''); }
+function packSaveIdGet_(id) {
+  id = str_(id, 80);
+  if (!id) return null;
+  try {
+    var raw = CacheService.getScriptCache().get(packSaveIdKey_(id));
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+function packSaveIdPut_(id, res) {
+  id = str_(id, 80);
+  if (!id || !res) return;
+  try { CacheService.getScriptCache().put(packSaveIdKey_(id), JSON.stringify(res), 21600); } catch (e) {}
+}
+function packTotalsCacheKey_(counter) { return 'pktot_v1_' + String(counter || '').trim().toLowerCase(); }
+function invalidatePackTotalsCache_(from) {
+  try { CacheService.getScriptCache().remove(packTotalsCacheKey_(from)); } catch (e) {}
+}
+/** Narrow BoxNo lookup (TextFinder) — avoids full-sheet read when possible. */
+function findBoxByNo_(boxNo) {
+  var key = str_(boxNo, 40).toUpperCase();
+  if (!key) return null;
+  var tabs = setupPackingIfMissing_();
+  var sh = tabs.boxes;
+  var last = sh.getLastRow();
+  if (last < 2) return null;
+  var ncol = sh.getLastColumn();
+  var map = headerMap_(sh.getRange(1, 1, 1, ncol).getDisplayValues()[0]);
+  if (!map.BOXNO) return null;
+  var finder = sh.getRange(2, map.BOXNO, last - 1, 1).createTextFinder(key).matchEntireCell(true).matchCase(false);
+  var cell = finder.findNext();
+  if (!cell) return null;
+  var row = cell.getRow();
+  var v = sh.getRange(row, 1, 1, ncol).getValues()[0];
+  return boxObj_(v, map, row);
 }
 
 /** Reads Boxes into objects. Each object keeps its sheet row number in _row. */
@@ -550,7 +603,8 @@ function nextBoxNo_(list) {
 /** Reserves a new box number and appends it to Boxes with Status Open. */
 function newBox(info) {
   info = info || {};
-  var lock = lockOrThrow_();
+  var lock = tryAcquireLock_();
+  if (!lock) return lockBusy_();
   try {
     var data = readBoxes_();
     if (info.clientId) {
@@ -563,7 +617,7 @@ function newBox(info) {
     };
     var ncol = data.sh.getLastColumn();
     data.sh.appendRow(boxRow_(data.map, ncol, o));
-    SpreadsheetApp.flush();
+    // No SpreadsheetApp.flush() — pending writes are durable enough for reserve; flush starved concurrent saves.
     o.createdTs = o.created.getTime();
     data.list.push(o);
     return { ok: true, box: { boxNo: o.boxNo, created: fmt_(o.created), closed: '', shipTo: str_(o.shipTo), from: str_(o.from), refNo: str_(o.refNo), packedBy: str_(o.packedBy), note: str_(o.note, 500), lines: 0, totalQty: 0, status: 'Open', boxOf: str_(o.boxOf), boxCount: 1, clientId: str_(o.clientId, 60), rev: 0 } };
@@ -594,110 +648,163 @@ function resolveBoxCount_(box, lines) {
 function saveBox(box, opts) {
   box = box || {};
   opts = opts || {};
+  var saveId = str_(opts.saveId, 80);
+  if (saveId) {
+    var replay = packSaveIdGet_(saveId);
+    if (replay && replay.ok) {
+      replay.replayed = true;
+      return replay;
+    }
+  }
   var lines = cleanLines_(box.lines);
   if (!lines.length) throw new Error('กล่องว่าง / Box has no lines');
-  var lock = lockOrThrow_();
+  var total = lines.reduce(function (a, l) { return a + l.qty; }, 0);
+  var boxCount = resolveBoxCount_(box, lines);
+  var itemsOut = lines.map(function (l, i) {
+    return { line: i + 1, k: packLineKey_(l), sku: l.sku, ean: l.ean, desc: l.desc, brand: l.brand, qty: l.qty, flag: l.flag, boxSeq: l.boxSeq };
+  });
+  var no = str_(box.boxNo, 40).toUpperCase();
+  if (no && !BOX_RE.test(no)) {
+    // May still resolve via clientId under lock
+  }
+
+  var lock = tryAcquireLock_();
+  if (!lock) return lockBusy_();
+  var out = null;
+  var staleFound = null;
+  var staleExp = null;
   try {
-    var data = readBoxes_();
-    var no = str_(box.boxNo, 40).toUpperCase();
+    if (saveId) {
+      var again = packSaveIdGet_(saveId);
+      if (again && again.ok) {
+        again.replayed = true;
+        return again;
+      }
+    }
+    var tabs = setupPackingIfMissing_();
+    var sh = tabs.boxes;
+    var ncol = sh.getLastColumn();
+    var map = headerMap_(sh.getRange(1, 1, 1, ncol).getDisplayValues()[0]);
     var found = null;
-    if (no) found = data.list.filter(function (b) { return b.boxNo.toUpperCase() === no; })[0] || null;
+    if (no) found = findBoxByNo_(no);
+    if (!found && box.clientId) {
+      // Rare path: resolve by clientId via full read under lock
+      var data = readBoxes_();
+      map = data.map; sh = data.sh; ncol = data.sh.getLastColumn();
+      found = data.list.filter(function (b) { return !isDeleted_(b) && b.clientId && b.clientId === str_(box.clientId, 60); })[0] || null;
+      if (found && !no) no = found.boxNo.toUpperCase();
+    }
     if (found && isDeleted_(found)) throw new Error('กล่องถูกลบแล้ว / Box was deleted');
-    if (!found && box.clientId) found = data.list.filter(function (b) { return !isDeleted_(b) && b.clientId && b.clientId === str_(box.clientId, 60); })[0] || null;
     if (no && !found && !BOX_RE.test(no)) no = '';
     var expRev = opts.expectedRev;
     if (found && expRev != null && expRev !== '' && isFinite(Number(expRev)) && Number(expRev) !== revOf_(found.rev)) {
-      var latest = clean_(found);
-      latest.items = boxItems_(found.boxNo);
-      latest.supportsDelta = true;
-      latest.peers = packListPeers_(found.boxNo, opts.deviceId);
-      return { ok: false, error: 'STALE_VERSION', rev: latest.rev, expectedRev: Number(expRev), supportsDelta: true, box: latest };
-    }
-    var now = new Date();
-    var total = lines.reduce(function (a, l) { return a + l.qty; }, 0);
-    var boxCount = resolveBoxCount_(box, lines);
-    var o = {
-      shipTo: box.shipTo, from: box.from, refNo: box.refNo, packedBy: box.packedBy, note: box.note, boxOf: boxCount + ' boxes',
-      boxCount: boxCount,
-      lines: lines.length, totalQty: total, closed: now, clientId: box.clientId
-    };
-    var ncol = data.sh.getLastColumn();
-    if (found) {
-      var cur = data.sh.getRange(found._row, 1, 1, ncol).getValues()[0];
-      o.boxNo = found.boxNo;
-      o.created = col_(cur, data.map, 'Created') || now;
-      o.status = (found.status === 'Closed' || found.status === 'Edited') ? 'Edited' : 'Closed';
-      o.clientId = found.clientId || o.clientId;
-      o.rev = revOf_(found.rev) + 1;
-      data.sh.getRange(found._row, 1, 1, ncol).setValues([boxRow_(data.map, ncol, o)]);
+      staleFound = found;
+      staleExp = Number(expRev);
     } else {
-      o.boxNo = no || nextBoxNo_(data.list);
-      var c = Number(box.createdTs) > 0 ? new Date(Number(box.createdTs)) : now;
-      o.created = isNaN(c.getTime()) || c > now ? now : c;
-      o.status = 'Closed';
-      o.rev = 1;
-      data.sh.appendRow(boxRow_(data.map, ncol, o));
+      var now = new Date();
+      var o = {
+        shipTo: box.shipTo, from: box.from, refNo: box.refNo, packedBy: box.packedBy, note: box.note, boxOf: boxCount + ' boxes',
+        boxCount: boxCount,
+        lines: lines.length, totalQty: total, closed: now, clientId: box.clientId
+      };
+      if (found) {
+        var cur = sh.getRange(found._row, 1, 1, ncol).getValues()[0];
+        o.boxNo = found.boxNo;
+        o.created = col_(cur, map, 'Created') || now;
+        o.status = (found.status === 'Closed' || found.status === 'Edited') ? 'Edited' : 'Closed';
+        o.clientId = found.clientId || o.clientId;
+        o.rev = revOf_(found.rev) + 1;
+        sh.getRange(found._row, 1, 1, ncol).setValues([boxRow_(map, ncol, o)]);
+      } else {
+        var listForNext = readBoxes_().list;
+        o.boxNo = no || nextBoxNo_(listForNext);
+        var c = Number(box.createdTs) > 0 ? new Date(Number(box.createdTs)) : now;
+        o.created = isNaN(c.getTime()) || c > now ? now : c;
+        o.status = 'Closed';
+        o.rev = 1;
+        sh.appendRow(boxRow_(map, ncol, o));
+      }
+      replaceLines_(o.boxNo, lines);
+      // No SpreadsheetApp.flush() on hot path — setValues are queued; flush held the ScriptLock for all phones.
+      var saved = { boxNo: o.boxNo, created: fmt_(o.created), closed: fmt_(now), shipTo: str_(o.shipTo), from: str_(o.from), refNo: str_(o.refNo), packedBy: str_(o.packedBy), note: str_(o.note, 500), lines: o.lines, totalQty: total, status: o.status, boxOf: str_(o.boxOf), boxCount: boxCount, clientId: str_(o.clientId, 60), rev: o.rev, supportsDelta: true };
+      saved.createdTs = (o.created instanceof Date && !isNaN(o.created)) ? o.created.getTime() : (Number(box.createdTs) || 0);
+      saved.items = itemsOut;
+      out = { ok: true, box: saved, rev: saved.rev, supportsDelta: true };
+      if (saveId) packSaveIdPut_(saveId, out);
     }
-    replaceLines_(o.boxNo, lines);
-    SpreadsheetApp.flush();
-    var saved = { boxNo: o.boxNo, created: fmt_(o.created), closed: fmt_(now), shipTo: str_(o.shipTo), from: str_(o.from), refNo: str_(o.refNo), packedBy: str_(o.packedBy), note: str_(o.note, 500), lines: o.lines, totalQty: total, status: o.status, boxOf: str_(o.boxOf), boxCount: boxCount, clientId: str_(o.clientId, 60), rev: o.rev, supportsDelta: true };
-    saved.createdTs = (o.created instanceof Date && !isNaN(o.created)) ? o.created.getTime() : (Number(box.createdTs) || 0);
-    var mem = data.list.filter(function (x) { return x.boxNo === o.boxNo; })[0];
-    if (mem) {
-      mem.shipTo = saved.shipTo; mem.from = saved.from; mem.refNo = saved.refNo; mem.packedBy = saved.packedBy;
-      mem.note = saved.note; mem.lines = saved.lines; mem.totalQty = saved.totalQty; mem.status = saved.status;
-      mem.closed = saved.closed; mem.boxCount = saved.boxCount; mem.rev = saved.rev; if (!mem.createdTs) mem.createdTs = saved.createdTs;
-    } else {
-      data.list.push({ boxNo: saved.boxNo, createdTs: saved.createdTs, shipTo: saved.shipTo, from: saved.from, refNo: saved.refNo, status: saved.status, boxCount: saved.boxCount });
-    }
-    saved.items = lines.map(function (l, i) { return { line: i + 1, k: packLineKey_(l), sku: l.sku, ean: l.ean, desc: l.desc, brand: l.brand, qty: l.qty, flag: l.flag, boxSeq: l.boxSeq }; });
-    return { ok: true, box: saved, rev: saved.rev, supportsDelta: true };
   } finally { lock.releaseLock(); }
+  if (staleFound) {
+    var latest = clean_(staleFound);
+    latest.items = boxItems_(staleFound.boxNo);
+    latest.supportsDelta = true;
+    latest.peers = packListPeers_(staleFound.boxNo, opts.deviceId);
+    return { ok: false, error: 'STALE_VERSION', rev: latest.rev, expectedRev: staleExp, supportsDelta: true, box: latest };
+  }
+  if (out && out.ok && out.box) invalidatePackTotalsCache_(out.box.from);
+  return out;
 }
 
-/** Removes the box's old lines from BoxLines and appends the new ones. Caller holds the lock. */
+/** Scoped BoxLines replace: overwrite in place / blank extras / append remainder. No deleteRows / full-sheet rewrite. */
 function replaceLines_(boxNo, lines) {
   var sh = setupPackingIfMissing_().lines;
   var last = sh.getLastRow();
   var ncol = Math.max(sh.getLastColumn(), LINE_HEADERS.length);
   var map = headerMap_(sh.getRange(1, 1, 1, ncol).getDisplayValues()[0]);
-  var key = boxNo.toUpperCase();
-  if (last >= 2) {
+  var key = String(boxNo || '').toUpperCase();
+  var hit = [];
+  if (last >= 2 && map.BOXNO) {
     var ids = sh.getRange(2, map.BOXNO, last - 1, 1).getDisplayValues();
-    var hit = [];
-    for (var i = 0; i < ids.length; i++) if (String(ids[i][0]).trim().toUpperCase() === key) hit.push(i + 2);
-    if (hit.length) {
-      var contiguous = hit[hit.length - 1] - hit[0] + 1 === hit.length;
-      if (contiguous) {
-        if (hit[0] === 2 && hit.length === last - 1) {
-          sh.getRange(2, 1, hit.length, ncol).clearContent();
-        } else {
-          sh.deleteRows(hit[0], hit.length);
-        }
-      } else {
-        var all = sh.getRange(2, 1, last - 1, ncol).getValues();
-        var keep = all.filter(function (r) { return String(r[map.BOXNO - 1]).trim().toUpperCase() !== key; });
-        sh.getRange(2, 1, last - 1, ncol).clearContent();
-        if (keep.length) sh.getRange(2, 1, keep.length, ncol).setValues(keep);
-      }
+    var i;
+    for (i = 0; i < ids.length; i++) {
+      if (String(ids[i][0]).trim().toUpperCase() === key) hit.push(i + 2);
     }
   }
-  var rows = lines.map(function (l, i) {
+  function buildRow(l, lineNo) {
     var r = [];
-    for (var c = 0; c < ncol; c++) r.push('');
+    var c;
+    for (c = 0; c < ncol; c++) r.push('');
     function put(h, v) { var j = map[h.toUpperCase()]; if (j) r[j - 1] = v; }
-    put('BoxNo', boxNo); put('Line', i + 1); put('SKU', safe_(l.sku, 40)); put('EAN scanned', safe_(l.ean, 60));
+    put('BoxNo', boxNo); put('Line', lineNo); put('SKU', safe_(l.sku, 40)); put('EAN scanned', safe_(l.ean, 60));
     put('Description', safe_(l.desc, 200)); put('Brand', safe_(l.brand, 80)); put('Qty', l.qty); put('Flag', safe_(l.flag, 40));
     put('BoxSeq', boxSeqOf_(l.boxSeq));
     return r;
-  });
-  var start = lastDataRow_(sh, map.BOXNO) + 1;
-  if (rows.length) {
+  }
+  var nNew = (lines || []).length;
+  var nOld = hit.length;
+  var blank = [];
+  var bi;
+  for (bi = 0; bi < ncol; bi++) blank.push('');
+
+  if (nOld === 0) {
+    if (!nNew) return;
+    var start = lastDataRow_(sh, map.BOXNO) + 1;
+    var rows = lines.map(function (l, idx) { return buildRow(l, idx + 1); });
     sh.getRange(start, 1, rows.length, ncol).setNumberFormat('@');
-    sh.getRange(start, map.LINE, rows.length, 1).setNumberFormat('0');
-    sh.getRange(start, map.QTY, rows.length, 1).setNumberFormat('0');
+    if (map.LINE) sh.getRange(start, map.LINE, rows.length, 1).setNumberFormat('0');
+    if (map.QTY) sh.getRange(start, map.QTY, rows.length, 1).setNumberFormat('0');
     if (map.BOXSEQ) sh.getRange(start, map.BOXSEQ, rows.length, 1).setNumberFormat('0');
     sh.getRange(start, 1, rows.length, ncol).setValues(rows);
+    return;
+  }
+
+  var writeN = Math.min(nNew, nOld);
+  var w;
+  for (w = 0; w < writeN; w++) {
+    sh.getRange(hit[w], 1, 1, ncol).setValues([buildRow(lines[w], w + 1)]);
+  }
+  // Blank leftover old rows (readLines_ skips empty BoxNo)
+  for (w = writeN; w < nOld; w++) {
+    sh.getRange(hit[w], 1, 1, ncol).setValues([blank]);
+  }
+  if (nNew > nOld) {
+    var extra = [];
+    for (w = nOld; w < nNew; w++) extra.push(buildRow(lines[w], w + 1));
+    var appendAt = lastDataRow_(sh, map.BOXNO) + 1;
+    sh.getRange(appendAt, 1, extra.length, ncol).setNumberFormat('@');
+    if (map.LINE) sh.getRange(appendAt, map.LINE, extra.length, 1).setNumberFormat('0');
+    if (map.QTY) sh.getRange(appendAt, map.QTY, extra.length, 1).setNumberFormat('0');
+    if (map.BOXSEQ) sh.getRange(appendAt, map.BOXSEQ, extra.length, 1).setNumberFormat('0');
+    sh.getRange(appendAt, 1, extra.length, ncol).setValues(extra);
   }
 }
 function lastDataRow_(sh, col) {
@@ -1336,8 +1443,8 @@ function replacePosSoh(body) {
   var sourceFile = String(body.sourceFile || '').trim();
   var importedAt = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Bangkok', 'yyyy-MM-dd HH:mm:ss');
 
-  var lock = posSohLock_();
-  lock.waitLock(30000);
+  var lock = tryAcquireLock_();
+  if (!lock) return lockBusy_();
   try {
     var sh = posSohSheet_();
     var last = sh.getLastRow();
@@ -1471,8 +1578,8 @@ function listPosSoh() {
 function deletePosSoh(counter) {
   counter = String(counter || '').trim();
   if (!counter) return { ok: false, error: 'counter required' };
-  var lock = posSohLock_();
-  lock.waitLock(30000);
+  var lock = tryAcquireLock_();
+  if (!lock) return lockBusy_();
   try {
     var sh = posSohSheet_();
     var last = sh.getLastRow();
@@ -1507,7 +1614,7 @@ function deletePosSoh(counter) {
 var PACK_OPS_TAB = 'PackOps';
 var PACK_OPS_HEADERS = ['BoxNo', 'OpId', 'DeviceId', 'ClientTs', 'ServerTs', 'LineKey', 'SKU', 'EAN', 'Desc', 'Brand', 'Flag', 'BoxSeq', 'DeltaQty', 'QtyAfter', 'RevAfter'];
 var PACK_PEER_WINDOW_MS = 30000;
-var PACK_PRESENCE_TTL = 300;
+var PACK_PRESENCE_TTL = 120;
 
 /** Same key the app builds: S:<SKU upper>, else N:<EAN or desc, whitespace removed, upper>. */
 function packNorm_(v) { return String(v == null ? '' : v).trim().replace(/\s+/g, ''); }
@@ -1545,22 +1652,29 @@ function packSeenOpIds_(sh) {
   return seen;
 }
 
-/** Applies packing deltas from one or more phones to the PK's BoxLines. Idempotent by opId. */
+/** Applies packing deltas from one or more phones to the PK's BoxLines. Idempotent by opId (PackOps). */
 function appendPackOps(body) {
   body = body || {};
   var no = str_(body.boxNo, 40).toUpperCase();
   var deviceId = str_(body.deviceId, 80);
   var ops = Object.prototype.toString.call(body.ops) === '[object Array]' ? body.ops : [];
   if (!no) return { ok: false, error: 'missing boxNo' };
-  var lock = lockOrThrow_();
+  var lock = tryAcquireLock_();
+  if (!lock) return lockBusy_();
   var result;
+  var fromForCache = '';
+  var applied = [], skippedDup = [];
   try {
-    var data = readBoxes_();
-    var b = data.list.filter(function (x) { return x.boxNo.toUpperCase() === no; })[0];
+    var b = findBoxByNo_(no);
+    if (!b) {
+      var data0 = readBoxes_();
+      b = data0.list.filter(function (x) { return x.boxNo.toUpperCase() === no; })[0];
+    }
     if (!b) return { ok: false, error: 'ไม่พบกล่อง ' + no + ' / Box not found' };
     if (isDeleted_(b)) return { ok: false, error: 'กล่องถูกลบแล้ว / Box was deleted', status: 'Deleted' };
+    fromForCache = b.from;
 
-    var applied = [], skippedDup = [], logRows = [];
+    var logRows = [];
     if (ops.length) {
       var opsSh = packOpsSheet_();
       var seen = packSeenOpIds_(opsSh);
@@ -1632,7 +1746,10 @@ function appendPackOps(body) {
         outLines.forEach(function (l) { if (l.boxSeq > maxSeq) maxSeq = l.boxSeq; });
         var st = b.status;
         if (st === 'Closed') st = 'Edited';
-        var m = data.map, row = b._row, sh = data.sh;
+        var tabs = setupPackingIfMissing_();
+        var sh = tabs.boxes;
+        var m = headerMap_(sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0]);
+        var row = b._row;
         if (m.LINES) sh.getRange(row, m.LINES).setValue(outLines.length);
         if (m.TOTALQTY) sh.getRange(row, m.TOTALQTY).setValue(total);
         if (m.REV) sh.getRange(row, m.REV).setValue(newRev);
@@ -1641,27 +1758,39 @@ function appendPackOps(body) {
           if (m.BOXOF) sh.getRange(row, m.BOXOF).setValue(maxSeq + ' boxes');
         }
         if (m.STATUS && st !== b.status) sh.getRange(row, m.STATUS).setValue(st);
-        SpreadsheetApp.flush();
+        // No flush — same reason as saveBox.
         b.lines = outLines.length; b.totalQty = total; b.rev = newRev; b.boxCount = maxSeq; b.status = st;
       }
     }
     var box = clean_(b);
-    box.items = boxItems_(b.boxNo);
     box.supportsDelta = true;
-    result = { ok: true, boxNo: b.boxNo, rev: box.rev, applied: applied, skippedDup: skippedDup, supportsDelta: true, box: box };
+    result = { ok: true, boxNo: b.boxNo, rev: b.rev, applied: applied, skippedDup: skippedDup, supportsDelta: true, box: box, _needItems: true };
   } finally { lock.releaseLock(); }
+  if (!result) return lockBusy_();
+  if (result._needItems) {
+    result.box.items = boxItems_(result.boxNo);
+    delete result._needItems;
+  }
+  if (applied && applied.length && fromForCache) invalidatePackTotalsCache_(fromForCache);
   packTouchPresence_(no, deviceId, body.label);
   result.box.peers = packListPeers_(no, deviceId);
   result.peers = result.box.peers;
   return result;
 }
 
-/** Per-SKU packed qty over all PKs of one counter (From). One read of Boxes + one read of BoxLines. */
+/** Per-SKU packed qty over all PKs of one counter (From). Cached ~15s when exclude is empty. Never takes the lock. */
 function getPackTotals(counter, exclude) {
   counter = str_(counter, 200);
   if (!counter) return { ok: false, error: 'counter required', skuQty: {}, pkCount: 0, pkNos: [] };
   var ex = {};
   String(exclude == null ? '' : exclude).split(/[\s,]+/).forEach(function (x) { x = str_(x, 40).toUpperCase(); if (x) ex[x] = 1; });
+  var exKeys = Object.keys(ex);
+  if (!exKeys.length) {
+    try {
+      var cached = CacheService.getScriptCache().get(packTotalsCacheKey_(counter));
+      if (cached) return JSON.parse(cached);
+    } catch (e) {}
+  }
   var key = counter.toLowerCase();
   var data = readBoxes_();
   var include = {}, pkNos = [];
@@ -1684,8 +1813,8 @@ function getPackTotals(counter, exclude) {
         var width = Math.max(cNo, cSku, cQty);
         var vals = sh.getRange(2, 1, last - 1, width).getValues();
         for (var i = 0; i < vals.length; i++) {
-          var no = String(vals[i][cNo - 1] || '').trim().toUpperCase();
-          if (!no || !include[no]) continue;
+          var no2 = String(vals[i][cNo - 1] || '').trim().toUpperCase();
+          if (!no2 || !include[no2]) continue;
           var sku = String(vals[i][cSku - 1] == null ? '' : vals[i][cSku - 1]).trim().toUpperCase();
           if (!sku) continue;
           var q = Number(String(vals[i][cQty - 1]).replace(/,/g, '')) || 0;
@@ -1696,7 +1825,11 @@ function getPackTotals(counter, exclude) {
       }
     }
   }
-  return { ok: true, counter: counter, exclude: Object.keys(ex).join(','), skuQty: skuQty, pkCount: pkNos.length, pkNos: pkNos, pcs: pcs, supportsDelta: true, at: Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm:ss') };
+  var result = { ok: true, counter: counter, exclude: exKeys.join(','), skuQty: skuQty, pkCount: pkNos.length, pkNos: pkNos, pcs: pcs, supportsDelta: true, at: Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm:ss') };
+  if (!exKeys.length) {
+    try { CacheService.getScriptCache().put(packTotalsCacheKey_(counter), JSON.stringify(result), 15); } catch (e2) {}
+  }
+  return result;
 }
 
 /* Presence lives in CacheService (per PK JSON {deviceId:{t,l}}), so heartbeats never write the sheet. */
