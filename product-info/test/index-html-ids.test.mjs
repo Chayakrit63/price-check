@@ -103,6 +103,8 @@ test("index.html: Scan log filters + per-event fix wiring", () => {
   assert.match(HTML, /CatalogCore\.stockCountCodeHistory/);
   assert.match(HTML, /function scLogVoidEvent\(/);
   assert.match(HTML, /function scLogEditEvent\(/);
+  assert.match(HTML, /stockCountVoidMakesNetNegative|scLogVoidWouldGoNegative/);
+  assert.match(HTML, /Void would make net negative/);
   assert.match(HTML, /sc-log-ed/);
   assert.match(HTML, /sc-log-rm/);
   assert.match(HTML, /ยกเลิกแล้ว/);

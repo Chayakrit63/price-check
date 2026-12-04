@@ -2117,20 +2117,99 @@ export function stockCountModeLabel(mode) {
 
 /**
  * Annotate session lines for the Scan log: voided state, edit labels, keys.
- * A count is voided when some void has refEventId === that count's eventId.
+ *
+ * Walk each stockCountLineKey in time order. Active counts sit on a stack.
+ * - Per-event void (refEventId = that event, |qty| = that event's qty) marks
+ *   just that event.
+ * - Whole-row void (empty refEventId) or a void whose |qty| exceeds the
+ *   referenced event's qty cancels still-active counts for the key at or
+ *   before it, up to |qty|, newest first (remainder unused).
+ * - A count with refEventId pointing at a void is an edit result (active).
  */
 export function stockCountAnnotateLogLines(lines) {
   lines = lines || [];
+  var n = lines.length;
   var byId = Object.create(null);
-  var voidOf = Object.create(null);
+  var byKey = Object.create(null);
   var i;
-  for (i = 0; i < lines.length; i++) {
-    var l = lines[i] || {};
-    if (l.eventId) byId[l.eventId] = { line: l, index: i };
-    if (l.kind === "void" && l.refEventId) voidOf[l.refEventId] = l;
+  for (i = 0; i < n; i++) {
+    var L = lines[i] || {};
+    if (L.eventId) byId[String(L.eventId)] = { line: L, index: i };
+    var k = stockCountLineKey(L);
+    if (!k) continue;
+    if (!byKey[k]) byKey[k] = [];
+    byKey[k].push(i);
   }
+
+  var isVoided = Object.create(null);
+  var voidedById = Object.create(null);
+
+  Object.keys(byKey).forEach(function (key) {
+    var idxs = byKey[key].slice();
+    idxs.sort(function (ia, ib) {
+      var am = stockCountParseTsMs(lines[ia] && lines[ia].ts);
+      var bm = stockCountParseTsMs(lines[ib] && lines[ib].ts);
+      if (am !== bm) return am - bm;
+      return ia - ib;
+    });
+
+    var active = []; // { id, qty }
+
+    function cancelNewest(need, voidId) {
+      while (need > 0 && active.length) {
+        var top = active[active.length - 1];
+        var take = Math.abs(Number(top.qty) || 0);
+        if (!top.id || take <= 0) {
+          active.pop();
+          continue;
+        }
+        isVoided[top.id] = true;
+        voidedById[top.id] = voidId || "";
+        active.pop();
+        need -= take;
+      }
+      return need;
+    }
+
+    idxs.forEach(function (idx) {
+      var ev = lines[idx] || {};
+      var id = String(ev.eventId || "");
+      var kind = ev.kind || "count";
+      var qty = Number(ev.qty) || 0;
+
+      if (kind === "void") {
+        var need = Math.abs(qty);
+        var ref = String(ev.refEventId || "").trim();
+        var refQty =
+          ref && byId[ref] ? Math.abs(Number(byId[ref].line.qty) || 0) : 0;
+        var exactPerEvent = !!(ref && refQty > 0 && need === refQty);
+
+        if (exactPerEvent) {
+          var found = -1;
+          var a;
+          for (a = 0; a < active.length; a++) {
+            if (active[a].id === ref) {
+              found = a;
+              break;
+            }
+          }
+          if (found >= 0) {
+            isVoided[ref] = true;
+            voidedById[ref] = id;
+            active.splice(found, 1);
+          }
+        } else {
+          // Empty ref, or |qty| ≠ / exceeds referenced event → bulk newest-first
+          cancelNewest(need, id);
+        }
+      } else if (kind === "count" || !kind) {
+        if (id && qty) active.push({ id: id, qty: qty });
+      }
+    });
+  });
+
   var editAfterVoid = Object.create(null);
-  for (i = 0; i < lines.length; i++) {
+  for (i = 0; i < n; i++) {
     var c = lines[i] || {};
     if (
       c.kind === "count" &&
@@ -2141,22 +2220,23 @@ export function stockCountAnnotateLogLines(lines) {
       editAfterVoid[c.refEventId] = c;
     }
   }
+
   return lines.map(function (raw, index) {
     var l = raw || {};
     var id = String(l.eventId || "");
-    var voidedBy = id && voidOf[id] ? voidOf[id] : null;
     var key = stockCountLineKey(l);
     var code = stockCountRowCode(l, key);
+    var voided = !!(id && isVoided[id]);
     var editLabel = "";
     if (l.kind === "count" && l.refEventId && editAfterVoid[l.refEventId] === l) {
       var v = byId[l.refEventId] && byId[l.refEventId].line;
-      var orig =
-        v && v.refEventId && byId[v.refEventId]
-          ? byId[v.refEventId].line
-          : null;
-      if (orig) {
+      if (v) {
+        // |void.qty| is the removed amount (whole-row or per-event)
         editLabel =
-          "แก้ " + (Number(orig.qty) || 0) + " → " + (Number(l.qty) || 0);
+          "แก้ " +
+          Math.abs(Number(v.qty) || 0) +
+          " → " +
+          (Number(l.qty) || 0);
       }
     }
     var qty = Number(l.qty) || 0;
@@ -2167,12 +2247,25 @@ export function stockCountAnnotateLogLines(lines) {
       code: code,
       ms: stockCountParseTsMs(l.ts),
       isVoid: l.kind === "void",
-      isVoided: !!voidedBy,
-      voidedById: voidedBy ? String(voidedBy.eventId || "") : "",
+      isVoided: voided,
+      voidedById: voided ? String(voidedById[id] || "") : "",
       editLabel: editLabel,
-      canFix: l.kind === "count" && !!id && !voidedBy && qty !== 0,
+      canFix: l.kind === "count" && !!id && !voided && qty !== 0,
     };
   });
+}
+
+/**
+ * True if voiding `event` (subtracting its qty from the key net) would
+ * push that key's counted net below zero.
+ */
+export function stockCountVoidMakesNetNegative(lines, event) {
+  if (!event) return true;
+  var key = stockCountLineKey(event);
+  if (!key) return true;
+  var net = Number(stockCountCountedMap(lines)[key]) || 0;
+  var q = Math.abs(Number(event.qty) || 0);
+  return net - q < 0;
 }
 
 /** Newest-first by ts, then by original insert index (later first). */
@@ -5257,6 +5350,7 @@ if (typeof window !== "undefined") {
     stockCountFormatLogClock: stockCountFormatLogClock,
     stockCountModeLabel: stockCountModeLabel,
     stockCountAnnotateLogLines: stockCountAnnotateLogLines,
+    stockCountVoidMakesNetNegative: stockCountVoidMakesNetNegative,
     stockCountSortLogNewestFirst: stockCountSortLogNewestFirst,
     stockCountFilterLogRows: stockCountFilterLogRows,
     stockCountBuildLogView: stockCountBuildLogView,

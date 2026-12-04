@@ -77,6 +77,7 @@ import {
   stockCountFormatLogClock,
   stockCountModeLabel,
   stockCountAnnotateLogLines,
+  stockCountVoidMakesNetNegative,
   stockCountSortLogNewestFirst,
   stockCountFilterLogRows,
   stockCountBuildLogView,
@@ -1168,6 +1169,60 @@ test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status"
   assert.equal(sorted[1].line.eventId, "a3");
   assert.equal(sorted[2].line.eventId, "a2");
   assert.equal(sorted[3].line.eventId, "a1");
+
+  // Later-appended line with earlier ts → still sorted by ts, not array reverse alone
+  var tsOrder = [
+    { eventId: "noon", kind: "count", sku: "T", scanned: "T", qty: 1, ts: "04/12/2026 12:00:00" },
+    { eventId: "early", kind: "count", sku: "T", scanned: "T", qty: 1, ts: "04/12/2026 08:00:00" },
+  ];
+  var tsSorted = stockCountSortLogNewestFirst(stockCountAnnotateLogLines(tsOrder));
+  assert.equal(tsSorted[0].line.eventId, "noon");
+  assert.equal(tsSorted[1].line.eventId, "early");
+
+  // Whole-row void (empty ref, qty −net) marks all prior counts ยกเลิกแล้ว
+  var wholeVoidLines = [
+    { eventId: "e1", kind: "count", sku: "A", scanned: "A", qty: 1, ts: "04/12/2026 10:00:01" },
+    { eventId: "e2", kind: "count", sku: "A", scanned: "A", qty: 1, ts: "04/12/2026 10:00:02" },
+    { eventId: "e3", kind: "count", sku: "A", scanned: "A", qty: 1, ts: "04/12/2026 10:00:03" },
+    { eventId: "v1", kind: "void", sku: "A", scanned: "A", refEventId: "", qty: -3, ts: "04/12/2026 10:00:04" },
+  ];
+  var wholeView = stockCountBuildLogView(wholeVoidLines, {});
+  ["e1", "e2", "e3"].forEach(function (id) {
+    var row = wholeView.rows.find(function (r) { return r.line.eventId === id; });
+    assert.ok(row, id);
+    assert.equal(row.isVoided, true, id + " voided");
+    assert.equal(row.canFix, false, id + " not fixable");
+  });
+  assert.equal(stockCountCountedMap(wholeVoidLines).A, 0);
+  // Guard: voiding e1 again would make net negative
+  assert.equal(
+    stockCountVoidMakesNetNegative(
+      wholeVoidLines,
+      wholeVoidLines.find(function (l) { return l.eventId === "e1"; })
+    ),
+    true
+  );
+
+  // Whole-row edit 3→2 (void refs last event but qty −3): e1..e3 voided, +2 fixable
+  var wholeEditLines = [
+    { eventId: "e1", kind: "count", sku: "A", scanned: "A", qty: 1, ts: "04/12/2026 11:00:01" },
+    { eventId: "e2", kind: "count", sku: "A", scanned: "A", qty: 1, ts: "04/12/2026 11:00:02" },
+    { eventId: "e3", kind: "count", sku: "A", scanned: "A", qty: 1, ts: "04/12/2026 11:00:03" },
+    { eventId: "ve", kind: "void", sku: "A", scanned: "A", refEventId: "e3", qty: -3, ts: "04/12/2026 11:00:04" },
+    { eventId: "ne", kind: "count", sku: "A", scanned: "A", refEventId: "ve", qty: 2, ts: "04/12/2026 11:00:05" },
+  ];
+  var wholeEditAnn = stockCountAnnotateLogLines(wholeEditLines);
+  ["e1", "e2", "e3"].forEach(function (id) {
+    var row = wholeEditAnn.find(function (r) { return r.line.eventId === id; });
+    assert.equal(row.isVoided, true, id + " voided after whole edit");
+    assert.equal(row.canFix, false);
+  });
+  var ne = wholeEditAnn.find(function (r) { return r.line.eventId === "ne"; });
+  assert.equal(ne.isVoided, false);
+  assert.equal(ne.canFix, true);
+  assert.equal(ne.editLabel, "แก้ 3 → 2");
+  assert.equal(stockCountCountedMap(wholeEditLines).A, 2);
+  assert.equal(stockCountVoidMakesNetNegative(wholeEditLines, ne.line), false);
 
   // Per-event void one of three → net 2
   var voidOne = stockCountPerEventVoid(logLines[1], { user: "Ann", mode: "key" });

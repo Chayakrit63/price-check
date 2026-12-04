@@ -8284,10 +8284,19 @@ function scLogEventIsVoided(eventId){
   }
   return (SC.sess.lines||[]).some(function(l){return l.kind==="void"&&String(l.refEventId||"")===eventId;});
 }
+function scLogVoidWouldGoNegative(ev){
+  if(window.CatalogCore&&CatalogCore.stockCountVoidMakesNetNegative){
+    return CatalogCore.stockCountVoidMakesNetNegative((SC.sess&&SC.sess.lines)||[], ev);
+  }
+  var key=scLineKey(ev);
+  var net=scCountedOf(key);
+  return net-Math.abs(Number(ev.qty)||0)<0;
+}
 function scLogVoidEvent(eventId){
   var ev=scFindLogEvent(eventId);
   if(!ev||ev.kind==="void"){toast("ไม่พบรายการ");return;}
   if(scLogEventIsVoided(eventId)){toast("ยกเลิกแล้ว","warn");scRenderLog();return;}
+  if(scLogVoidWouldGoNegative(ev)){toast("ยอดจะติดลบ · Void would make net negative","err");return;}
   var code=scRowCode(ev, scLineKey(ev));
   var qty=Number(ev.qty)||0;
   if(!confirm("ลบเหตุการณ์นี้ · Void this event?\n"+code+" · qty "+qty+"\n(เก็บประวัติ · keeps history)")) return;
@@ -8302,6 +8311,7 @@ function scLogEditEvent(eventId){
   var ev=scFindLogEvent(eventId);
   if(!ev||ev.kind==="void"){toast("ไม่พบรายการ");return;}
   if(scLogEventIsVoided(eventId)){toast("ยกเลิกแล้ว","warn");scRenderLog();return;}
+  if(scLogVoidWouldGoNegative(ev)){toast("ยอดจะติดลบ · Void would make net negative","err");return;}
   var code=scRowCode(ev, scLineKey(ev));
   var cur=Number(ev.qty)||0;
   var v=prompt("จำนวนใหม่สำหรับเหตุการณ์นี้ · New qty for "+code, String(cur));
