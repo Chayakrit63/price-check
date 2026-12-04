@@ -90,8 +90,11 @@ test("index.html: Check-mode scSmartSohRows still uses scCheckSohContext (fetch)
   assert.match(HTML, /function scPackingSohRowsFromEntry\(pack\)/);
 });
 
-test("index.html: Prestige HQ pinned as Packing From (not Stock Count list)", () => {
-  assert.match(HTML, /var PK_PINNED_FROM=\["PRESTIGE PRODUCTS : 001"\]/);
+test("index.html: Kilian 054 + Prestige HQ pinned as Packing From (not Stock Count list)", () => {
+  assert.match(
+    HTML,
+    /var PK_PINNED_FROM=\[\s*"Kilian Paris Cocktail & Festive Pop-up : 054 at Thara Hall, ICONSIAM \(4-11 Dec 26\)",\s*"PRESTIGE PRODUCTS : 001"\s*\]/
+  );
   // Stock Count datalist stays counters-only (no PK_PINNED_FROM merge on sc-ctr-list)
   assert.match(
     HTML,
@@ -101,11 +104,13 @@ test("index.html: Prestige HQ pinned as Packing From (not Stock Count list)", ()
     HTML,
     /fillDatalist\([^)]*sc-ctr-list[^)]*PK_PINNED_FROM/
   );
+  // Ship To presets unchanged
+  assert.match(HTML, /var SHIP_PRESETS=\["Pullback to Warehouse","Pullback to Office"\]/);
 });
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261127w"/);
+  assert.match(HTML, /APP_VER="20261127x"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
@@ -155,8 +160,8 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
 
 test("root index.html: SOH from Stock Count sessions API + no duplicate ids", () => {
   const rootHtml = readFileSync(join(ROOT, "..", "index.html"), "utf8");
-  assert.match(rootHtml, /APP_VER="20261127w"/);
-  assert.match(rootHtml, /catalog-core\.mjs\?v=20261127w/);
+  assert.match(rootHtml, /APP_VER="20261127x"/);
+  assert.match(rootHtml, /catalog-core\.mjs\?v=20261127x/);
   assert.match(rootHtml, /id="r-soh"/);
   assert.match(rootHtml, /SC_API=/);
   assert.match(rootHtml, /api:"sessions"/);
