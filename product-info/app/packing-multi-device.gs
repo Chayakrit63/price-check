@@ -39,10 +39,11 @@
  *   if (body.action === 'packpresence') {
  *     return out_(packPresence(body));
  *   }
- *   // Wrap existing savebox:
+ *   // Wrap existing savebox (required for concurrent-save + saveId idempotency):
  *   //   if (body.action === 'savebox') {
- *   //     return out_(saveBoxWithRev_(body));
+ *   //     return out_(saveBoxWithRev_(body));  // prefers packSaveBoxFast_ (per-box Lines)
  *   //   }
+ * Client may send body.saveId — replay safe on retry after timeout.
  *
  * Sheet PackOps headers:
  *   BoxNo | OpId | DeviceId | ClientTs | ServerTs | LineKey | SKU | EAN |
@@ -88,6 +89,75 @@ function packPresenceSheet_() {
 
 function packLock_() {
   return LockService.getScriptLock();
+}
+
+/**
+ * Short tryLock + sleep retries (never waitLock 30s — that races the client timeout).
+ * opts: { tries, waitMs, sleepMs }
+ * Returns true if lock held.
+ */
+function packAcquireLock_(lock, opts) {
+  opts = opts || {};
+  var tries = opts.tries != null ? opts.tries : 6;
+  var waitMs = opts.waitMs != null ? opts.waitMs : 4000;
+  var sleepMs = opts.sleepMs != null ? opts.sleepMs : 400;
+  var i;
+  for (i = 0; i < tries; i++) {
+    if (lock.tryLock(waitMs)) return true;
+    if (i < tries - 1) {
+      try {
+        Utilities.sleep(sleepMs);
+      } catch (e) {}
+    }
+  }
+  return false;
+}
+
+function packReleaseLock_(lock) {
+  try {
+    lock.releaseLock();
+  } catch (e) {}
+}
+
+/** Run fn under script lock; returns { ok:false, error:'LOCK_BUSY' } if not acquired. */
+function packWithLock_(fn, opts) {
+  var lock = packLock_();
+  if (!packAcquireLock_(lock, opts)) {
+    return { ok: false, error: 'LOCK_BUSY', retryable: true };
+  }
+  try {
+    return fn();
+  } finally {
+    packReleaseLock_(lock);
+  }
+}
+
+/** Idempotent save replay cache (PropertiesService). */
+function packSaveIdKey_(saveId) {
+  return 'packSave:' + String(saveId || '').trim();
+}
+
+function packSaveIdLookup_(saveId) {
+  saveId = String(saveId || '').trim();
+  if (!saveId) return null;
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(packSaveIdKey_(saveId));
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (e) {
+    return null;
+  }
+}
+
+function packSaveIdStore_(saveId, payload) {
+  saveId = String(saveId || '').trim();
+  if (!saveId || !payload) return;
+  try {
+    PropertiesService.getScriptProperties().setProperty(
+      packSaveIdKey_(saveId),
+      JSON.stringify(payload)
+    );
+  } catch (e) {}
 }
 
 function packNowMs_() {
@@ -192,7 +262,7 @@ function packListLineRowsForCounter_(counter, excludeBoxNo) {
   return { skuQty: skuQty, pkCount: pkNos.length, pkNos: pkNos };
 }
 
-/** Append idempotent packing deltas; rebuild line qtys under lock. */
+/** Append idempotent packing deltas; hold lock only for PackOps append + line apply + rev bump. */
 function appendPackOps(body) {
   body = body || {};
   var boxNo = String(body.boxNo || '').trim().toUpperCase();
@@ -204,12 +274,11 @@ function appendPackOps(body) {
     return enrichBoxMultiDevice_(packLoadBoxSafe_(boxNo));
   }
 
-  var lock = packLock_();
-  lock.waitLock(30000);
-  try {
+  var locked = packWithLock_(function () {
     var sh = packOpsSheet_();
     var last = sh.getLastRow();
     var seen = {};
+    // Only index opIds for THIS boxNo (still one range read; skip other boxes in loop).
     if (last >= 2) {
       var existing = sh.getRange(2, 1, last - 1, 2).getDisplayValues();
       for (var i = 0; i < existing.length; i++) {
@@ -237,7 +306,9 @@ function appendPackOps(body) {
       var lineKey = String(op.lineKey || '').trim();
       var sku = String(op.sku || '').trim();
       if (!lineKey) {
-        lineKey = sku ? 'S:' + sku.toUpperCase() : 'N:' + String(op.ean || op.desc || '').trim().toUpperCase();
+        lineKey = sku
+          ? 'S:' + sku.toUpperCase()
+          : 'N:' + String(op.ean || op.desc || '').trim().toUpperCase();
       }
       toWrite.push([
         boxNo,
@@ -263,19 +334,23 @@ function appendPackOps(body) {
       packApplyOpsToLines_(boxNo, toWrite);
       packBumpRev_(boxNo, deviceId);
     }
-    packTouchPresence_(boxNo, deviceId, body.label);
-    var box = packLoadBoxSafe_(boxNo);
-    var out = enrichBoxMultiDevice_(box);
-    out.ok = true;
-    out.applied = applied;
-    out.skippedDup = skipped;
-    out.supportsDelta = true;
-    return out;
-  } finally {
-    try {
-      lock.releaseLock();
-    } catch (e) {}
+    return { ok: true, applied: applied, skippedDup: skipped };
+  });
+
+  if (!locked || locked.ok === false) {
+    return locked && locked.error
+      ? locked
+      : { ok: false, error: 'LOCK_BUSY', retryable: true };
   }
+
+  // Presence + box load OUTSIDE the lock so concurrent saves of other boxes aren't blocked.
+  packTouchPresence_(boxNo, deviceId, body.label);
+  var out = enrichBoxMultiDevice_(packLoadBoxSafe_(boxNo));
+  out.ok = true;
+  out.applied = locked.applied || [];
+  out.skippedDup = locked.skippedDup || [];
+  out.supportsDelta = true;
+  return out;
 }
 
 function packPresence(body) {
@@ -399,34 +474,327 @@ function enrichBoxMultiDevice_(box) {
   return { ok: true, box: box, rev: box.rev, peers: box.peers, supportsDelta: true };
 }
 
+function packColIdx_(headers, names) {
+  for (var i = 0; i < headers.length; i++) {
+    var h = String(headers[i] || '')
+      .trim()
+      .toLowerCase();
+    for (var j = 0; j < names.length; j++) {
+      if (h === names[j]) return i;
+    }
+  }
+  return -1;
+}
+
+function packBoxesSheet_() {
+  var ss = SpreadsheetApp.getActive();
+  return ss.getSheetByName('Boxes') || ss.getSheetByName('PackBoxes');
+}
+
+function packLinesSheet_() {
+  var ss = SpreadsheetApp.getActive();
+  return ss.getSheetByName('Lines') || ss.getSheetByName('PackLines');
+}
+
 /**
- * Drop-in wrapper for existing saveBox: reject stale expectedRev.
- * Call from doPost instead of bare saveBox when body.expectedRev is set.
+ * Replace Lines rows for ONE boxNo only (read → keep others → setValues).
+ * Other phones' boxes survive as long as this runs under script lock.
  */
-function saveBoxWithRev_(body) {
+function packReplaceLinesForBox_(boxNo, lines) {
+  var sh = packLinesSheet_();
+  if (!sh) return { ok: false, error: 'Lines sheet missing' };
+  boxNo = String(boxNo || '')
+    .trim()
+    .toUpperCase();
+  var lastCol = Math.max(sh.getLastColumn(), 1);
+  var headers = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0];
+  var iNo = packColIdx_(headers, ['boxno', 'box no', 'pk']);
+  var iSku = packColIdx_(headers, ['sku']);
+  var iEan = packColIdx_(headers, ['ean', 'barcode', 'bar code']);
+  var iDesc = packColIdx_(headers, ['desc', 'description', 'name']);
+  var iBrand = packColIdx_(headers, ['brand']);
+  var iQty = packColIdx_(headers, ['qty', 'quantity']);
+  var iFlag = packColIdx_(headers, ['flag', 'flags']);
+  var iSeq = packColIdx_(headers, ['boxseq', 'box seq', 'box', 'seq']);
+  if (iNo < 0 || iSku < 0 || iQty < 0) {
+    return { ok: false, error: 'Lines column map failed' };
+  }
+  var nCols = Math.max(lastCol, headers.length);
+  var last = sh.getLastRow();
+  var keep = [];
+  if (last >= 2) {
+    var vals = sh.getRange(2, 1, last - 1, nCols).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      var no = String(vals[i][iNo] || '')
+        .trim()
+        .toUpperCase();
+      if (no === boxNo) continue;
+      keep.push(vals[i]);
+    }
+  }
+  var fresh = [];
+  (lines || []).forEach(function (l) {
+    l = l || {};
+    var qty = Number(l.qty);
+    if (!isFinite(qty) || qty === 0) return;
+    var row = [];
+    var c;
+    for (c = 0; c < nCols; c++) row[c] = '';
+    row[iNo] = boxNo;
+    row[iSku] = String(l.sku || '');
+    if (iEan >= 0) row[iEan] = String(l.ean || l.barcode || '');
+    if (iDesc >= 0) row[iDesc] = String(l.desc || '');
+    if (iBrand >= 0) row[iBrand] = String(l.brand || '');
+    row[iQty] = qty;
+    if (iFlag >= 0) row[iFlag] = String(l.flag || '');
+    if (iSeq >= 0) row[iSeq] = Math.round(Number(l.boxSeq != null ? l.boxSeq : l.box) || 1) || 1;
+    fresh.push(row);
+  });
+  var combined = keep.concat(fresh);
+  if (last >= 2) {
+    sh.getRange(2, 1, last - 1, nCols).clearContent();
+  }
+  if (combined.length) {
+    sh.getRange(2, 1, combined.length, nCols).setValues(combined);
+  }
+  return { ok: true, lineCount: fresh.length, keptOther: keep.length };
+}
+
+/** Update / upsert one Boxes row (status Closed + header fields). */
+function packUpsertBoxRow_(box) {
+  var sh = packBoxesSheet_();
+  if (!sh || !box) return { ok: false, error: 'Boxes sheet missing' };
+  var boxNo = String(box.boxNo || '')
+    .trim()
+    .toUpperCase();
+  if (!boxNo) return { ok: false, error: 'boxNo required' };
+  var lastCol = Math.max(sh.getLastColumn(), 1);
+  var headers = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0];
+  var iNo = packColIdx_(headers, ['boxno', 'box no', 'pk']);
+  var iStatus = packColIdx_(headers, ['status']);
+  var iShip = packColIdx_(headers, ['shipto', 'ship to', 'ship']);
+  var iFrom = packColIdx_(headers, ['from']);
+  var iRef = packColIdx_(headers, ['refno', 'ref no', 'ref']);
+  var iBy = packColIdx_(headers, ['packedby', 'packed by', 'by']);
+  var iNote = packColIdx_(headers, ['note', 'notes']);
+  var iCount = packColIdx_(headers, ['boxcount', 'box count', 'boxes']);
+  if (iNo < 0) return { ok: false, error: 'Boxes column map failed' };
+  var nCols = Math.max(lastCol, headers.length);
+  var last = sh.getLastRow();
+  var rowIdx = -1;
+  if (last >= 2) {
+    var nos = sh.getRange(2, iNo + 1, last - 1, 1).getDisplayValues();
+    for (var i = 0; i < nos.length; i++) {
+      if (
+        String(nos[i][0] || '')
+          .trim()
+          .toUpperCase() === boxNo
+      ) {
+        rowIdx = i + 2;
+        break;
+      }
+    }
+  }
+  var row;
+  if (rowIdx > 0) {
+    row = sh.getRange(rowIdx, 1, 1, nCols).getValues()[0];
+  } else {
+    row = [];
+    for (var c = 0; c < nCols; c++) row[c] = '';
+    row[iNo] = boxNo;
+  }
+  if (iStatus >= 0) row[iStatus] = String(box.status || 'Closed') || 'Closed';
+  if (iShip >= 0 && box.shipTo != null) row[iShip] = String(box.shipTo || '');
+  if (iFrom >= 0 && box.from != null) row[iFrom] = String(box.from || '');
+  if (iRef >= 0 && box.refNo != null) row[iRef] = String(box.refNo || '');
+  if (iBy >= 0 && box.packedBy != null) row[iBy] = String(box.packedBy || '');
+  if (iNote >= 0 && box.note != null) row[iNote] = String(box.note || '');
+  if (iCount >= 0 && box.boxCount != null) row[iCount] = Number(box.boxCount) || 1;
+  if (rowIdx > 0) {
+    sh.getRange(rowIdx, 1, 1, nCols).setValues([row]);
+  } else {
+    sh.appendRow(row);
+  }
+  return { ok: true };
+}
+
+/**
+ * Fast per-box save under short tryLock. Prefer this over a full-sheet live saveBox rewrite.
+ * Idempotent when body.saveId is set (PropertiesService replay).
+ */
+function packSaveBoxFast_(body) {
   body = body || {};
   var box = body.box || body;
-  var boxNo = String((box && box.boxNo) || body.boxNo || '').trim().toUpperCase();
+  var boxNo = String((box && box.boxNo) || body.boxNo || '')
+    .trim()
+    .toUpperCase();
+  var deviceId = String(body.deviceId || (box && box.clientId) || '').trim();
+  var saveId = String(body.saveId || '').trim();
+  var lines = (box && (box.lines || box.items)) || [];
+
+  if (saveId) {
+    var prior = packSaveIdLookup_(saveId);
+    if (prior && prior.ok && prior.box) {
+      var replay = enrichBoxMultiDevice_(prior.box);
+      replay.ok = true;
+      replay.replayed = true;
+      replay.saveId = saveId;
+      return replay;
+    }
+  }
+
+  if (!boxNo) return { ok: false, error: 'boxNo required' };
+  if (!packBoxesSheet_() || !packLinesSheet_()) {
+    return { ok: false, error: 'SHEETS_MISSING', fallback: true };
+  }
+
   var expected = body.expectedRev;
-  if (expected != null && expected !== '' && boxNo) {
-    var cur = packGetRev_(boxNo);
-    if (Number(expected) !== Number(cur)) {
+  var locked = packWithLock_(function () {
+    if (expected != null && expected !== '') {
+      var cur = packGetRev_(boxNo);
+      if (Number(expected) !== Number(cur)) {
+        return { ok: false, error: 'STALE_VERSION', boxNo: boxNo };
+      }
+    }
+    // Re-check saveId under lock (race between two retries)
+    if (saveId) {
+      var again = packSaveIdLookup_(saveId);
+      if (again && again.ok && again.box) {
+        return { ok: true, replayed: true, box: again.box, rev: again.rev };
+      }
+    }
+    var payload = {
+      boxNo: boxNo,
+      shipTo: box.shipTo,
+      from: box.from,
+      refNo: box.refNo,
+      packedBy: box.packedBy,
+      note: box.note,
+      boxCount: box.boxCount,
+      status: box.status || 'Closed',
+      clientId: box.clientId,
+      createdTs: box.createdTs,
+    };
+    var up = packUpsertBoxRow_(payload);
+    if (!up.ok) return up;
+    var lr = packReplaceLinesForBox_(boxNo, lines);
+    if (!lr.ok) return lr;
+    var rev = packBumpRev_(boxNo, deviceId);
+    var savedBox = {
+      boxNo: boxNo,
+      status: payload.status || 'Closed',
+      shipTo: payload.shipTo || '',
+      from: payload.from || '',
+      refNo: payload.refNo || '',
+      packedBy: payload.packedBy || '',
+      note: payload.note || '',
+      boxCount: payload.boxCount || 1,
+      lines: lines,
+      items: lines,
+      rev: rev,
+    };
+    if (saveId) {
+      packSaveIdStore_(saveId, { ok: true, box: savedBox, rev: rev, ts: packNowMs_() });
+    }
+    return { ok: true, box: savedBox, rev: rev, lineCount: lr.lineCount };
+  });
+
+  if (!locked) return { ok: false, error: 'LOCK_BUSY', retryable: true };
+  if (locked.ok === false) {
+    if (locked.error === 'STALE_VERSION') {
       var latest = enrichBoxMultiDevice_(packLoadBoxSafe_(boxNo));
       latest.ok = false;
       latest.error = 'STALE_VERSION';
       return latest;
     }
+    return locked;
   }
-  if (typeof saveBox === 'function') {
+  var enriched = enrichBoxMultiDevice_(locked.box || packLoadBoxSafe_(boxNo));
+  enriched.ok = true;
+  enriched.replayed = !!locked.replayed;
+  enriched.saveId = saveId || '';
+  enriched.supportsDelta = true;
+  return enriched;
+}
+
+/**
+ * Drop-in wrapper for existing saveBox: reject stale expectedRev; prefer fast per-box write.
+ * Call from doPost instead of bare saveBox. Supports body.saveId for idempotent retries.
+ */
+function saveBoxWithRev_(body) {
+  body = body || {};
+  var saveId = String(body.saveId || '').trim();
+  if (saveId) {
+    var cached = packSaveIdLookup_(saveId);
+    if (cached && cached.ok && cached.box) {
+      var hit = enrichBoxMultiDevice_(cached.box);
+      hit.ok = true;
+      hit.replayed = true;
+      hit.saveId = saveId;
+      return hit;
+    }
+  }
+
+  var fast = packSaveBoxFast_(body);
+  if (fast && fast.ok) return fast;
+  if (fast && fast.error === 'STALE_VERSION') return fast;
+  if (fast && fast.error === 'LOCK_BUSY') return fast;
+
+  // Fallback to live saveBox (old projects) under short tryLock — still better than waitLock(30s).
+  var box = body.box || body;
+  var boxNo = String((box && box.boxNo) || body.boxNo || '')
+    .trim()
+    .toUpperCase();
+  if (typeof saveBox !== 'function') {
+    return fast && fast.error
+      ? fast
+      : { ok: false, error: 'saveBox missing — wire saveBoxWithRev_ to your saveBox' };
+  }
+
+  var locked = packWithLock_(function () {
+    var expected = body.expectedRev;
+    if (expected != null && expected !== '' && boxNo) {
+      var cur = packGetRev_(boxNo);
+      if (Number(expected) !== Number(cur)) {
+        return { ok: false, error: 'STALE_VERSION' };
+      }
+    }
+    if (saveId) {
+      var again = packSaveIdLookup_(saveId);
+      if (again && again.ok && again.box) {
+        return { ok: true, replayed: true, box: again.box, rev: again.rev };
+      }
+    }
     var saved = saveBox(body);
     if (boxNo) packBumpRev_(boxNo, body.deviceId || (box && box.clientId) || '');
-    if (saved && saved.box) {
-      var enriched = enrichBoxMultiDevice_(saved.box);
-      saved.box = enriched.box;
-      saved.rev = enriched.rev;
-      saved.supportsDelta = true;
+    if (saved && saved.ok !== false && saveId && saved.box) {
+      packSaveIdStore_(saveId, {
+        ok: true,
+        box: saved.box,
+        rev: saved.rev || packGetRev_(boxNo),
+        ts: packNowMs_(),
+      });
     }
     return saved;
+  });
+
+  if (!locked || locked.ok === false) {
+    if (locked && locked.error === 'STALE_VERSION') {
+      var latest2 = enrichBoxMultiDevice_(packLoadBoxSafe_(boxNo));
+      latest2.ok = false;
+      latest2.error = 'STALE_VERSION';
+      return latest2;
+    }
+    return locked && locked.error
+      ? locked
+      : { ok: false, error: 'LOCK_BUSY', retryable: true };
   }
-  return { ok: false, error: 'saveBox missing — wire saveBoxWithRev_ to your saveBox' };
+  if (locked.box) {
+    var enriched2 = enrichBoxMultiDevice_(locked.box);
+    locked.box = enriched2.box;
+    locked.rev = enriched2.rev;
+    locked.supportsDelta = true;
+    locked.ok = locked.ok !== false;
+  }
+  return locked;
 }

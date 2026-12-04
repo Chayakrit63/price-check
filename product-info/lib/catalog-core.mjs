@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261204a";
+export var VERSION = "20261204b";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -4980,6 +4980,89 @@ export function packingStaleVersion(localRev, serverRev) {
   return Number(localRev) !== Number(serverRev);
 }
 
+/** Client POST budget for packing save/flush (must exceed server tryLock retries + write). */
+export var PACKING_SAVE_POST_TIMEOUT_MS = 90000;
+/** Max savebox attempts including the first try. */
+export var PACKING_SAVE_MAX_ATTEMPTS = 3;
+
+/** Network / lock / timeout errors that are safe to retry. */
+export function packingIsTransientSaveError(err) {
+  var msg = String((err && err.message) || err || "");
+  return /timeout|Failed to fetch|NetworkError|jsonp|offline|http 5\d\d|LOCK_|lock busy|ScriptError/i.test(
+    msg
+  );
+}
+
+/** Backoff delay before retry attemptIndex 0,1,2… */
+export function packingSaveRetryDelayMs(attemptIndex) {
+  var delays = [1500, 4000, 8000];
+  var i = Math.min(Math.max(0, Number(attemptIndex) || 0), delays.length - 1);
+  return delays[i];
+}
+
+/** Whether another savebox POST should be attempted. attempt is 1-based count so far. */
+export function packingSaveShouldRetry(attempt, maxAttempts, err) {
+  var max = maxAttempts != null ? Number(maxAttempts) : PACKING_SAVE_MAX_ATTEMPTS;
+  if (!(attempt < max)) return false;
+  return packingIsTransientSaveError(err);
+}
+
+/** Stable save id for one logical close; reuse across retries. */
+export function packingEnsureSaveId(existing, nowMs, rand) {
+  var s = String(existing || "").trim();
+  if (s) return s;
+  var t = nowMs != null ? Number(nowMs) : Date.now();
+  var r = rand != null ? String(rand) : String(Math.floor(Math.random() * 1e9));
+  return "sv-" + t + "-" + r;
+}
+
+/**
+ * After a savebox timeout, decide if a subsequent GET already shows the save landed
+ * (old server without saveId replay, or response lost after commit).
+ */
+export function packingSaveAlreadyApplied(localBox, serverBox) {
+  if (!localBox || !serverBox) return false;
+  var localNo = String(localBox.boxNo || "")
+    .trim()
+    .toUpperCase();
+  var serverNo = String(serverBox.boxNo || "")
+    .trim()
+    .toUpperCase();
+  if (!localNo || localNo !== serverNo) return false;
+  var st = String(serverBox.status || "")
+    .trim()
+    .toLowerCase();
+  if (st === "cancelled" || st === "deleted") return false;
+  if (st === "closed" || st === "saved" || st === "done" || st === "complete") return true;
+  var expected = localBox.rev;
+  var srv = serverBox.rev;
+  if (
+    expected != null &&
+    expected !== "" &&
+    srv != null &&
+    srv !== "" &&
+    isFinite(Number(expected)) &&
+    isFinite(Number(srv)) &&
+    Number(srv) > Number(expected)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * pkFlushPackOps start policy.
+ * @returns {"start"|"reuse"|"empty"|"disabled"}
+ */
+export function packingFlushStartAction(opts) {
+  opts = opts || {};
+  if (opts.disabled) return "disabled";
+  if (!opts.boxNo) return "empty";
+  if (!(opts.pendingCount > 0)) return "empty";
+  if (opts.flushing) return "reuse";
+  return "start";
+}
+
 /**
  * Devices (excluding me) seen within windowMs.
  * @param {Array<{deviceId:string,lastSeen:number}>} devices
@@ -5428,6 +5511,14 @@ if (typeof window !== "undefined") {
     packingSeedDeltaPartials: packingSeedDeltaPartials,
     applyPackingOps: applyPackingOps,
     packingStaleVersion: packingStaleVersion,
+    PACKING_SAVE_POST_TIMEOUT_MS: PACKING_SAVE_POST_TIMEOUT_MS,
+    PACKING_SAVE_MAX_ATTEMPTS: PACKING_SAVE_MAX_ATTEMPTS,
+    packingIsTransientSaveError: packingIsTransientSaveError,
+    packingSaveRetryDelayMs: packingSaveRetryDelayMs,
+    packingSaveShouldRetry: packingSaveShouldRetry,
+    packingEnsureSaveId: packingEnsureSaveId,
+    packingSaveAlreadyApplied: packingSaveAlreadyApplied,
+    packingFlushStartAction: packingFlushStartAction,
     packingActivePeers: packingActivePeers,
     packingPeerBannerText: packingPeerBannerText,
     PACK_QR_MAX: PACK_QR_MAX,

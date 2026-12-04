@@ -1,32 +1,43 @@
 # Multi-device packing + counter-wide SOH (deploy notes)
 
-## What the app does (after this PR)
+## What the app does
 
 1. **Delta ops** — each scan/qty change enqueues `{opId, deviceId, deltaQty, …}` and POSTs `appendpackops` (idempotent). Pending ops stay in `localStorage` if offline.
 2. **Poll (~8s)** while a PK is open + visible: pull `api=box`, refresh `api=packtotals`, heartbeat `packpresence`. Peer banner: «อีก N เครื่องกำลังแพ็คกล่องนี้».
 3. **Counter-wide line SOH** — `POS 6 · แพ็คแล้ว 3 (กล่องนี้ 1) · เหลือ 3` using `packtotals` (other PKs) + open draft. Summary bar uses the same numbers. Over = red.
-4. **Close/save** — flush pending ops first; `savebox` sends `expectedRev` when known. `STALE_VERSION` → merge + ask to save again (no silent overwrite).
+4. **Close/save** — flush pending ops first; `savebox` sends `expectedRev` + stable `saveId`. Client retries on timeout/`LOCK_BUSY` with backoff; recovers via GET if the save already landed. Draft kept on final failure (no data loss). `STALE_VERSION` → merge + ask to save again (no silent overwrite).
+
+## Concurrent save fix (20261204b)
+
+**Root cause:** `LockService.getScriptLock()` + `waitLock(30000)` shared with PosSOH. A second phone waited up to 30s for the lock, then still had sheet work left — past the client’s 30s `apiPost` timeout → toast *Save failed, draft kept (timeout)* / stuck *Saving…*.
+
+**Server (`packing-multi-device.gs`):** short `tryLock` retries (no 30s wait); hold lock only for PackOps append / per-box Lines+Boxes write; `saveId` replay via PropertiesService; load/enrich box **outside** the lock. Prefer `packSaveBoxFast_` (scoped Lines replace for one `boxNo`) so two phones packing **different** boxes both survive.
+
+**Also paste `soh-addon.gs`** if PosSOH is in the same project — it no longer `waitLock(30000)` either (returns `LOCK_BUSY` instead of starving packing).
+
+**Client:** save/flush POST timeout **90s**; automatic retry with backoff; `saveId` for idempotent retries; after timeout, GET `api=box` to detect already-applied saves (works even before Apps Script redeploy).
+
+Until Apps Script is redeployed, the new client still works with the old server (longer timeout + GET recover + retry). Redeploy for lock contention + `saveId` server replay.
 
 ## Apps Script (manual — keep same `/exec` URL)
 
 1. Open the existing ITEM MASTER Apps Script project.
-2. Add file from repo: `product-info/app/packing-multi-device.gs` (paste contents).
-3. Wire `doGet` / `doPost` as documented at the top of that file:
+2. Replace / paste from repo:
+   - **`product-info/app/packing-multi-device.gs`** (required for packing concurrent save)
+   - **`product-info/app/soh-addon.gs`** (recommended — same ScriptLock)
+3. Wire `doGet` / `doPost` as documented at the top of `packing-multi-device.gs`:
    - `api=packtotals`
    - enrich `api=box` with `rev` + `peers`
    - `action=appendpackops`, `packpresence`
-   - wrap `savebox` with `saveBoxWithRev_`
-4. **Adapt** `packListLineRowsForCounter_` / `packApplyOpsToLines_` to your Boxes/Lines column names (helpers are stubbed with clear ADAPT comments). Prefer implementing `applyLinesDelta_(boxNo, opRows)` in the live project.
-5. Deploy → **Edit existing** web app → New version → Deploy (do **not** create a new URL).
-6. Smoke:
-   - `GET …/exec?api=packtotals&counter=FM%20x%20GD%20POPUP…` → `{ok:true, skuQty:{…}}`
-   - Open a PK on two phones; both should show peer banner and shared packed totals after deploy.
-
-Until backend is deployed, the app **falls back** to this-box-only SOH text and classic `savebox` (no data loss vs today).
+   - wrap `savebox` with **`saveBoxWithRev_`** (handles `saveId` + fast per-box write)
+4. Deploy → **Edit existing** web app → New version → Deploy (do **not** create a new URL).
+5. Smoke:
+   - Two phones, same counter, **different** PKs → both Save within ~a few seconds (no timeout toast).
+   - Retry after killing network mid-save → no double lines (`saveId` / opId).
 
 ## Version bump
 
-`APP_VER` / `CatalogCore.VERSION` = **20261123b** (cache-bust).
+`APP_VER` / `CatalogCore.VERSION` = **20261204b** (cache-bust).
 
 ## Frontend safety (v6 → v7 cutover)
 
