@@ -41,4 +41,4 @@ With the same `/exec` URL (browser or curl):
 
 - Clients **20261204c / 20261204d** stay compatible (same action names; additive `saveId` / `LOCK_BUSY`).
 - `packPresence` was already CacheService-only (no sheet lock); TTL is now **120s**.
-- Stock Count paths still use `SpreadsheetApp.flush()`; packing save/append/newBox do **not**.
+- Packing `saveBox` / `newBox` / `appendPackOps` (when they wrote) call `SpreadsheetApp.flush()` **before** releasing the ScriptLock so the next holder sees Rev / BoxNo. STALE / saveId-replay paths do not flush. Stock Count paths still flush as before.

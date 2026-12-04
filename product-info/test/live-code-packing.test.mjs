@@ -23,6 +23,51 @@ function save(ctx, boxNo, lines, opts) {
   );
 }
 
+function colIndex(sh, header) {
+  var want = String(header).toUpperCase();
+  for (var i = 0; i < sh.data[0].length; i++) {
+    if (String(sh.data[0][i] || "").trim().toUpperCase() === want) return i;
+  }
+  return -1;
+}
+
+/** 1-based sheet rows whose BoxNo matches (blank BoxNo ignored). */
+function lineHits(env, boxNo) {
+  var sh = env.ss.getSheetByName("BoxLines");
+  var ci = colIndex(sh, "BoxNo");
+  assert.ok(ci >= 0, "BoxNo header");
+  var key = String(boxNo).toUpperCase();
+  var hits = [];
+  for (var i = 1; i < sh.data.length; i++) {
+    var no = String(sh.data[i][ci] || "").trim().toUpperCase();
+    if (no === key) hits.push(i + 1);
+  }
+  return hits;
+}
+
+/** Insert a foreign BoxLines row between the first two hits of boxNo (makes hits non-contiguous). */
+function scatterHits(env, boxNo) {
+  var sh = env.ss.getSheetByName("BoxLines");
+  var ci = colIndex(sh, "BoxNo");
+  var key = String(boxNo).toUpperCase();
+  var idx = [];
+  for (var i = 1; i < sh.data.length; i++) {
+    if (String(sh.data[i][ci] || "").trim().toUpperCase() === key) idx.push(i);
+  }
+  assert.ok(idx.length >= 2, "need ≥2 lines to scatter");
+  var ncol = Math.max(sh.data[0].length, 10);
+  var filler = [];
+  for (var c = 0; c < ncol; c++) filler.push("");
+  filler[ci] = "PK-FILLER-999";
+  var li = colIndex(sh, "Line");
+  var si = colIndex(sh, "SKU");
+  var qi = colIndex(sh, "Qty");
+  if (li >= 0) filler[li] = 99;
+  if (si >= 0) filler[si] = "FILL";
+  if (qi >= 0) filler[qi] = 1;
+  sh.data.splice(idx[0] + 1, 0, filler);
+}
+
 test("live Code.gs: save new box, re-save fewer/more lines, two boxes survive", () => {
   var env = loadLivePacking();
   var ctx = env.ctx;
@@ -108,8 +153,18 @@ test("live Code.gs: saveId replay does not duplicate; STALE_VERSION still works"
     [{ sku: "A", qty: 3, ean: "1", desc: "A", brand: "X", boxSeq: 1 }],
     { expectedRev: 0 }
   );
+  // STALE path uses staleFound after lock release (not return-null-from-try) and still returns full box+items
   assert.equal(stale.ok, false);
   assert.equal(stale.error, "STALE_VERSION");
+  assert.equal(stale.rev, first.rev);
+  assert.equal(stale.expectedRev, 0);
+  assert.ok(stale.box);
+  assert.equal(stale.box.boxNo, first.box.boxNo);
+  assert.ok(Array.isArray(stale.box.items));
+  assert.equal(stale.box.items.length, 1);
+  assert.equal(stale.box.items[0].qty, 2);
+  assert.equal(stale.box.supportsDelta, true);
+  assert.ok(Array.isArray(stale.box.peers));
 });
 
 test("live Code.gs: packtotals after edits; appendPackOps dedupes opId", () => {
@@ -168,9 +223,135 @@ test("live Code.gs: packtotals after edits; appendPackOps dedupes opId", () => {
   assert.equal(JSON.stringify([].concat(again.skippedDup)), JSON.stringify(["op-1"]));
   assert.equal(again.applied.length, 0);
 
-  // Presence never requires lock — works even if lock held
-  env.ctx; // lock free
   var pr = ctx.packPresence({ boxNo: a.box.boxNo, deviceId: "d2", label: "Bob" });
   assert.equal(pr.ok, true);
   assert.ok(Array.isArray(pr.peers));
+});
+
+test("live Code.gs: re-save fewer lines when hits are contiguous", () => {
+  var env = loadLivePacking();
+  var ctx = env.ctx;
+  var a = save(ctx, "", [
+    { sku: "A", ean: "1", desc: "A", brand: "X", qty: 1, boxSeq: 1 },
+    { sku: "B", ean: "2", desc: "B", brand: "X", qty: 1, boxSeq: 1 },
+    { sku: "C", ean: "3", desc: "C", brand: "X", qty: 1, boxSeq: 1 },
+  ]);
+  assert.equal(a.ok, true);
+  var hits = lineHits(env, a.box.boxNo);
+  assert.equal(hits.length, 3);
+  assert.equal(hits[2] - hits[0] + 1, hits.length, "contiguous block");
+
+  var fewer = save(ctx, a.box.boxNo, [{ sku: "A", ean: "1", desc: "A", brand: "X", qty: 2, boxSeq: 1 }], {
+    expectedRev: a.rev,
+  });
+  assert.equal(fewer.ok, true);
+  assert.equal(fewer.box.lines, 1);
+  assert.equal(fewer.box.totalQty, 2);
+
+  var got = ctx.getBox(a.box.boxNo);
+  assert.equal(got.box.items.length, 1);
+  assert.equal(got.box.items[0].sku, "A");
+  assert.equal(got.box.items[0].qty, 2);
+
+  // Leftover rows blanked — readers skip empty BoxNo; active hits = 1
+  var after = lineHits(env, a.box.boxNo);
+  assert.equal(after.length, 1);
+
+  var tot = ctx.getPackTotals("POS 3044", "");
+  assert.equal(tot.skuQty.A, 2);
+  assert.equal(tot.skuQty.B == null || tot.skuQty.B === 0, true);
+});
+
+test("live Code.gs: re-save fewer lines when hits are non-contiguous", () => {
+  var env = loadLivePacking();
+  var ctx = env.ctx;
+  var a = save(ctx, "", [
+    { sku: "A", ean: "1", desc: "A", brand: "X", qty: 1, boxSeq: 1 },
+    { sku: "B", ean: "2", desc: "B", brand: "X", qty: 1, boxSeq: 1 },
+    { sku: "C", ean: "3", desc: "C", brand: "X", qty: 1, boxSeq: 1 },
+  ]);
+  assert.equal(a.ok, true);
+  scatterHits(env, a.box.boxNo);
+  var hits = lineHits(env, a.box.boxNo);
+  assert.equal(hits.length, 3);
+  assert.notEqual(hits[2] - hits[0] + 1, hits.length, "non-contiguous after scatter");
+
+  var fewer = save(
+    ctx,
+    a.box.boxNo,
+    [
+      { sku: "A", ean: "1", desc: "A", brand: "X", qty: 5, boxSeq: 1 },
+      { sku: "B", ean: "2", desc: "B", brand: "X", qty: 1, boxSeq: 1 },
+    ],
+    { expectedRev: a.rev }
+  );
+  assert.equal(fewer.ok, true);
+  assert.equal(fewer.box.lines, 2);
+  assert.equal(fewer.box.totalQty, 6);
+
+  var got = ctx.getBox(a.box.boxNo);
+  assert.equal(got.box.items.length, 2);
+  assert.equal(got.box.items[0].qty, 5);
+  assert.equal(got.box.items[1].sku, "B");
+
+  // One old hit blanked; filler foreign row still present and ignored for this box
+  var after = lineHits(env, a.box.boxNo);
+  assert.equal(after.length, 2);
+  var exp = ctx.exportLines(0, a.box.boxNo, "");
+  assert.equal(exp.ok, true);
+  assert.equal(exp.rows.length, 2);
+});
+
+test("live Code.gs: two newBox back-to-back get different BoxNos", () => {
+  var env = loadLivePacking();
+  var ctx = env.ctx;
+  var a = ctx.newBox({ from: "POS 1", shipTo: "WH", packedBy: "A" });
+  var b = ctx.newBox({ from: "POS 2", shipTo: "WH", packedBy: "B" });
+  assert.equal(a.ok, true);
+  assert.equal(b.ok, true);
+  assert.match(a.box.boxNo, /^PK-/);
+  assert.match(b.box.boxNo, /^PK-/);
+  assert.notEqual(a.box.boxNo, b.box.boxNo);
+});
+
+test("live Code.gs: findBoxByNo_ matchEntireCell is prefix-safe; blank BoxNo skipped", () => {
+  var env = loadLivePacking();
+  var ctx = env.ctx;
+  var a = save(ctx, "", [{ sku: "A", ean: "1", desc: "A", brand: "X", qty: 1, boxSeq: 1 }]);
+  assert.equal(a.ok, true);
+  var shortNo = a.box.boxNo;
+  // Manually add a longer BoxNo that has shortNo as prefix
+  var boxes = env.ss.getSheetByName("Boxes");
+  var bi = colIndex(boxes, "BoxNo");
+  var si = colIndex(boxes, "Status");
+  var ri = colIndex(boxes, "Rev");
+  var longNo = shortNo + "0";
+  var ncol = boxes.data[0].length;
+  var row = [];
+  for (var i = 0; i < ncol; i++) row.push("");
+  row[bi] = longNo;
+  if (si >= 0) row[si] = "Open";
+  if (ri >= 0) row[ri] = 0;
+  boxes.data.push(row);
+
+  var found = ctx.findBoxByNo_(shortNo);
+  assert.ok(found);
+  assert.equal(found.boxNo, shortNo);
+
+  // Blank a BoxLines row and confirm readers skip it
+  var lines = env.ss.getSheetByName("BoxLines");
+  var lci = colIndex(lines, "BoxNo");
+  var blanked = false;
+  for (var r = 1; r < lines.data.length; r++) {
+    if (String(lines.data[r][lci]).toUpperCase() === shortNo.toUpperCase()) {
+      lines.data[r][lci] = "";
+      blanked = true;
+      break;
+    }
+  }
+  assert.equal(blanked, true);
+  var items = ctx.boxItems_(shortNo);
+  assert.equal(items.length, 0);
+  var tot = ctx.getPackTotals("POS 3044", "");
+  assert.equal(tot.skuQty.A == null || tot.skuQty.A === 0, true);
 });

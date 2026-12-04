@@ -488,7 +488,8 @@ function packTotalsCacheKey_(counter) { return 'pktot_v1_' + String(counter || '
 function invalidatePackTotalsCache_(from) {
   try { CacheService.getScriptCache().remove(packTotalsCacheKey_(from)); } catch (e) {}
 }
-/** Narrow BoxNo lookup (TextFinder) — avoids full-sheet read when possible. */
+/** Narrow BoxNo lookup (TextFinder) — avoids full-sheet read when possible.
+ *  matchEntireCell(true) so a prefix like PK-…-001 does not match PK-…-0010. */
 function findBoxByNo_(boxNo) {
   var key = str_(boxNo, 40).toUpperCase();
   if (!key) return null;
@@ -617,7 +618,8 @@ function newBox(info) {
     };
     var ncol = data.sh.getLastColumn();
     data.sh.appendRow(boxRow_(data.map, ncol, o));
-    // No SpreadsheetApp.flush() — pending writes are durable enough for reserve; flush starved concurrent saves.
+    // Flush before release so the next lock holder sees this BoxNo (avoids duplicate nextBoxNo_).
+    SpreadsheetApp.flush();
     o.createdTs = o.created.getTime();
     data.list.push(o);
     return { ok: true, box: { boxNo: o.boxNo, created: fmt_(o.created), closed: '', shipTo: str_(o.shipTo), from: str_(o.from), refNo: str_(o.refNo), packedBy: str_(o.packedBy), note: str_(o.note, 500), lines: 0, totalQty: 0, status: 'Open', boxOf: str_(o.boxOf), boxCount: 1, clientId: str_(o.clientId, 60), rev: 0 } };
@@ -725,7 +727,8 @@ function saveBox(box, opts) {
         sh.appendRow(boxRow_(map, ncol, o));
       }
       replaceLines_(o.boxNo, lines);
-      // No SpreadsheetApp.flush() on hot path — setValues are queued; flush held the ScriptLock for all phones.
+      // Flush before release so the next lock holder sees Rev / BoxNo (Apps Script guidance).
+      SpreadsheetApp.flush();
       var saved = { boxNo: o.boxNo, created: fmt_(o.created), closed: fmt_(now), shipTo: str_(o.shipTo), from: str_(o.from), refNo: str_(o.refNo), packedBy: str_(o.packedBy), note: str_(o.note, 500), lines: o.lines, totalQty: total, status: o.status, boxOf: str_(o.boxOf), boxCount: boxCount, clientId: str_(o.clientId, 60), rev: o.rev, supportsDelta: true };
       saved.createdTs = (o.created instanceof Date && !isNaN(o.created)) ? o.created.getTime() : (Number(box.createdTs) || 0);
       saved.items = itemsOut;
@@ -744,7 +747,8 @@ function saveBox(box, opts) {
   return out;
 }
 
-/** Scoped BoxLines replace: overwrite in place / blank extras / append remainder. No deleteRows / full-sheet rewrite. */
+/** Scoped BoxLines replace: overwrite in place / blank extras / append remainder. No deleteRows / full-sheet rewrite.
+ *  Contiguous hits: one setValues for the overlap block and one for blank leftovers. Non-contiguous: per-row. */
 function replaceLines_(boxNo, lines) {
   var sh = setupPackingIfMissing_().lines;
   var last = sh.getLastRow();
@@ -769,41 +773,60 @@ function replaceLines_(boxNo, lines) {
     put('BoxSeq', boxSeqOf_(l.boxSeq));
     return r;
   }
+  function blankRow() {
+    var r = [];
+    var bi;
+    for (bi = 0; bi < ncol; bi++) r.push('');
+    return r;
+  }
+  function formatBlock_(start, n) {
+    if (!(n > 0)) return;
+    sh.getRange(start, 1, n, ncol).setNumberFormat('@');
+    if (map.LINE) sh.getRange(start, map.LINE, n, 1).setNumberFormat('0');
+    if (map.QTY) sh.getRange(start, map.QTY, n, 1).setNumberFormat('0');
+    if (map.BOXSEQ) sh.getRange(start, map.BOXSEQ, n, 1).setNumberFormat('0');
+  }
   var nNew = (lines || []).length;
   var nOld = hit.length;
-  var blank = [];
-  var bi;
-  for (bi = 0; bi < ncol; bi++) blank.push('');
 
   if (nOld === 0) {
     if (!nNew) return;
     var start = lastDataRow_(sh, map.BOXNO) + 1;
     var rows = lines.map(function (l, idx) { return buildRow(l, idx + 1); });
-    sh.getRange(start, 1, rows.length, ncol).setNumberFormat('@');
-    if (map.LINE) sh.getRange(start, map.LINE, rows.length, 1).setNumberFormat('0');
-    if (map.QTY) sh.getRange(start, map.QTY, rows.length, 1).setNumberFormat('0');
-    if (map.BOXSEQ) sh.getRange(start, map.BOXSEQ, rows.length, 1).setNumberFormat('0');
+    formatBlock_(start, rows.length);
     sh.getRange(start, 1, rows.length, ncol).setValues(rows);
     return;
   }
 
   var writeN = Math.min(nNew, nOld);
+  var contiguous = hit[hit.length - 1] - hit[0] + 1 === hit.length;
   var w;
-  for (w = 0; w < writeN; w++) {
-    sh.getRange(hit[w], 1, 1, ncol).setValues([buildRow(lines[w], w + 1)]);
-  }
-  // Blank leftover old rows (readLines_ skips empty BoxNo)
-  for (w = writeN; w < nOld; w++) {
-    sh.getRange(hit[w], 1, 1, ncol).setValues([blank]);
+  if (contiguous) {
+    if (writeN > 0) {
+      var block = [];
+      for (w = 0; w < writeN; w++) block.push(buildRow(lines[w], w + 1));
+      formatBlock_(hit[0], writeN);
+      sh.getRange(hit[0], 1, writeN, ncol).setValues(block);
+    }
+    // Blank leftover old rows in one write (readLines_ / getPackTotals skip empty BoxNo)
+    if (nOld > writeN) {
+      var blanks = [];
+      for (w = writeN; w < nOld; w++) blanks.push(blankRow());
+      sh.getRange(hit[writeN], 1, blanks.length, ncol).setValues(blanks);
+    }
+  } else {
+    for (w = 0; w < writeN; w++) {
+      sh.getRange(hit[w], 1, 1, ncol).setValues([buildRow(lines[w], w + 1)]);
+    }
+    for (w = writeN; w < nOld; w++) {
+      sh.getRange(hit[w], 1, 1, ncol).setValues([blankRow()]);
+    }
   }
   if (nNew > nOld) {
     var extra = [];
     for (w = nOld; w < nNew; w++) extra.push(buildRow(lines[w], w + 1));
     var appendAt = lastDataRow_(sh, map.BOXNO) + 1;
-    sh.getRange(appendAt, 1, extra.length, ncol).setNumberFormat('@');
-    if (map.LINE) sh.getRange(appendAt, map.LINE, extra.length, 1).setNumberFormat('0');
-    if (map.QTY) sh.getRange(appendAt, map.QTY, extra.length, 1).setNumberFormat('0');
-    if (map.BOXSEQ) sh.getRange(appendAt, map.BOXSEQ, extra.length, 1).setNumberFormat('0');
+    formatBlock_(appendAt, extra.length);
     sh.getRange(appendAt, 1, extra.length, ncol).setValues(extra);
   }
 }
@@ -1758,7 +1781,8 @@ function appendPackOps(body) {
           if (m.BOXOF) sh.getRange(row, m.BOXOF).setValue(maxSeq + ' boxes');
         }
         if (m.STATUS && st !== b.status) sh.getRange(row, m.STATUS).setValue(st);
-        // No flush — same reason as saveBox.
+        // Flush before release so the next lock holder sees Rev / lines.
+        SpreadsheetApp.flush();
         b.lines = outLines.length; b.totalQty = total; b.rev = newRev; b.boxCount = maxSeq; b.status = st;
       }
     }

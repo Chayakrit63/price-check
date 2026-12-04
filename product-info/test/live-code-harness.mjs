@@ -106,7 +106,7 @@ class MockSheet {
     return this.data.length;
   }
   getLastColumn() {
-    var max = 1;
+    var max = 0;
     for (var i = 0; i < this.data.length; i++) {
       if (this.data[i].length > max) max = this.data[i].length;
     }
