@@ -45,6 +45,10 @@
  *  POST {action:'packpresence', boxNo, deviceId, label} -> {ok,boxNo,peers,box:{boxNo,peers,supportsDelta}}  (CacheService, no sheet writes)
  *  POST {action:'savebox', box, deviceId, expectedRev?}  expectedRev != current Rev ->
  *        {ok:false,error:'STALE_VERSION',rev,expectedRev,box:{...latest with items,rev,peers}}  (nothing written). No expectedRev = v6 behaviour.
+ *
+ *  Read speedups: Boxes list CacheService (~60s, version-bumped after packing writes); per-box lines cache;
+ *  packtotals ~30s; counters ~5 min; column getValues (not getDisplayValues). Optional Script Property
+ *  PACKING_SHEET_ID points Boxes/Lines/sessions/PackOps at a separate spreadsheet (fallback = active).
  */
 var SHEET = { ITEMS: 'Items', LOG: 'ScanLog', BOXES: 'Boxes', LINES: 'BoxLines', REPORT: 'PackingReport', COUNTERS: 'Counters', CSESS: 'CountSessions', CSOH: 'CountSOH', CLINES: 'CountLines' };
 var SESS_HEADERS = ['SessionNo', 'Created', 'CountDate', 'CounterCode', 'CounterName', 'CountedBy', 'Status', 'ClientId', 'DeletedAt', 'DeletedBy', 'SohAsOf', 'SohFile', 'SohRows', 'SohQty', 'Brands', 'CountBrands', 'LineCount', 'TotalCounted', 'Updated'];
@@ -138,8 +142,23 @@ var LOG_HEADERS = ['Timestamp', 'Scanned', 'SKU', 'Found'];
 var CACHE_PREFIX = 'picat_';
 var CACHE_TTL = 60;
 var TZ = 'Asia/Bangkok';
+/* Packing read caches (CacheService). Version bump invalidates the boxes list immediately after writes. */
+var PACK_BOXES_CACHE_PREFIX = 'pkbx_';
+var PACK_BOXES_CACHE_TTL = 60;
+var PACK_LINES_CACHE_TTL = 60;
+var PACK_COUNTERS_CACHE_KEY = 'pkctr_v1';
+var PACK_COUNTERS_CACHE_TTL = 300;
+var PACK_TOTALS_CACHE_TTL = 30;
 
 function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
+/** Packing / Stock Count / PackOps spreadsheet. Set Script Property PACKING_SHEET_ID to a separate workbook id to keep big ItemMaster off the hot path. */
+function packingSs_() {
+  try {
+    var id = PropertiesService.getScriptProperties().getProperty('PACKING_SHEET_ID');
+    if (id && String(id).trim()) return SpreadsheetApp.openById(String(id).trim());
+  } catch (e) {}
+  return ss_();
+}
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Product Info')
@@ -155,7 +174,11 @@ function onEdit(e) {
   try {
     if (e && e.range) {
       var nm = e.range.getSheet().getName();
-      if (nm === SHEET.ITEMS || nm === SHEET.COUNTERS) clearCatalogCache();
+      if (nm === SHEET.ITEMS || nm === SHEET.COUNTERS) {
+        clearCatalogCache();
+        try { CacheService.getScriptCache().remove(PACK_COUNTERS_CACHE_KEY); } catch (e2) {}
+      }
+      if (nm === SHEET.BOXES || nm === SHEET.LINES) invalidatePackingCaches_();
     }
   } catch (err) {}
 }
@@ -185,21 +208,22 @@ function setup() {
 
 /** Creates / formats Boxes and BoxLines. Safe to run many times (never clears data). */
 function setupPacking_() {
-  var boxes = ensureTab_(SHEET.BOXES, BOX_HEADERS);
+  var ss = packingSs_();
+  var boxes = ensureTab_(SHEET.BOXES, BOX_HEADERS, ss);
   var n = Math.max(boxes.getMaxRows() - 1, 1);
   boxes.getRange(2, 1, n, 1).setNumberFormat('@');
   boxes.getRange(2, 2, n, 2).setNumberFormat('dd/mm/yyyy HH:mm');
   boxes.getRange(2, 4, n, 4).setNumberFormat('@');
   boxes.getRange(2, 11, n, 2).setNumberFormat('@');
-  var bmap = headerMap_(boxes.getRange(1, 1, 1, boxes.getLastColumn()).getDisplayValues()[0]);
+  var bmap = headerMap_(boxes.getRange(1, 1, 1, boxes.getLastColumn()).getValues()[0].map(String));
   if (bmap.DELETEDAT) boxes.getRange(2, bmap.DELETEDAT, n, 1).setNumberFormat('dd/mm/yyyy HH:mm');
   if (bmap.DELETEDBY) boxes.getRange(2, bmap.DELETEDBY, n, 1).setNumberFormat('@');
   if (bmap.FROM) boxes.getRange(2, bmap.FROM, n, 1).setNumberFormat('@');
   if (bmap.BOXCOUNT) boxes.getRange(2, bmap.BOXCOUNT, n, 1).setNumberFormat('0');
   if (bmap.REV) boxes.getRange(2, bmap.REV, n, 1).setNumberFormat('0');
-  var lines = ensureTab_(SHEET.LINES, LINE_HEADERS);
+  var lines = ensureTab_(SHEET.LINES, LINE_HEADERS, ss);
   var m = Math.max(lines.getMaxRows() - 1, 1);
-  var lmap = headerMap_(lines.getRange(1, 1, 1, lines.getLastColumn()).getDisplayValues()[0]);
+  var lmap = headerMap_(lines.getRange(1, 1, 1, lines.getLastColumn()).getValues()[0].map(String));
   lines.getRange(2, 1, m, 1).setNumberFormat('@');
   lines.getRange(2, 3, m, 4).setNumberFormat('@');
   lines.getRange(2, 8, m, 1).setNumberFormat('@');
@@ -219,13 +243,17 @@ function setupCounters_() {
   return sh;
 }
 function listCounters() {
+  try {
+    var cached = CacheService.getScriptCache().get(PACK_COUNTERS_CACHE_KEY);
+    if (cached) return JSON.parse(cached);
+  } catch (e) {}
   var ss = ss_();
   var sh = ss.getSheetByName(SHEET.COUNTERS);
   if (!sh || sh.getLastRow() === 0) sh = setupCounters_();
   var last = sh.getLastRow();
   if (last < 2) return { ok: true, count: 0, counters: [] };
-  var vals = sh.getRange(1, 1, last, Math.max(sh.getLastColumn(), 2)).getDisplayValues();
-  var map = headerMap_(vals[0]);
+  var vals = sh.getRange(1, 1, last, Math.max(sh.getLastColumn(), 2)).getValues();
+  var map = headerMap_(vals[0].map(String));
   var ci = map.CODE || 1, ni = map.NAME || 2;
   var out = [], seen = {};
   for (var r = 1; r < vals.length; r++) {
@@ -236,12 +264,14 @@ function listCounters() {
     seen[k] = 1;
     out.push({ code: code, name: name });
   }
-  return { ok: true, count: out.length, counters: out };
+  var res = { ok: true, count: out.length, counters: out };
+  try { CacheService.getScriptCache().put(PACK_COUNTERS_CACHE_KEY, JSON.stringify(res), PACK_COUNTERS_CACHE_TTL); } catch (e2) {}
+  return res;
 }
 
 /** Returns the tab, creating it with headers if missing; adds any missing header columns at the end. */
-function ensureTab_(name, headers) {
-  var ss = ss_();
+function ensureTab_(name, headers, ssOpt) {
+  var ss = ssOpt || ss_();
   var sh = ss.getSheetByName(name) || ss.insertSheet(name);
   if (sh.getLastRow() === 0) {
     sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
@@ -485,8 +515,66 @@ function packSaveIdPut_(id, res) {
   try { CacheService.getScriptCache().put(packSaveIdKey_(id), JSON.stringify(res), 21600); } catch (e) {}
 }
 function packTotalsCacheKey_(counter) { return 'pktot_v1_' + String(counter || '').trim().toLowerCase(); }
+function packLinesCacheKey_(boxNo) { return 'pkline_' + String(boxNo || '').toUpperCase(); }
 function invalidatePackTotalsCache_(from) {
   try { CacheService.getScriptCache().remove(packTotalsCacheKey_(from)); } catch (e) {}
+}
+/** Bump boxes-list version + drop caches so the next read sees writes immediately. */
+function invalidatePackingCaches_(opts) {
+  opts = opts || {};
+  try {
+    var c = CacheService.getScriptCache();
+    var ver = Number(c.get(PACK_BOXES_CACHE_PREFIX + 'ver') || 0) + 1;
+    c.put(PACK_BOXES_CACHE_PREFIX + 'ver', String(ver), 21600);
+    c.remove(PACK_BOXES_CACHE_PREFIX + 'n');
+    if (opts.boxNo) c.remove(packLinesCacheKey_(opts.boxNo));
+    if (opts.from) invalidatePackTotalsCache_(opts.from);
+  } catch (e) {}
+}
+function packBoxesCacheGet_() {
+  try {
+    var c = CacheService.getScriptCache();
+    var ver = c.get(PACK_BOXES_CACHE_PREFIX + 'ver') || '0';
+    var n = Number(c.get(PACK_BOXES_CACHE_PREFIX + 'n') || 0);
+    if (!n) return null;
+    var meta = c.get(PACK_BOXES_CACHE_PREFIX + 'meta');
+    if (!meta) return null;
+    var m = JSON.parse(meta);
+    if (String(m.ver) !== String(ver)) return null;
+    var keys = [];
+    var i;
+    for (i = 0; i < n; i++) keys.push(PACK_BOXES_CACHE_PREFIX + i);
+    var got = c.getAll(keys);
+    var parts = [];
+    for (i = 0; i < n; i++) {
+      if (got[keys[i]] == null) return null;
+      parts.push(got[keys[i]]);
+    }
+    return JSON.parse(parts.join(''));
+  } catch (e) { return null; }
+}
+function packBoxesCachePut_(list) {
+  try {
+    var c = CacheService.getScriptCache();
+    var ver = c.get(PACK_BOXES_CACHE_PREFIX + 'ver') || '0';
+    var json = JSON.stringify(list);
+    var CHUNK = 90000, obj = {}, n = 0, i;
+    for (i = 0; i < json.length; i += CHUNK) obj[PACK_BOXES_CACHE_PREFIX + (n++)] = json.slice(i, i + CHUNK);
+    obj[PACK_BOXES_CACHE_PREFIX + 'n'] = String(n);
+    obj[PACK_BOXES_CACHE_PREFIX + 'meta'] = JSON.stringify({ ver: ver });
+    c.putAll(obj, PACK_BOXES_CACHE_TTL);
+  } catch (e) {}
+}
+function packLinesCacheGet_(boxNo) {
+  try {
+    var raw = CacheService.getScriptCache().get(packLinesCacheKey_(boxNo));
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+function packLinesCachePut_(boxNo, lines) {
+  try {
+    CacheService.getScriptCache().put(packLinesCacheKey_(boxNo), JSON.stringify(lines || []), PACK_LINES_CACHE_TTL);
+  } catch (e) {}
 }
 /** Narrow BoxNo lookup (TextFinder) — avoids full-sheet read when possible.
  *  matchEntireCell(true) so a prefix like PK-…-001 does not match PK-…-0010. */
@@ -498,7 +586,7 @@ function findBoxByNo_(boxNo) {
   var last = sh.getLastRow();
   if (last < 2) return null;
   var ncol = sh.getLastColumn();
-  var map = headerMap_(sh.getRange(1, 1, 1, ncol).getDisplayValues()[0]);
+  var map = headerMap_(sh.getRange(1, 1, 1, ncol).getValues()[0].map(String));
   if (!map.BOXNO) return null;
   var finder = sh.getRange(2, map.BOXNO, last - 1, 1).createTextFinder(key).matchEntireCell(true).matchCase(false);
   var cell = finder.findNext();
@@ -508,21 +596,52 @@ function findBoxByNo_(boxNo) {
   return boxObj_(v, map, row);
 }
 
-/** Reads Boxes into objects. Each object keeps its sheet row number in _row. */
-function readBoxes_() {
+/**
+ * Fresh Boxes read: getValues on needed columns only (not getDisplayValues); dates formatted in JS.
+ * Output shape unchanged: created/closed as dd/MM/yyyy HH:mm, createdTs, etc.
+ */
+function readBoxesFresh_() {
   var sh = setupPackingIfMissing_().boxes;
   var last = sh.getLastRow();
-  if (last < 2) return { sh: sh, map: headerMap_(sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0]), list: [] };
-  var vals = sh.getRange(1, 1, last, sh.getLastColumn()).getValues();
-  var map = headerMap_(vals[0].map(String));
+  var ncol = Math.max(sh.getLastColumn(), 1);
+  var hdr = sh.getRange(1, 1, 1, ncol).getValues()[0].map(String);
+  var map = headerMap_(hdr);
+  if (last < 2) return { sh: sh, map: map, list: [] };
+  var need = ['BoxNo', 'Created', 'Closed', 'ShipTo', 'From', 'RefNo', 'PackedBy', 'Note', 'Lines', 'TotalQty', 'Status', 'BoxOf', 'ClientId', 'BoxCount', 'Rev'];
+  var cols = [];
+  need.forEach(function (h) { if (map[h.toUpperCase()]) cols.push(map[h.toUpperCase()]); });
+  cols.sort(function (a, b) { return a - b; });
+  var colData = {};
+  var i;
+  for (i = 0; i < cols.length; i++) {
+    colData[cols[i]] = sh.getRange(2, cols[i], last - 1, 1).getValues();
+  }
   var list = [];
-  for (var r = 1; r < vals.length; r++) {
-    var v = vals[r];
+  var nRows = last - 1;
+  for (var r = 0; r < nRows; r++) {
+    var v = [];
+    for (i = 0; i < ncol; i++) v.push('');
+    for (i = 0; i < cols.length; i++) {
+      var c = cols[i];
+      v[c - 1] = colData[c][r][0];
+    }
     var no = str_(v[map.BOXNO - 1]);
     if (!no) continue;
-    list.push(boxObj_(v, map, r + 1));
+    list.push(boxObj_(v, map, r + 2));
   }
   return { sh: sh, map: map, list: list };
+}
+
+/** Cached Boxes list for reads. Write paths must call readBoxesFresh_() / invalidatePackingCaches_. */
+function readBoxes_() {
+  var sh = setupPackingIfMissing_().boxes;
+  var ncol = Math.max(sh.getLastColumn(), 1);
+  var map = headerMap_(sh.getRange(1, 1, 1, ncol).getValues()[0].map(String));
+  var cached = packBoxesCacheGet_();
+  if (cached) return { sh: sh, map: map, list: cached };
+  var fresh = readBoxesFresh_();
+  packBoxesCachePut_(fresh.list);
+  return fresh;
 }
 function col_(v, map, h) { var i = map[h.toUpperCase()]; return i ? v[i - 1] : ''; }
 function boxCountOf_(v) {
@@ -553,11 +672,11 @@ function boxObj_(v, map, row) {
   };
 }
 function setupPackingIfMissing_() {
-  var ss = ss_();
+  var ss = packingSs_();
   var b = ss.getSheetByName(SHEET.BOXES), l = ss.getSheetByName(SHEET.LINES);
   if (b && l && b.getLastRow() > 0 && l.getLastRow() > 0) {
-    ensureTab_(SHEET.BOXES, BOX_HEADERS);
-    ensureTab_(SHEET.LINES, LINE_HEADERS);
+    ensureTab_(SHEET.BOXES, BOX_HEADERS, ss);
+    ensureTab_(SHEET.LINES, LINE_HEADERS, ss);
     return { boxes: b, lines: l };
   }
   return setupPacking_();
@@ -606,8 +725,9 @@ function newBox(info) {
   info = info || {};
   var lock = tryAcquireLock_();
   if (!lock) return lockBusy_();
+  var out = null;
   try {
-    var data = readBoxes_();
+    var data = readBoxesFresh_();
     if (info.clientId) {
       var dup = data.list.filter(function (b) { return !isDeleted_(b) && b.clientId && b.clientId === str_(info.clientId, 60); })[0];
       if (dup) return { ok: true, box: clean_(dup), existed: true };
@@ -620,10 +740,12 @@ function newBox(info) {
     data.sh.appendRow(boxRow_(data.map, ncol, o));
     // Flush before release so the next lock holder sees this BoxNo (avoids duplicate nextBoxNo_).
     SpreadsheetApp.flush();
+    invalidatePackingCaches_({ from: o.from });
     o.createdTs = o.created.getTime();
     data.list.push(o);
-    return { ok: true, box: { boxNo: o.boxNo, created: fmt_(o.created), closed: '', shipTo: str_(o.shipTo), from: str_(o.from), refNo: str_(o.refNo), packedBy: str_(o.packedBy), note: str_(o.note, 500), lines: 0, totalQty: 0, status: 'Open', boxOf: str_(o.boxOf), boxCount: 1, clientId: str_(o.clientId, 60), rev: 0 } };
+    out = { ok: true, box: { boxNo: o.boxNo, created: fmt_(o.created), closed: '', shipTo: str_(o.shipTo), from: str_(o.from), refNo: str_(o.refNo), packedBy: str_(o.packedBy), note: str_(o.note, 500), lines: 0, totalQty: 0, status: 'Open', boxOf: str_(o.boxOf), boxCount: 1, clientId: str_(o.clientId, 60), rev: 0 } };
   } finally { lock.releaseLock(); }
+  return out;
 }
 
 function cleanLines_(lines) {
@@ -691,7 +813,7 @@ function saveBox(box, opts) {
     if (no) found = findBoxByNo_(no);
     if (!found && box.clientId) {
       // Rare path: resolve by clientId via full read under lock
-      var data = readBoxes_();
+      var data = readBoxesFresh_();
       map = data.map; sh = data.sh; ncol = data.sh.getLastColumn();
       found = data.list.filter(function (b) { return !isDeleted_(b) && b.clientId && b.clientId === str_(box.clientId, 60); })[0] || null;
       if (found && !no) no = found.boxNo.toUpperCase();
@@ -718,7 +840,7 @@ function saveBox(box, opts) {
         o.rev = revOf_(found.rev) + 1;
         sh.getRange(found._row, 1, 1, ncol).setValues([boxRow_(map, ncol, o)]);
       } else {
-        var listForNext = readBoxes_().list;
+        var listForNext = readBoxesFresh_().list;
         o.boxNo = no || nextBoxNo_(listForNext);
         var c = Number(box.createdTs) > 0 ? new Date(Number(box.createdTs)) : now;
         o.created = isNaN(c.getTime()) || c > now ? now : c;
@@ -729,6 +851,7 @@ function saveBox(box, opts) {
       replaceLines_(o.boxNo, lines);
       // Flush before release so the next lock holder sees Rev / BoxNo (Apps Script guidance).
       SpreadsheetApp.flush();
+      invalidatePackingCaches_({ boxNo: o.boxNo, from: o.from });
       var saved = { boxNo: o.boxNo, created: fmt_(o.created), closed: fmt_(now), shipTo: str_(o.shipTo), from: str_(o.from), refNo: str_(o.refNo), packedBy: str_(o.packedBy), note: str_(o.note, 500), lines: o.lines, totalQty: total, status: o.status, boxOf: str_(o.boxOf), boxCount: boxCount, clientId: str_(o.clientId, 60), rev: o.rev, supportsDelta: true };
       saved.createdTs = (o.created instanceof Date && !isNaN(o.created)) ? o.created.getTime() : (Number(box.createdTs) || 0);
       saved.items = itemsOut;
@@ -743,7 +866,6 @@ function saveBox(box, opts) {
     latest.peers = packListPeers_(staleFound.boxNo, opts.deviceId);
     return { ok: false, error: 'STALE_VERSION', rev: latest.rev, expectedRev: staleExp, supportsDelta: true, box: latest };
   }
-  if (out && out.ok && out.box) invalidatePackTotalsCache_(out.box.from);
   return out;
 }
 
@@ -753,11 +875,11 @@ function replaceLines_(boxNo, lines) {
   var sh = setupPackingIfMissing_().lines;
   var last = sh.getLastRow();
   var ncol = Math.max(sh.getLastColumn(), LINE_HEADERS.length);
-  var map = headerMap_(sh.getRange(1, 1, 1, ncol).getDisplayValues()[0]);
+  var map = headerMap_(sh.getRange(1, 1, 1, ncol).getValues()[0].map(String));
   var key = String(boxNo || '').toUpperCase();
   var hit = [];
   if (last >= 2 && map.BOXNO) {
-    var ids = sh.getRange(2, map.BOXNO, last - 1, 1).getDisplayValues();
+    var ids = sh.getRange(2, map.BOXNO, last - 1, 1).getValues();
     var i;
     for (i = 0; i < ids.length; i++) {
       if (String(ids[i][0]).trim().toUpperCase() === key) hit.push(i + 2);
@@ -833,40 +955,85 @@ function replaceLines_(boxNo, lines) {
 function lastDataRow_(sh, col) {
   var last = sh.getLastRow();
   if (last < 2) return 1;
-  var v = sh.getRange(2, col, last - 1, 1).getDisplayValues();
+  var v = sh.getRange(2, col, last - 1, 1).getValues();
   for (var i = v.length - 1; i >= 0; i--) if (String(v[i][0]).trim()) return i + 2;
   return 1;
 }
 
 function readLines_(boxNo) {
+  var key = boxNo ? String(boxNo).toUpperCase() : '';
+  if (key) {
+    var cached = packLinesCacheGet_(key);
+    if (cached) return cached;
+  }
   var sh = setupPackingIfMissing_().lines;
   var last = sh.getLastRow();
   if (last < 2) return [];
-  var vals = sh.getRange(1, 1, last, sh.getLastColumn()).getDisplayValues();
-  var map = headerMap_(vals[0]);
-  var key = boxNo ? String(boxNo).toUpperCase() : '';
+  var ncol = sh.getLastColumn();
+  var map = headerMap_(sh.getRange(1, 1, 1, ncol).getValues()[0].map(String));
   var out = [];
+  if (key && map.BOXNO) {
+    // Column-only BoxNo scan + row fetches (no full-sheet getDisplayValues)
+    var ids = sh.getRange(2, map.BOXNO, last - 1, 1).getValues();
+    var hits = [];
+    var i;
+    for (i = 0; i < ids.length; i++) {
+      if (String(ids[i][0] || '').trim().toUpperCase() === key) hits.push(i + 2);
+    }
+    if (hits.length) {
+      var contiguous = hits[hits.length - 1] - hits[0] + 1 === hits.length;
+      var rows;
+      if (contiguous) {
+        rows = sh.getRange(hits[0], 1, hits.length, ncol).getValues();
+        for (i = 0; i < rows.length; i++) out.push(lineObjFromRow_(rows[i], map));
+      } else {
+        for (i = 0; i < hits.length; i++) {
+          out.push(lineObjFromRow_(sh.getRange(hits[i], 1, 1, ncol).getValues()[0], map));
+        }
+      }
+    }
+    packLinesCachePut_(key, out);
+    return out;
+  }
+  // Full scan (export / report) — getValues only
+  var vals = sh.getRange(1, 1, last, ncol).getValues();
   for (var r = 1; r < vals.length; r++) {
-    var v = vals[r];
-    var no = String(col_(v, map, 'BoxNo') || '').trim();
-    if (!no || (key && no.toUpperCase() !== key)) continue;
-    out.push({ boxNo: no, line: Number(col_(v, map, 'Line')) || 0, sku: unq_(col_(v, map, 'SKU')), ean: unq_(col_(v, map, 'EAN scanned')), desc: unq_(col_(v, map, 'Description')), brand: unq_(col_(v, map, 'Brand')), qty: Number(String(col_(v, map, 'Qty')).replace(/,/g, '')) || 0, flag: unq_(col_(v, map, 'Flag')), boxSeq: boxSeqOf_(col_(v, map, 'BoxSeq')) });
+    var no = String(col_(vals[r], map, 'BoxNo') || '').trim();
+    if (!no) continue;
+    out.push(lineObjFromRow_(vals[r], map));
   }
   return out;
+}
+function lineObjFromRow_(v, map) {
+  return {
+    boxNo: unq_(col_(v, map, 'BoxNo')),
+    line: Number(col_(v, map, 'Line')) || 0,
+    sku: unq_(col_(v, map, 'SKU')),
+    ean: unq_(col_(v, map, 'EAN scanned')),
+    desc: unq_(col_(v, map, 'Description')),
+    brand: unq_(col_(v, map, 'Brand')),
+    qty: Number(String(col_(v, map, 'Qty')).replace(/,/g, '')) || 0,
+    flag: unq_(col_(v, map, 'Flag')),
+    boxSeq: boxSeqOf_(col_(v, map, 'BoxSeq'))
+  };
 }
 function unq_(v) { return String(v == null ? '' : v).trim(); }
 
 function cancelBox(boxNo) {
   var no = str_(boxNo, 40).toUpperCase();
   var lock = lockOrThrow_();
+  var out;
   try {
-    var data = readBoxes_();
+    var data = readBoxesFresh_();
     var b = data.list.filter(function (x) { return x.boxNo.toUpperCase() === no; })[0];
     if (!b) return { ok: false, error: 'ไม่พบกล่อง / Box not found' };
     if (isDeleted_(b)) return { ok: true, boxNo: b.boxNo, status: 'Deleted' };
     data.sh.getRange(b._row, data.map.STATUS).setValue('Cancelled');
-    return { ok: true, boxNo: b.boxNo, status: 'Cancelled' };
+    SpreadsheetApp.flush();
+    invalidatePackingCaches_({ boxNo: b.boxNo, from: b.from });
+    out = { ok: true, boxNo: b.boxNo, status: 'Cancelled' };
   } finally { lock.releaseLock(); }
+  return out;
 }
 
 /** Soft-deletes a box (Status=Deleted). BoxLines are kept. Idempotent. */
@@ -874,9 +1041,10 @@ function deleteBox(boxNo, by) {
   var no = str_(boxNo, 40).toUpperCase();
   if (!no) return { ok: false, error: 'missing no' };
   var lock = lockOrThrow_();
+  var out;
   try {
-    ensureTab_(SHEET.BOXES, BOX_HEADERS);
-    var data = readBoxes_();
+    ensureTab_(SHEET.BOXES, BOX_HEADERS, packingSs_());
+    var data = readBoxesFresh_();
     var b = data.list.filter(function (x) { return x.boxNo.toUpperCase() === no; })[0];
     if (!b) return { ok: false, error: 'ไม่พบกล่อง / Box not found' };
     if (isDeleted_(b)) return { ok: true, boxNo: b.boxNo, status: 'Deleted', existed: true };
@@ -884,8 +1052,11 @@ function deleteBox(boxNo, by) {
     data.sh.getRange(b._row, data.map.STATUS).setValue('Deleted');
     if (data.map.DELETEDAT) data.sh.getRange(b._row, data.map.DELETEDAT).setValue(now);
     if (data.map.DELETEDBY) data.sh.getRange(b._row, data.map.DELETEDBY).setValue(safe_(by, 60));
-    return { ok: true, boxNo: b.boxNo, status: 'Deleted' };
+    SpreadsheetApp.flush();
+    invalidatePackingCaches_({ boxNo: b.boxNo, from: b.from });
+    out = { ok: true, boxNo: b.boxNo, status: 'Deleted' };
   } finally { lock.releaseLock(); }
+  return out;
 }
 
 function listBoxes(q, limit) {
@@ -905,8 +1076,15 @@ function listBoxes(q, limit) {
 function getBox(no) {
   var key = str_(no, 40).toUpperCase();
   if (!key) return { ok: false, error: 'missing no' };
-  var data = readBoxes_();
-  var b = data.list.filter(function (x) { return x.boxNo.toUpperCase() === key; })[0];
+  var b = null;
+  var cached = packBoxesCacheGet_();
+  if (cached) {
+    for (var i = 0; i < cached.length; i++) {
+      if (String(cached[i].boxNo).toUpperCase() === key) { b = cached[i]; break; }
+    }
+  } else {
+    b = findBoxByNo_(key);
+  }
   if (!b) return { ok: false, error: 'ไม่พบกล่อง ' + key + ' / Box not found' };
   var box = clean_(b);
   box.items = boxItems_(b.boxNo);
@@ -1038,7 +1216,8 @@ function buildPackingReport() {
 
 /** Creates / formats CountSessions, CountSOH, CountLines. Safe to re-run (never clears data). */
 function setupCount_() {
-  var sess = ensureTab_(SHEET.CSESS, SESS_HEADERS);
+  var pss = packingSs_();
+  var sess = ensureTab_(SHEET.CSESS, SESS_HEADERS, pss);
   var n = Math.max(sess.getMaxRows() - 1, 1);
   var sm = headerMap_(sess.getRange(1, 1, 1, sess.getLastColumn()).getDisplayValues()[0]);
   if (sm.SESSIONNO) sess.getRange(2, sm.SESSIONNO, n, 1).setNumberFormat('@');
@@ -1048,13 +1227,13 @@ function setupCount_() {
   if (sm.CLIENTID) sess.getRange(2, sm.CLIENTID, n, 1).setNumberFormat('@');
   if (sm.DELETEDAT) sess.getRange(2, sm.DELETEDAT, n, 1).setNumberFormat('dd/mm/yyyy HH:mm');
   if (sm.UPDATED) sess.getRange(2, sm.UPDATED, n, 1).setNumberFormat('dd/mm/yyyy HH:mm');
-  var soh = ensureTab_(SHEET.CSOH, SOH_HEADERS);
+  var soh = ensureTab_(SHEET.CSOH, SOH_HEADERS, pss);
   var m = Math.max(soh.getMaxRows() - 1, 1);
   var om = headerMap_(soh.getRange(1, 1, 1, soh.getLastColumn()).getDisplayValues()[0]);
   if (om.SESSIONNO) soh.getRange(2, om.SESSIONNO, m, 1).setNumberFormat('@');
   if (om.SKU) soh.getRange(2, om.SKU, m, 1).setNumberFormat('@');
   if (om.BARCODE) soh.getRange(2, om.BARCODE, m, 1).setNumberFormat('@');
-  var lines = ensureTab_(SHEET.CLINES, CLINE_HEADERS);
+  var lines = ensureTab_(SHEET.CLINES, CLINE_HEADERS, pss);
   var k = Math.max(lines.getMaxRows() - 1, 1);
   var lm = headerMap_(lines.getRange(1, 1, 1, lines.getLastColumn()).getDisplayValues()[0]);
   if (lm.SESSIONNO) lines.getRange(2, lm.SESSIONNO, k, 1).setNumberFormat('@');
@@ -1066,12 +1245,12 @@ function setupCount_() {
   return { sess: sess, soh: soh, lines: lines };
 }
 function setupCountIfMissing_() {
-  var ss = ss_();
+  var ss = packingSs_();
   var a = ss.getSheetByName(SHEET.CSESS), b = ss.getSheetByName(SHEET.CSOH), c = ss.getSheetByName(SHEET.CLINES);
   if (a && b && c && a.getLastRow() > 0 && b.getLastRow() > 0 && c.getLastRow() > 0) {
-    ensureTab_(SHEET.CSESS, SESS_HEADERS);
-    ensureTab_(SHEET.CSOH, SOH_HEADERS);
-    ensureTab_(SHEET.CLINES, CLINE_HEADERS);
+    ensureTab_(SHEET.CSESS, SESS_HEADERS, ss);
+    ensureTab_(SHEET.CSOH, SOH_HEADERS, ss);
+    ensureTab_(SHEET.CLINES, CLINE_HEADERS, ss);
     return { sess: a, soh: b, lines: c };
   }
   return setupCount_();
@@ -1651,9 +1830,9 @@ function packLineKey_(l) {
 function packMapKey_(lineKey, boxSeq) { return String(lineKey || '') + '|' + boxSeqOf_(boxSeq); }
 
 function packOpsSheet_() {
-  var ss = ss_();
+  var ss = packingSs_();
   var fresh = !ss.getSheetByName(PACK_OPS_TAB);
-  var sh = ensureTab_(PACK_OPS_TAB, PACK_OPS_HEADERS);
+  var sh = ensureTab_(PACK_OPS_TAB, PACK_OPS_HEADERS, ss);
   if (fresh) {
     try { sh.getRange(2, 1, Math.max(sh.getMaxRows() - 1, 1), 13).setNumberFormat('@'); } catch (e) {}
   }
@@ -1690,7 +1869,7 @@ function appendPackOps(body) {
   try {
     var b = findBoxByNo_(no);
     if (!b) {
-      var data0 = readBoxes_();
+      var data0 = readBoxesFresh_();
       b = data0.list.filter(function (x) { return x.boxNo.toUpperCase() === no; })[0];
     }
     if (!b) return { ok: false, error: 'ไม่พบกล่อง ' + no + ' / Box not found' };
@@ -1701,6 +1880,8 @@ function appendPackOps(body) {
     if (ops.length) {
       var opsSh = packOpsSheet_();
       var seen = packSeenOpIds_(opsSh);
+      // Bypass lines cache under lock — apply against sheet truth
+      try { CacheService.getScriptCache().remove(packLinesCacheKey_(b.boxNo)); } catch (eL) {}
       var lines = readLines_(b.boxNo).sort(function (a, c) { return a.line - c.line; });
       var byKey = {}, order = [];
       lines.forEach(function (l) {
@@ -1783,6 +1964,7 @@ function appendPackOps(body) {
         if (m.STATUS && st !== b.status) sh.getRange(row, m.STATUS).setValue(st);
         // Flush before release so the next lock holder sees Rev / lines.
         SpreadsheetApp.flush();
+        invalidatePackingCaches_({ boxNo: b.boxNo, from: fromForCache });
         b.lines = outLines.length; b.totalQty = total; b.rev = newRev; b.boxCount = maxSeq; b.status = st;
       }
     }
@@ -1795,14 +1977,13 @@ function appendPackOps(body) {
     result.box.items = boxItems_(result.boxNo);
     delete result._needItems;
   }
-  if (applied && applied.length && fromForCache) invalidatePackTotalsCache_(fromForCache);
   packTouchPresence_(no, deviceId, body.label);
   result.box.peers = packListPeers_(no, deviceId);
   result.peers = result.box.peers;
   return result;
 }
 
-/** Per-SKU packed qty over all PKs of one counter (From). Cached ~15s when exclude is empty. Never takes the lock. */
+/** Per-SKU packed qty over all PKs of one counter (From). Cached ~30s when exclude is empty. Never takes the lock. */
 function getPackTotals(counter, exclude) {
   counter = str_(counter, 200);
   if (!counter) return { ok: false, error: 'counter required', skuQty: {}, pkCount: 0, pkNos: [] };
@@ -1831,17 +2012,19 @@ function getPackTotals(counter, exclude) {
     var sh = setupPackingIfMissing_().lines;
     var last = sh.getLastRow();
     if (last >= 2) {
-      var map = headerMap_(sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0]);
+      var map = headerMap_(sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String));
       var cNo = map.BOXNO, cSku = map.SKU, cQty = map.QTY;
       if (cNo && cSku && cQty) {
-        var width = Math.max(cNo, cSku, cQty);
-        var vals = sh.getRange(2, 1, last - 1, width).getValues();
-        for (var i = 0; i < vals.length; i++) {
-          var no2 = String(vals[i][cNo - 1] || '').trim().toUpperCase();
+        // Three column-only getValues — avoid reading unused middle columns
+        var nos = sh.getRange(2, cNo, last - 1, 1).getValues();
+        var skus = sh.getRange(2, cSku, last - 1, 1).getValues();
+        var qtys = sh.getRange(2, cQty, last - 1, 1).getValues();
+        for (var i = 0; i < nos.length; i++) {
+          var no2 = String(nos[i][0] || '').trim().toUpperCase();
           if (!no2 || !include[no2]) continue;
-          var sku = String(vals[i][cSku - 1] == null ? '' : vals[i][cSku - 1]).trim().toUpperCase();
+          var sku = String(skus[i][0] == null ? '' : skus[i][0]).trim().toUpperCase();
           if (!sku) continue;
-          var q = Number(String(vals[i][cQty - 1]).replace(/,/g, '')) || 0;
+          var q = Number(String(qtys[i][0]).replace(/,/g, '')) || 0;
           if (q <= 0) continue;
           skuQty[sku] = (skuQty[sku] || 0) + q;
           pcs += q;
@@ -1851,7 +2034,7 @@ function getPackTotals(counter, exclude) {
   }
   var result = { ok: true, counter: counter, exclude: exKeys.join(','), skuQty: skuQty, pkCount: pkNos.length, pkNos: pkNos, pcs: pcs, supportsDelta: true, at: Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm:ss') };
   if (!exKeys.length) {
-    try { CacheService.getScriptCache().put(packTotalsCacheKey_(counter), JSON.stringify(result), 15); } catch (e2) {}
+    try { CacheService.getScriptCache().put(packTotalsCacheKey_(counter), JSON.stringify(result), PACK_TOTALS_CACHE_TTL); } catch (e2) {}
   }
   return result;
 }

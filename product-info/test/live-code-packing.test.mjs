@@ -355,3 +355,82 @@ test("live Code.gs: findBoxByNo_ matchEntireCell is prefix-safe; blank BoxNo ski
   var tot = ctx.getPackTotals("POS 3044", "");
   assert.equal(tot.skuQty.A == null || tot.skuQty.A === 0, true);
 });
+
+test("live Code.gs: boxes list cache hit/miss; invalidate after save so second device sees new count", () => {
+  var env = loadLivePacking();
+  var ctx = env.ctx;
+
+  var first = save(ctx, "", [
+    { sku: "SKU1", ean: "1", desc: "One", brand: "X", qty: 3, boxSeq: 1 },
+  ], { from: "Counter Cache" });
+  assert.equal(first.ok, true);
+
+  var list1 = ctx.listBoxes("", 50);
+  assert.equal(list1.ok, true);
+  assert.ok(list1.boxes.some(function (b) { return b.boxNo === first.box.boxNo; }));
+
+  // Cache should be populated
+  var cached = ctx.packBoxesCacheGet_();
+  assert.ok(Array.isArray(cached));
+  assert.ok(cached.length >= 1);
+
+  // Second read hits cache — same shape
+  var list2 = ctx.listBoxes("", 50);
+  assert.equal(list2.ok, true);
+  assert.equal(list2.total, list1.total);
+  var shape = list2.boxes[0];
+  assert.equal(typeof shape.boxNo, "string");
+  assert.equal(typeof shape.created, "string");
+  assert.ok(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(shape.created) || shape.created === "");
+  assert.equal(typeof shape.createdTs, "number");
+  assert.equal(typeof shape.from, "string");
+  assert.equal(typeof shape.rev, "number");
+
+  var tot1 = ctx.getPackTotals("Counter Cache", "");
+  assert.equal(tot1.skuQty.SKU1, 3);
+
+  // Another "device" saves more — invalidation must make totals/list update immediately
+  var second = save(ctx, "", [
+    { sku: "SKU1", ean: "1", desc: "One", brand: "X", qty: 5, boxSeq: 1 },
+  ], { from: "Counter Cache", clientId: "phone-2" });
+  assert.equal(second.ok, true);
+  assert.notEqual(second.box.boxNo, first.box.boxNo);
+
+  var list3 = ctx.listBoxes("", 50);
+  assert.equal(list3.boxes.filter(function (b) { return b.from === "Counter Cache"; }).length, 2);
+
+  var tot2 = ctx.getPackTotals("Counter Cache", "");
+  assert.equal(tot2.skuQty.SKU1, 8);
+
+  // newBox also invalidates
+  var nb = ctx.newBox({ from: "Counter Cache", shipTo: "WH" });
+  assert.equal(nb.ok, true);
+  var list4 = ctx.listBoxes("", 50);
+  assert.ok(list4.boxes.some(function (b) { return b.boxNo === nb.box.boxNo; }));
+});
+
+test("live Code.gs: per-box lines cache; counters cache", () => {
+  var env = loadLivePacking();
+  var ctx = env.ctx;
+  var a = save(ctx, "", [
+    { sku: "A", ean: "1", desc: "A", brand: "X", qty: 2, boxSeq: 1 },
+    { sku: "B", ean: "2", desc: "B", brand: "Y", qty: 1, boxSeq: 1 },
+  ]);
+  var g1 = ctx.getBox(a.box.boxNo);
+  assert.equal(g1.ok, true);
+  assert.equal(g1.box.items.length, 2);
+  // Second getBox uses lines cache
+  var g2 = ctx.getBox(a.box.boxNo);
+  assert.equal(g2.box.items.length, 2);
+  assert.equal(g2.box.items[0].sku, "A");
+
+  // Seed counters tab and cache
+  env.ss.ensure("Counters", ["Code", "Name"]);
+  var ctr = env.ss.getSheetByName("Counters");
+  if (ctr.data.length < 2) ctr.data.push(["C1", "Counter One"]);
+  var c1 = ctx.listCounters();
+  assert.equal(c1.ok, true);
+  assert.ok(c1.count >= 1);
+  var c2 = ctx.listCounters();
+  assert.equal(c2.count, c1.count);
+});

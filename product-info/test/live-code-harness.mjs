@@ -215,6 +215,9 @@ function makeSandbox() {
     getActive: function () {
       return ss;
     },
+    openById: function () {
+      return ss;
+    },
     flush: function () {},
     getUi: function () {
       return { createMenu: function () { return { addItem: function () { return this; }, addSeparator: function () { return this; }, addToUi: function () {} }; } };
