@@ -890,12 +890,12 @@ body.typing .tabbar{display:none}
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261204a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261204a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261204a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261204a"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261204c"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261204c"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261204c"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261204c"></script>
 <script>
-var APP_VER="20261204a";
+var APP_VER="20261204c";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -2205,7 +2205,7 @@ var MODE="info", PKVIEW="home";
 var PKKEY="productInfo.pack.v1", PKNAME="productInfo.pack.name", PKSHIP="productInfo.pack.shipTos", PKFROM="productInfo.pack.from", PKFROMS="productInfo.pack.froms", PKLIST="productInfo.pack.list", TABKEY="productInfo.tab", PKTYPEKEY="productInfo.pack.typeCat", PKRECENTKEY="productInfo.pack.recent", INFOTYPEKEY="productInfo.info.typeCat", INFORECENTKEY="productInfo.info.recent", PKSOHTYPEKEY="productInfo.sohLeft.typeCat";
 var INFO={typeCat:"ALL"};
 var PK={drafts:{},cur:""};
-var pkResumeAt=0, pkTouched="", pkSheetOpen=false, pkViewBox=null, pkLabelBox=null, pkBoxes=[], pkServerShip=[], pkFormEdit=false, pkSaving=false, pkListQ="", pkSel={}, pkCounters=[];
+var pkResumeAt=0, pkTouched="", pkSheetOpen=false, pkViewBox=null, pkLabelBox=null, pkBoxes=[], pkServerShip=[], pkFormEdit=false, pkSaving=false, pkSaveAttempt=0, pkSaveAttemptMax=0, pkListQ="", pkSel={}, pkCounters=[];
 var PK_BIG_QTY=(window.CatalogCore&&CatalogCore.PK_BIG_QTY)||20;
 var pkUndo=null, pkLastAddSku="", pkLastAddAt=0, pkSaveFail=false;
 var SHIP_PRESETS=["Pullback to Warehouse","Pullback to Office"];
@@ -2456,18 +2456,30 @@ function pkSeedLocalDeltas(b, serverBox){
 function pkFlushPackOps(boxNo){
   pkLoadOpsQueue();
   boxNo=String(boxNo||(curBox()&&curBox().boxNo)||"").trim();
-  if(!boxNo) return Promise.resolve(null);
-  if(PK_DELTA.flushing) return Promise.resolve(null);
-  var bucket=(PK_DELTA.queue||[]).filter(function(x){return String(x.boxNo||"").toUpperCase()===boxNo.toUpperCase();})[0];
-  if(!bucket||!(bucket.ops&&bucket.ops.length)) return Promise.resolve(null);
-  if(PK_DELTA.ok===false) return Promise.resolve(null);
+  var bucket=(PK_DELTA.queue||[]).filter(function(x){return String(x.boxNo||"").toUpperCase()===String(boxNo||"").toUpperCase();})[0];
+  var pendingCount=bucket&&bucket.ops?bucket.ops.length:0;
+  var action=window.CatalogCore&&CatalogCore.packingFlushStartAction
+    ? CatalogCore.packingFlushStartAction({
+        boxNo: boxNo,
+        pendingCount: pendingCount,
+        flushing: !!PK_DELTA.flushing,
+        disabled: PK_DELTA.ok===false
+      })
+    : (!boxNo ? "empty" : PK_DELTA.ok===false ? "disabled" : PK_DELTA.flushing ? "reuse" : pendingCount ? "start" : "empty");
+  if(action==="empty"||action==="disabled") return Promise.resolve(null);
+  if(action==="reuse") return PK_DELTA.flushPromise||Promise.resolve(null);
   var ops=bucket.ops.slice();
   PK_DELTA.flushing=true;
   pkUpdatePeerBanner();
-  return apiPost({action:"appendpackops", boxNo:boxNo, deviceId:pkDeviceId(), ops:ops, label:packedByName()}).then(function(res){
+  var postOpts={timeoutMs:pkSavePostTimeoutMs()};
+  PK_DELTA.flushPromise=apiPost({action:"appendpackops", boxNo:boxNo, deviceId:pkDeviceId(), ops:ops, label:packedByName()}, postOpts).then(function(res){
     PK_DELTA.flushing=false;
+    PK_DELTA.flushPromise=null;
     if(pkSohIsUnknownApi(res)){ PK_DELTA.ok=false; pkUpdatePeerBanner(); return null; }
     if(!res||!res.ok){
+      if(res&&(res.error==="LOCK_BUSY"||res.retryable)){
+        throw new Error(res.error||"LOCK_BUSY");
+      }
       if(res&&res.error==="STALE_VERSION"){
         if(curBox()&&pkSameBoxNo(curBox().boxNo, boxNo)) pkApplyServerBox(curBox(), res.box, true);
         throw new Error((res&&res.error)||"flush fail");
@@ -2495,9 +2507,11 @@ function pkFlushPackOps(boxNo){
     return res;
   }).catch(function(err){
     PK_DELTA.flushing=false;
+    PK_DELTA.flushPromise=null;
     pkUpdatePeerBanner();
     return null;
   });
+  return PK_DELTA.flushPromise;
 }
 function pkNormalizeServerBox(res){
   if(!res) return null;
@@ -2596,7 +2610,11 @@ function pkStopPackPoll(){
   if(PK_DELTA.pollTimer){clearInterval(PK_DELTA.pollTimer);PK_DELTA.pollTimer=null;}
 }
 function pkSaveStatusText(b){
-  if(pkSaving) return {t:"กำลังบันทึก…",c:"busy"};
+  if(pkSaving){
+    if(pkSaveAttempt>1&&pkSaveAttemptMax)
+      return {t:"กำลังบันทึก… (retry "+pkSaveAttempt+"/"+pkSaveAttemptMax+")",c:"busy"};
+    return {t:"กำลังบันทึก…",c:"busy"};
+  }
   if(pkSaveFail) return {t:"บันทึกไม่สำเร็จ",c:"err"};
   if(b&&b.dirty) return {t:"ยังไม่บันทึก",c:"warn"};
   return {t:"บันทึกแล้ว",c:"ok"};
@@ -2796,9 +2814,25 @@ function apiGet(params, extra){
     .catch(function(){return jsonpGet(url);});
 }
 /* text/plain = "simple" CORS request: no preflight; Apps Script replies via a redirect that allows any origin. */
-function apiPost(body){
+function apiPost(body, opts){
+  opts=opts||{};
+  var ms=opts.timeoutMs!=null?Number(opts.timeoutMs):30000;
+  if(!(ms>0)) ms=30000;
   return withTimeout(fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),redirect:"follow",cache:"no-store"})
-    .then(function(r){if(!r.ok) throw new Error("http "+r.status);return r.json();}),30000);
+    .then(function(r){if(!r.ok) throw new Error("http "+r.status);return r.json();}),ms);
+}
+function pkSleep(ms){
+  return new Promise(function(resolve){setTimeout(resolve, Math.max(0, Number(ms)||0));});
+}
+function pkSavePostTimeoutMs(){
+  if(window.CatalogCore&&CatalogCore.PACKING_SAVE_POST_TIMEOUT_MS)
+    return Number(CatalogCore.PACKING_SAVE_POST_TIMEOUT_MS)||90000;
+  return 90000;
+}
+function pkSaveMaxAttempts(){
+  if(window.CatalogCore&&CatalogCore.PACKING_SAVE_MAX_ATTEMPTS)
+    return Number(CatalogCore.PACKING_SAVE_MAX_ATTEMPTS)||3;
+  return 3;
 }
 function loadScript(src){
   return new Promise(function(resolve,reject){
@@ -4916,34 +4950,68 @@ function pkUnknown(code){
   $("u-search").onclick=function(){closeSheet(false);refocusPackScanInput();};
   setTimeout(function(){try{$("u-desc").focus();}catch(e){}},80);
 }
+function pkFlushPackOpsWithRetry(boxNo){
+  var max=pkSaveMaxAttempts();
+  var attempt=0;
+  function once(){
+    attempt++;
+    return pkFlushPackOps(boxNo).then(function(res){
+      var still=pkPendingOpsCount(boxNo);
+      if(!still||PK_DELTA.ok===false) return res;
+      var err=new Error("flush pending");
+      var retry=window.CatalogCore&&CatalogCore.packingSaveShouldRetry
+        ? CatalogCore.packingSaveShouldRetry(attempt, max, err)
+        : attempt<max;
+      if(!retry) return res;
+      var delay=window.CatalogCore&&CatalogCore.packingSaveRetryDelayMs
+        ? CatalogCore.packingSaveRetryDelayMs(attempt-1)
+        : 1500;
+      return pkSleep(delay).then(once);
+    });
+  }
+  return once();
+}
+function pkRecoverSaveAfterTimeout(b){
+  if(!b||!b.boxNo) return Promise.resolve(null);
+  return apiGet({api:"box", q:b.boxNo}).then(function(res){
+    var box=pkNormalizeServerBox(res)||(res&&res.box)||null;
+    if(!box) return null;
+    var applied=window.CatalogCore&&CatalogCore.packingSaveAlreadyApplied
+      ? CatalogCore.packingSaveAlreadyApplied(b, box)
+      : false;
+    return applied?{ok:true, box:box, recovered:true}:null;
+  }).catch(function(){return null;});
+}
+function pkPostSaveBoxOnce(b, n, saveId){
+  var payload=pkHeader(b);
+  payload.boxCount=n;
+  payload.lines=(b.lines||[]).map(function(l){return {sku:l.sku,ean:l.ean,desc:l.desc,brand:l.brand,qty:Number(l.qty)||0,flag:l.flag||"",boxSeq:boxSeqOf(l)};});
+  var body={action:"savebox", box:payload, deviceId:pkDeviceId(), saveId:saveId};
+  if(b.rev!=null&&b.rev!=="") body.expectedRev=b.rev;
+  return apiPost(body, {timeoutMs:pkSavePostTimeoutMs()}).then(function(res){
+    if(res&&(res.error==="LOCK_BUSY"||res.retryable)) throw new Error(res.error||"LOCK_BUSY");
+    return res;
+  });
+}
+function pkSaveBusyLabel(attempt, max){
+  if(attempt>1&&max)
+    return "กำลังบันทึก… (retry "+attempt+"/"+max+") · Saving… (retry "+attempt+"/"+max+")";
+  return "กำลังบันทึก… · Saving…";
+}
 function pkDoSaveBox(){
   var b=curBox(); if(!b||pkSaving) return;
   var n=boxCountOf(b);
-  pkSaving=true; pkSaveFail=false; pkRenderHead();
-  var btn=$("b-save"); btn.disabled=true; btn.textContent="กำลังบันทึก… · Saving…";
-  var pending=pkPendingOpsCount(b.boxNo);
-  var flushP=b.boxNo?pkFlushPackOps(b.boxNo):Promise.resolve(null);
-  flushP.then(function(){
-    var still=pkPendingOpsCount(b.boxNo);
-    if(still&&PK_DELTA.ok!==false){
-      if(!confirm("ยังมี "+still+" รายการรอซิงก์ · "+still+" pending ops not synced.\nบันทึกต่อหรือยกเลิก? · Save anyway (may miss peer lines)?")){
-        throw new Error("cancelled — pending ops");
-      }
-    }
-    var payload=pkHeader(b);
-    payload.boxCount=n;
-    payload.lines=b.lines.map(function(l){return {sku:l.sku,ean:l.ean,desc:l.desc,brand:l.brand,qty:Number(l.qty)||0,flag:l.flag||"",boxSeq:boxSeqOf(l)};});
-    var body={action:"savebox", box:payload, deviceId:pkDeviceId()};
-    if(b.rev!=null&&b.rev!=="") body.expectedRev=b.rev;
-    return apiPost(body);
-  }).then(function(res){
-    if(!res||!res.ok||!res.box){
-      if(res&&res.error==="STALE_VERSION"){
-        if(curBox()&&curBox().id===b.id) pkApplyServerBox(b, res.box, true);
-        throw new Error("STALE_VERSION — มีเครื่องอื่นบันทึกก่อน ตรวจรายการแล้วบันทึกใหม่");
-      }
-      throw new Error((res&&res.error)||"save failed");
-    }
+  pkSaving=true; pkSaveFail=false; pkSaveAttempt=1; pkSaveAttemptMax=pkSaveMaxAttempts();
+  pkRenderHead();
+  var btn=$("b-save"); btn.disabled=true; btn.textContent=pkSaveBusyLabel(1, pkSaveAttemptMax);
+  var saveId=window.CatalogCore&&CatalogCore.packingEnsureSaveId
+    ? CatalogCore.packingEnsureSaveId(b.saveId)
+    : (b.saveId||("sv-"+Date.now()+"-"+Math.floor(Math.random()*1e9)));
+  b.saveId=saveId; pkPersist();
+  var max=pkSaveAttemptMax;
+  var attempt=0;
+  function finishOk(res){
+    delete b.saveId;
     pkClearMirrorDraft(b);
     delete PK.drafts[b.id]; if(PK.cur===b.id) PK.cur="";
     pkPersist();
@@ -4952,12 +5020,61 @@ function pkDoSaveBox(){
     if(b.from) pkFetchCounterPacked(b.from, "", true);
     toast("บันทึกแล้ว · Saved "+res.box.boxNo,"ok");
     try{pkShowLabel(res.box,{mode:boxCountOf(res.box)>1?"all":"one",seq:1});}catch(e){pkShow("home");}
+  }
+  function trySave(){
+    attempt++;
+    pkSaveAttempt=attempt; pkSaveAttemptMax=max;
+    try{btn.textContent=pkSaveBusyLabel(attempt, max);}catch(e){}
+    pkRenderHead();
+    return pkPostSaveBoxOnce(b, n, saveId).then(function(res){
+      if(!res||!res.ok||!res.box){
+        if(res&&res.error==="STALE_VERSION"){
+          if(curBox()&&curBox().id===b.id) pkApplyServerBox(b, res.box, true);
+          throw new Error("STALE_VERSION — มีเครื่องอื่นบันทึกก่อน ตรวจรายการแล้วบันทึกใหม่");
+        }
+        throw new Error((res&&res.error)||"save failed");
+      }
+      return res;
+    }).catch(function(err){
+      var transient=window.CatalogCore&&CatalogCore.packingIsTransientSaveError
+        ? CatalogCore.packingIsTransientSaveError(err)
+        : /timeout|LOCK_/i.test(String((err&&err.message)||err||""));
+      if(transient){
+        return pkRecoverSaveAfterTimeout(b).then(function(recovered){
+          if(recovered&&recovered.ok&&recovered.box) return recovered;
+          var retry=window.CatalogCore&&CatalogCore.packingSaveShouldRetry
+            ? CatalogCore.packingSaveShouldRetry(attempt, max, err)
+            : (attempt<max && transient);
+          if(!retry) throw err;
+          var delay=window.CatalogCore&&CatalogCore.packingSaveRetryDelayMs
+            ? CatalogCore.packingSaveRetryDelayMs(attempt-1)
+            : 1500;
+          toast("กำลังลองบันทึกอีกครั้ง… · Retrying save ("+(attempt+1)+"/"+max+")","");
+          return pkSleep(delay).then(trySave);
+        });
+      }
+      throw err;
+    });
+  }
+  var flushP=b.boxNo?pkFlushPackOpsWithRetry(b.boxNo):Promise.resolve(null);
+  flushP.then(function(){
+    var still=pkPendingOpsCount(b.boxNo);
+    if(still&&PK_DELTA.ok!==false){
+      if(!confirm("ยังมี "+still+" รายการรอซิงก์ · "+still+" pending ops not synced.\nบันทึกต่อหรือยกเลิก? · Save anyway (may miss peer lines)?")){
+        throw new Error("cancelled — pending ops");
+      }
+    }
+    return trySave();
+  }).then(function(res){
+    finishOk(res);
   }).catch(function(err){
     pkSaveFail=true;
     pkFeedback("warn");
     toast("บันทึกไม่สำเร็จ ข้อมูลยังอยู่ในเครื่อง ลองใหม่อีกครั้ง · Save failed, draft kept ("+((err&&err.message)||err)+")","err");
   }).then(function(){
-    pkSaving=false; btn.textContent="💾 บันทึก & ปิดใบแพ็ค · Save / Close packing list"; pkRenderHead();
+    pkSaving=false; pkSaveAttempt=0; pkSaveAttemptMax=0;
+    try{btn.textContent="💾 บันทึก & ปิดใบแพ็ค · Save / Close packing list";}catch(e){}
+    pkRenderHead();
   });
 }
 function pkSaveBox(){

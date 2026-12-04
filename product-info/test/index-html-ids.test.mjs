@@ -33,6 +33,21 @@ test("Counter check: datalist id ≠ results list id (no duplicate ctr-check-lis
   assert.doesNotMatch(HTML, /rows\.slice\(0,\s*\d+\).*ctrCheckItemHtml/);
 });
 
+test("index.html: packing save retry + saveId + longer timeout wiring", () => {
+  assert.match(HTML, /function pkDoSaveBox\(/);
+  assert.match(HTML, /packingEnsureSaveId|b\.saveId/);
+  assert.match(HTML, /saveId:saveId/);
+  assert.match(HTML, /pkFlushPackOpsWithRetry|packingSaveShouldRetry/);
+  assert.match(HTML, /pkRecoverSaveAfterTimeout|packingSaveAlreadyApplied/);
+  assert.match(HTML, /PACKING_SAVE_POST_TIMEOUT_MS|pkSavePostTimeoutMs/);
+  assert.match(HTML, /packingFlushStartAction|flushPromise/);
+  assert.match(HTML, /apiPost\(body,\s*\{timeoutMs:/);
+  assert.match(HTML, /pkSaving=false/);
+  assert.match(HTML, /Save failed, draft kept/);
+  assert.match(HTML, /pkSaveBusyLabel|Saving… \(retry/);
+  assert.match(HTML, /pkSaveAttempt/);
+});
+
 test("index.html: no duplicate DOM ids that would collide in one sheet", () => {
   var counts = idCounts(HTML);
   // soh-left-to-ctr appears in both branches of a ternary — only one is in the DOM.
@@ -147,7 +162,7 @@ test("index.html: Kilian 054 + Prestige HQ pinned as Packing From (not Stock Cou
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261204a"/);
+  assert.match(HTML, /APP_VER="20261204c"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
@@ -197,8 +212,8 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
 
 test("root index.html: SOH from Stock Count sessions API + no duplicate ids", () => {
   const rootHtml = readFileSync(join(ROOT, "..", "index.html"), "utf8");
-  assert.match(rootHtml, /APP_VER="20261204a"/);
-  assert.match(rootHtml, /catalog-core\.mjs\?v=20261204a/);
+  assert.match(rootHtml, /APP_VER="20261204c"/);
+  assert.match(rootHtml, /catalog-core\.mjs\?v=20261204c/);
   assert.match(rootHtml, /id="r-soh"/);
   assert.match(rootHtml, /SC_API=/);
   assert.match(rootHtml, /api:"sessions"/);

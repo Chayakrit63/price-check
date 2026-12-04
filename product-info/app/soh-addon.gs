@@ -66,6 +66,21 @@ function posSohLock_() {
   return LockService.getScriptLock();
 }
 
+/** Short tryLock retries — avoid waitLock(30000) which starves packing saves past the client timeout. */
+function posSohAcquireLock_(lock) {
+  var tries = 4;
+  var i;
+  for (i = 0; i < tries; i++) {
+    if (lock.tryLock(5000)) return true;
+    if (i < tries - 1) {
+      try {
+        Utilities.sleep(300);
+      } catch (e) {}
+    }
+  }
+  return false;
+}
+
 /**
  * Replace all PosSOH rows for one counter.
  * body: { counter, asOf, sourceFile, rows: [{sku,barcode,desc,qty}] }
@@ -80,7 +95,9 @@ function replacePosSoh(body) {
   var importedAt = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Asia/Bangkok', 'yyyy-MM-dd HH:mm:ss');
 
   var lock = posSohLock_();
-  lock.waitLock(30000);
+  if (!posSohAcquireLock_(lock)) {
+    return { ok: false, error: 'LOCK_BUSY', retryable: true };
+  }
   try {
     var sh = posSohSheet_();
     var last = sh.getLastRow();
@@ -217,7 +234,9 @@ function deletePosSoh(counter) {
   counter = String(counter || '').trim();
   if (!counter) return { ok: false, error: 'counter required' };
   var lock = posSohLock_();
-  lock.waitLock(30000);
+  if (!posSohAcquireLock_(lock)) {
+    return { ok: false, error: 'LOCK_BUSY', retryable: true };
+  }
   try {
     var sh = posSohSheet_();
     var last = sh.getLastRow();

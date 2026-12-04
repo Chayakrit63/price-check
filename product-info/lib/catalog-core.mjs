@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261204a";
+export var VERSION = "20261204c";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -4980,6 +4980,153 @@ export function packingStaleVersion(localRev, serverRev) {
   return Number(localRev) !== Number(serverRev);
 }
 
+/** Client POST budget for packing save/flush (must exceed server tryLock retries + write). */
+export var PACKING_SAVE_POST_TIMEOUT_MS = 90000;
+/** Max savebox attempts including the first try. */
+export var PACKING_SAVE_MAX_ATTEMPTS = 3;
+
+/** Network / lock / timeout errors that are safe to retry. */
+export function packingIsTransientSaveError(err) {
+  var msg = String((err && err.message) || err || "");
+  return /timeout|Failed to fetch|NetworkError|jsonp|offline|http 5\d\d|LOCK_|lock busy|ScriptError/i.test(
+    msg
+  );
+}
+
+/** Backoff delay before retry attemptIndex 0,1,2… */
+export function packingSaveRetryDelayMs(attemptIndex) {
+  var delays = [1500, 4000, 8000];
+  var i = Math.min(Math.max(0, Number(attemptIndex) || 0), delays.length - 1);
+  return delays[i];
+}
+
+/** Whether another savebox POST should be attempted. attempt is 1-based count so far. */
+export function packingSaveShouldRetry(attempt, maxAttempts, err) {
+  var max = maxAttempts != null ? Number(maxAttempts) : PACKING_SAVE_MAX_ATTEMPTS;
+  if (!(attempt < max)) return false;
+  return packingIsTransientSaveError(err);
+}
+
+/** Stable save id for one logical close; reuse across retries. */
+export function packingEnsureSaveId(existing, nowMs, rand) {
+  var s = String(existing || "").trim();
+  if (s) return s;
+  var t = nowMs != null ? Number(nowMs) : Date.now();
+  var r = rand != null ? String(rand) : String(Math.floor(Math.random() * 1e9));
+  return "sv-" + t + "-" + r;
+}
+
+/** Qty multiset keyed by packingLineMapKey (sku/lineKey|boxSeq). */
+export function packingLineQtyMap(lines) {
+  var m = Object.create(null);
+  (lines || []).forEach(function (l) {
+    if (!l) return;
+    var key = packingLineMapKey(l);
+    if (!key || key.charAt(0) === "|") return;
+    var q = Number(l.qty) || 0;
+    if (q <= 0) return;
+    m[key] = (m[key] || 0) + q;
+  });
+  return m;
+}
+
+/** True when local and server line qty multisets are identical. */
+export function packingSaveLinesMatch(localLines, serverLines) {
+  var a = packingLineQtyMap(localLines);
+  var b = packingLineQtyMap(serverLines);
+  var ak = Object.keys(a).sort();
+  var bk = Object.keys(b).sort();
+  if (ak.length !== bk.length) return false;
+  var i;
+  for (i = 0; i < ak.length; i++) {
+    if (ak[i] !== bk[i]) return false;
+    if (Number(a[ak[i]]) !== Number(b[bk[i]])) return false;
+  }
+  return true;
+}
+
+/** Compare saved box header fields that matter for “same save” (from / shipTo). */
+export function packingSaveMetaMatch(localBox, serverBox) {
+  function norm(v) {
+    return String(v == null ? "" : v)
+      .trim()
+      .toLowerCase();
+  }
+  if (!localBox || !serverBox) return false;
+  if (norm(localBox.from) !== norm(serverBox.from)) return false;
+  if (norm(localBox.shipTo) !== norm(serverBox.shipTo)) return false;
+  return true;
+}
+
+/**
+ * After a savebox timeout, decide if a subsequent GET already shows THIS save landed.
+ * Never trust status=closed alone (re-edit of a previously closed box keeps Closed until
+ * the new save commits). Always require line qty multiset (+ from/shipTo) to match.
+ * With rev: srv > expected is allowed only when lines/meta also match (another device
+ * could have bumped rev with different content).
+ */
+export function packingSaveAlreadyApplied(localBox, serverBox) {
+  if (!localBox || !serverBox) return false;
+  var localNo = String(localBox.boxNo || "")
+    .trim()
+    .toUpperCase();
+  var serverNo = String(serverBox.boxNo || "")
+    .trim()
+    .toUpperCase();
+  if (!localNo || localNo !== serverNo) return false;
+  var st = String(serverBox.status || "")
+    .trim()
+    .toLowerCase();
+  if (st === "cancelled" || st === "deleted") return false;
+
+  var localLines = localBox.lines || localBox.items || [];
+  var serverLines = serverBox.lines || serverBox.items || [];
+  if (!packingSaveLinesMatch(localLines, serverLines)) return false;
+  if (!packingSaveMetaMatch(localBox, serverBox)) return false;
+
+  if (st === "closed" || st === "saved" || st === "done" || st === "complete") return true;
+
+  var expected = localBox.rev;
+  var srv = serverBox.rev;
+  if (
+    expected != null &&
+    expected !== "" &&
+    srv != null &&
+    srv !== "" &&
+    isFinite(Number(expected)) &&
+    isFinite(Number(srv)) &&
+    Number(srv) > Number(expected)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Worst-case wall clock for savebox attempts: attempts × timeout + backoff between them. */
+export function packingSaveMaxWaitMs(maxAttempts, timeoutMs) {
+  var max = maxAttempts != null ? Number(maxAttempts) : PACKING_SAVE_MAX_ATTEMPTS;
+  var t = timeoutMs != null ? Number(timeoutMs) : PACKING_SAVE_POST_TIMEOUT_MS;
+  if (!(max > 0)) max = PACKING_SAVE_MAX_ATTEMPTS;
+  if (!(t > 0)) t = PACKING_SAVE_POST_TIMEOUT_MS;
+  var backoff = 0;
+  var i;
+  for (i = 0; i < max - 1; i++) backoff += packingSaveRetryDelayMs(i);
+  return max * t + backoff;
+}
+
+/**
+ * pkFlushPackOps start policy.
+ * @returns {"start"|"reuse"|"empty"|"disabled"}
+ */
+export function packingFlushStartAction(opts) {
+  opts = opts || {};
+  if (opts.disabled) return "disabled";
+  if (!opts.boxNo) return "empty";
+  if (!(opts.pendingCount > 0)) return "empty";
+  if (opts.flushing) return "reuse";
+  return "start";
+}
+
 /**
  * Devices (excluding me) seen within windowMs.
  * @param {Array<{deviceId:string,lastSeen:number}>} devices
@@ -5428,6 +5575,18 @@ if (typeof window !== "undefined") {
     packingSeedDeltaPartials: packingSeedDeltaPartials,
     applyPackingOps: applyPackingOps,
     packingStaleVersion: packingStaleVersion,
+    PACKING_SAVE_POST_TIMEOUT_MS: PACKING_SAVE_POST_TIMEOUT_MS,
+    PACKING_SAVE_MAX_ATTEMPTS: PACKING_SAVE_MAX_ATTEMPTS,
+    packingIsTransientSaveError: packingIsTransientSaveError,
+    packingSaveRetryDelayMs: packingSaveRetryDelayMs,
+    packingSaveShouldRetry: packingSaveShouldRetry,
+    packingEnsureSaveId: packingEnsureSaveId,
+    packingLineQtyMap: packingLineQtyMap,
+    packingSaveLinesMatch: packingSaveLinesMatch,
+    packingSaveMetaMatch: packingSaveMetaMatch,
+    packingSaveAlreadyApplied: packingSaveAlreadyApplied,
+    packingSaveMaxWaitMs: packingSaveMaxWaitMs,
+    packingFlushStartAction: packingFlushStartAction,
     packingActivePeers: packingActivePeers,
     packingPeerBannerText: packingPeerBannerText,
     PACK_QR_MAX: PACK_QR_MAX,
