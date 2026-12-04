@@ -789,7 +789,7 @@ body.typing .tabbar{display:none}
       <button type="button" data-w="import">นำเข้า SOH</button>
       <button type="button" data-w="count">นับ</button>
       <button type="button" data-w="rec">กระทบยอด</button>
-      <button type="button" data-w="log">ปูมสแกน</button>
+      <button type="button" data-w="log">Scan log</button>
       <button type="button" data-w="exp">ส่งออก</button>
     </div>
     <div class="sc-filt hidden" id="sc-filt">
@@ -848,11 +848,11 @@ body.typing .tabbar{display:none}
     </div>
     <div class="sc-pane hidden" id="sc-exp">
       <h3>ส่งออก CSV</h3>
-      <p class="sc-empty" style="padding-top:0">ไฟล์สรุปและปูมสแกนใช้หัวตาราง Check 1st Step แถว 2 ของ StockCheckFormDEV วางที่ A2 หรือข้อมูลที่ B3</p>
+      <p class="sc-empty" style="padding-top:0">ไฟล์สรุปและ Scan log ใช้หัวตาราง Check 1st Step แถว 2 ของ StockCheckFormDEV วางที่ A2 หรือข้อมูลที่ B3</p>
       <div class="sc-actions" style="flex-direction:column">
         <button type="button" class="btn" id="sc-x-sum">สรุปต่อ SKU · Check 1st Step</button>
         <button type="button" class="btn2" id="sc-x-rec">กระทบยอด · Reconcile</button>
-        <button type="button" class="btn2" id="sc-x-log">ปูมสแกนดิบ · Scan log</button>
+        <button type="button" class="btn2" id="sc-x-log">Raw scan log</button>
       </div>
     </div>
   </div>
@@ -866,12 +866,12 @@ body.typing .tabbar{display:none}
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261127x"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261127x"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261127x"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261127x"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261127y"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261127y"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261127y"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261127y"></script>
 <script>
-var APP_VER="20261127x";
+var APP_VER="20261127y";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -8086,7 +8086,7 @@ function scRenderLog(){
   $("sc-ltot").textContent=lines.length+" เหตุการณ์";
   $("sc-log").innerHTML=lines.length?lines.map(function(l){
     return '<div class="sc-line"><div class="d"><div class="sku">'+esc(l.sku||l.scanned)+" · "+(l.kind||"count")+(l.flag?'<span class="sc-flag">'+esc(l.flag)+"</span>":"")+"</div><div>"+esc(l.desc||"")+'</div><div class="bx-m">'+esc(l.ts||"")+" · "+esc(l.mode||"")+" · "+esc(l.location||"")+" · "+esc(l.user||"")+"</div></div><div class='q'>"+l.qty+"</div></div>";
-  }).join(""):'<div class="sc-empty">ยังไม่มีปูมสแกน</div>';
+  }).join(""):'<div class="sc-empty">No scan log yet</div>';
 }
 function scExport(kind){
   if(!SC.sess){toast("ยังไม่มีเซสชัน");return;}

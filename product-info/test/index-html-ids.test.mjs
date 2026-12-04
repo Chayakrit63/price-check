@@ -110,7 +110,7 @@ test("index.html: Kilian 054 + Prestige HQ pinned as Packing From (not Stock Cou
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261127x"/);
+  assert.match(HTML, /APP_VER="20261127y"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
@@ -160,8 +160,8 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
 
 test("root index.html: SOH from Stock Count sessions API + no duplicate ids", () => {
   const rootHtml = readFileSync(join(ROOT, "..", "index.html"), "utf8");
-  assert.match(rootHtml, /APP_VER="20261127x"/);
-  assert.match(rootHtml, /catalog-core\.mjs\?v=20261127x/);
+  assert.match(rootHtml, /APP_VER="20261127y"/);
+  assert.match(rootHtml, /catalog-core\.mjs\?v=20261127y/);
   assert.match(rootHtml, /id="r-soh"/);
   assert.match(rootHtml, /SC_API=/);
   assert.match(rootHtml, /api:"sessions"/);
