@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261127y";
+export var VERSION = "20261127z";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -1935,15 +1935,136 @@ export function itemMasterCacheIsFresh(savedAt, now, ttlMs) {
 }
 
 /**
- * Net counted qty per SKU from stock-count event lines (voids subtract).
+ * Stable aggregate / UI key for a stock-count event line.
+ * Prefer SKU, else scanned code, else barcode (NOT IN MASTER rows often
+ * have empty sku + barcode filled only on scanned).
+ */
+export function stockCountLineKey(line) {
+  return String(
+    (line && (line.sku || line.scanned || line.barcode)) || ""
+  )
+    .trim()
+    .toUpperCase();
+}
+
+/**
+ * Code shown on the count row (display only).
+ * Prefer SKU, else full scanned (not truncated barcode), else barcode, else key.
+ * Edit/void lookup must use the exact net map key, not this string.
+ */
+export function stockCountRowCode(entry, key) {
+  var sku = String((entry && entry.sku) || "").trim();
+  if (sku) return sku;
+  var scanned = String((entry && entry.scanned) || "").trim();
+  if (scanned) return scanned;
+  var bc = String((entry && entry.barcode) || "").trim();
+  if (bc) return bc;
+  return String(key || "").trim();
+}
+
+/**
+ * Barcode to store on a NOT IN MASTER accept.
+ * Prefer an explicit barcode; else the cleaned scan when it looks like a code.
+ */
+export function stockCountNotInMasterBarcode(raw, explicit) {
+  var ex = String(explicit == null ? "" : explicit).trim();
+  if (ex) return ex;
+  var s = String(raw == null ? "" : raw).trim();
+  if (!s) return "";
+  if (/^\d{8,14}$/.test(s)) return s;
+  return s.slice(0, 60);
+}
+
+/**
+ * Net qty map keyed by stockCountLineKey (voids subtract).
+ * Fills barcode from scanned when SKU is empty so the UI title/data-sku
+ * never depends on a blank barcode field alone.
+ * @returns {Record<string, {sku,barcode,scanned,desc,qty,flag,location,ts,user,locs}>}
+ */
+export function stockCountNetFromLines(lines) {
+  var map = Object.create(null);
+  (lines || []).forEach(function (l) {
+    var k = stockCountLineKey(l);
+    if (!k) return;
+    if (!map[k]) {
+      map[k] = {
+        sku: "",
+        barcode: "",
+        scanned: "",
+        desc: "",
+        qty: 0,
+        location: "",
+        ts: "",
+        flag: "",
+        locs: {},
+        user: (l && l.user) || "",
+      };
+    }
+    map[k].qty += Number(l.qty) || 0;
+    if (l.barcode) map[k].barcode = String(l.barcode);
+    if (l.desc) map[k].desc = l.desc;
+    if (l.sku) map[k].sku = l.sku;
+    if (l.scanned) map[k].scanned = String(l.scanned);
+    if (l.flag) map[k].flag = l.flag;
+    if (l.location) map[k].locs[l.location] = 1;
+    if (l.ts) map[k].ts = l.ts;
+    if (l.user) map[k].user = l.user;
+  });
+  Object.keys(map).forEach(function (k) {
+    var e = map[k];
+    var locs = Object.keys(e.locs || {});
+    e.location = locs.length === 1 ? locs[0] : "";
+    if (!String(e.sku || "").trim() && !String(e.barcode || "").trim()) {
+      e.barcode = String(e.scanned || k).trim();
+    }
+  });
+  return map;
+}
+
+/** Case-insensitive net lookup by UI data-sku / row code. */
+export function stockCountNetLookup(net, code) {
+  var k = String(code || "")
+    .trim()
+    .toUpperCase();
+  if (!k || !net) return null;
+  return net[k] || null;
+}
+
+/**
+ * Build a void event that nets out a count row (persistable / syncable).
+ * Keeps scanned identity so reload + appendsclines still cancel the counts.
+ */
+export function stockCountVoidEvent(entry, key, meta) {
+  meta = meta || {};
+  var code = stockCountRowCode(entry, key);
+  var sku = String((entry && entry.sku) || "").trim();
+  var scanned = String(
+    (entry && (entry.scanned || entry.barcode)) || code || ""
+  ).trim();
+  var barcode = String((entry && entry.barcode) || (!sku ? scanned : "")).trim();
+  return {
+    kind: "void",
+    refEventId: meta.refEventId || "",
+    scanned: scanned,
+    sku: sku,
+    barcode: barcode,
+    desc: String((entry && entry.desc) || ""),
+    qty: -(Math.abs(Number(entry && entry.qty) || 0) || 0),
+    flag: String((entry && entry.flag) || ""),
+    location: String((entry && entry.location) || meta.location || ""),
+    mode: meta.mode || "key",
+    user: meta.user || (entry && entry.user) || "",
+  };
+}
+
+/**
+ * Net counted qty per SKU/code from stock-count event lines (voids subtract).
  * @returns {Record<string, number>}
  */
 export function stockCountCountedMap(lines) {
   var map = Object.create(null);
   (lines || []).forEach(function (l) {
-    var k = String((l && (l.sku || l.scanned)) || "")
-      .trim()
-      .toUpperCase();
+    var k = stockCountLineKey(l);
     if (!k) return;
     map[k] = (map[k] || 0) + (Number(l.qty) || 0);
   });
@@ -1955,9 +2076,7 @@ export function stockCountCountedMap(lines) {
  */
 export function stockCountApplyCountedDelta(map, line) {
   map = map || Object.create(null);
-  var k = String((line && (line.sku || line.scanned)) || "")
-    .trim()
-    .toUpperCase();
+  var k = stockCountLineKey(line);
   if (!k) return map;
   map[k] = (map[k] || 0) + (Number(line.qty) || 0);
   return map;
@@ -4850,6 +4969,12 @@ if (typeof window !== "undefined") {
     findInItemMasterIndex: findInItemMasterIndex,
     ITEM_MASTER_CACHE_TTL_MS: ITEM_MASTER_CACHE_TTL_MS,
     itemMasterCacheIsFresh: itemMasterCacheIsFresh,
+    stockCountLineKey: stockCountLineKey,
+    stockCountRowCode: stockCountRowCode,
+    stockCountNotInMasterBarcode: stockCountNotInMasterBarcode,
+    stockCountNetFromLines: stockCountNetFromLines,
+    stockCountNetLookup: stockCountNetLookup,
+    stockCountVoidEvent: stockCountVoidEvent,
     stockCountCountedMap: stockCountCountedMap,
     stockCountApplyCountedDelta: stockCountApplyCountedDelta,
     formatStockCountSohStatus: formatStockCountSohStatus,

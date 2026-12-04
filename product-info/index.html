@@ -866,12 +866,12 @@ body.typing .tabbar{display:none}
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261127y"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261127y"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261127y"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261127y"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261127z"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261127z"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261127z"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261127z"></script>
 <script>
-var APP_VER="20261127y";
+var APP_VER="20261127z";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -7459,20 +7459,40 @@ function scPassFilters(row, forRec){
   return true;
 }
 function scNet(){
-  var map={}, lines=(SC.sess&&SC.sess.lines)||[];
-  lines.forEach(function(l){
-    var k=(l.sku||l.scanned||"").toUpperCase(); if(!k) return;
-    if(!map[k]) map[k]={sku:l.sku||"",barcode:l.barcode||"",desc:l.desc||"",qty:0,location:"",ts:"",flag:"",locs:{},user:l.user||""};
+  var lines=(SC.sess&&SC.sess.lines)||[];
+  if(window.CatalogCore&&CatalogCore.stockCountNetFromLines) return CatalogCore.stockCountNetFromLines(lines);
+  var map={}, i;
+  for(i=0;i<lines.length;i++){
+    var l=lines[i];
+    var k=String((l&&(l.sku||l.scanned||l.barcode))||"").trim().toUpperCase(); if(!k) continue;
+    if(!map[k]) map[k]={sku:"",barcode:"",scanned:"",desc:"",qty:0,location:"",ts:"",flag:"",locs:{},user:(l&&l.user)||""};
     map[k].qty+=(Number(l.qty)||0);
     if(l.barcode) map[k].barcode=l.barcode;
     if(l.desc) map[k].desc=l.desc;
     if(l.sku) map[k].sku=l.sku;
+    if(l.scanned) map[k].scanned=l.scanned;
     if(l.flag) map[k].flag=l.flag;
     if(l.location) map[k].locs[l.location]=1;
     if(l.ts) map[k].ts=l.ts;
+  }
+  Object.keys(map).forEach(function(k){
+    var locs=Object.keys(map[k].locs); map[k].location=locs.length===1?locs[0]:"";
+    if(!map[k].sku&&!map[k].barcode) map[k].barcode=map[k].scanned||k;
   });
-  Object.keys(map).forEach(function(k){var locs=Object.keys(map[k].locs); map[k].location=locs.length===1?locs[0]:"";});
   return map;
+}
+function scLineKey(l){
+  if(window.CatalogCore&&CatalogCore.stockCountLineKey) return CatalogCore.stockCountLineKey(l);
+  return String((l&&(l.sku||l.scanned||l.barcode))||"").trim().toUpperCase();
+}
+function scRowCode(entry, key){
+  if(window.CatalogCore&&CatalogCore.stockCountRowCode) return CatalogCore.stockCountRowCode(entry, key);
+  return String((entry&&(entry.sku||entry.barcode||entry.scanned))||key||"").trim();
+}
+function scNetLookup(net, code){
+  if(window.CatalogCore&&CatalogCore.stockCountNetLookup) return CatalogCore.stockCountNetLookup(net, code);
+  var k=String(code||"").trim().toUpperCase();
+  return k&&net? (net[k]||null):null;
 }
 function scFindSoh(sku, barcode){
   // When index exists: trust it. SKU miss must NOT fall back to barcode (shared EAN / dropped zeros).
@@ -7856,7 +7876,10 @@ function scCheckScan(text, manual){
     return;
   }
   if(r.cands.length===1){ finish(r.cands[0]); return; }
-  finish({sku:"",barcode:/^\d{8,14}$/.test(String(text||""))?String(text):"",desc:"",brand:"",group:""});
+  var nimBc=window.CatalogCore&&CatalogCore.stockCountNotInMasterBarcode
+    ?CatalogCore.stockCountNotInMasterBarcode(String(text||"").trim(), "")
+    :(/^\d{8,14}$/.test(String(text||"").trim())?String(text).trim():String(text||"").trim().slice(0,60));
+  finish({sku:"",barcode:nimBc,desc:"",brand:"",group:""});
 }
 function scScan(text, manual){
   if(!SC.sess){toast("ยังไม่ได้เปิดรอบนับ");return;}
@@ -7872,7 +7895,10 @@ function scScan(text, manual){
     return;
   }
   if(r.cands.length===1){scAccept(r.cands[0], r.raw, {flag:""});return;}
-  scAccept({sku:"",barcode:/^\d{8,14}$/.test(text)?text:"",desc:"",brand:""}, r.raw, {flag:"NOT IN MASTER"});
+  var nimBc=window.CatalogCore&&CatalogCore.stockCountNotInMasterBarcode
+    ?CatalogCore.stockCountNotInMasterBarcode(r.raw, "")
+    :(/^\d{8,14}$/.test(String(r.raw||"").trim())?String(r.raw).trim():String(r.raw||"").trim().slice(0,60));
+  scAccept({sku:"",barcode:nimBc,desc:"",brand:""}, r.raw, {flag:"NOT IN MASTER"});
 }
 function scPick(res, onPick, opt){
   opt=opt||{};
@@ -7895,7 +7921,14 @@ function scPick(res, onPick, opt){
 }
 function scAccept(c, raw, opt){
   opt=opt||{};
-  var rec={eventId:uid(),kind:"count",refEventId:"",ts:scTime(),user:scBy(),location:($("sc-loc")&&$("sc-loc").value.trim())||SC.loc,mode:SC.mode,scanned:raw,sku:c.sku||"",barcode:c.barcode||"",desc:c.desc||"",qty:1,flag:opt.flag||(!c.sku?"NOT IN MASTER":""),group:c.group||""};
+  var sku=c.sku||"";
+  var barcode=c.barcode||"";
+  if(!sku&&!barcode){
+    barcode=window.CatalogCore&&CatalogCore.stockCountNotInMasterBarcode
+      ?CatalogCore.stockCountNotInMasterBarcode(raw, "")
+      :String(raw||"").trim().slice(0,60);
+  }
+  var rec={eventId:uid(),kind:"count",refEventId:"",ts:scTime(),user:scBy(),location:($("sc-loc")&&$("sc-loc").value.trim())||SC.loc,mode:SC.mode,scanned:raw,sku:sku,barcode:barcode,desc:c.desc||"",qty:1,flag:opt.flag||(!sku?"NOT IN MASTER":""),group:c.group||""};
   SC.lastScanSku=String(rec.sku||rec.scanned||"").trim().toUpperCase();
   SC.scrollPinAfterScan=true;
   if(SC.mode==="key"){SC.stage=rec;scRenderStage();return;}
@@ -7947,8 +7980,12 @@ function scRenderStage(){
 }
 function scLineHtml(r, pinned){
   var bucket=scRowBucket(r);
-  var st=scSohStatusFor(r.sku, r.barcode, r.qty);
-  return '<div class="sc-line'+(pinned?" sc-line-pin":"")+'" data-sku="'+esc(r.sku||r.barcode)+'"><div class="d"><div class="sku">'+esc(r.sku||r.barcode)+(r.flag?'<span class="sc-flag">'+esc(r.flag)+"</span>":"")+(pinned?'<span class="sc-flag" style="background:#8b0f14">ล่าสุด</span>':"")+' <span class="sc-gchip">'+esc(bucket)+"</span></div><div>"+esc(r.desc||"")+'</div><div class="sc-soh '+esc(st.className)+'">'+esc(st.text)+'</div><div class="bx-m">'+esc(r.brand||"")+(r.location?" · "+esc(r.location):"")+'</div></div><div class="q">'+r.qty+'</div><div><button type="button" class="pk-ib sc-ed">แก้</button> <button type="button" class="pk-ib sc-rm">ลบ</button><div><select class="sc-ov" data-sku="'+esc(r.sku)+'"><option value="">'+bucket+'</option><option value="STOCK">Stock</option><option value="TESTER">Tester</option><option value="GWPS">GWPs</option><option value="OTH">OTH</option></select></div></div></div>';
+  var key=String(r.key||"").trim();
+  var code=scRowCode(r, key);
+  var ovSku=String(r.sku||"").trim(); // group-override looks up SOH by real SKU only
+  var st=scSohStatusFor(r.sku, r.barcode||code, r.qty);
+  // data-sku on the row = exact net key (edit/void lookup); display uses scRowCode
+  return '<div class="sc-line'+(pinned?" sc-line-pin":"")+'" data-sku="'+esc(key||code)+'"><div class="d"><div class="sku">'+esc(code)+(r.flag?'<span class="sc-flag">'+esc(r.flag)+"</span>":"")+(pinned?'<span class="sc-flag" style="background:#8b0f14">ล่าสุด</span>':"")+' <span class="sc-gchip">'+esc(bucket)+"</span></div><div>"+esc(r.desc||"")+'</div><div class="sc-soh '+esc(st.className)+'">'+esc(st.text)+'</div><div class="bx-m">'+esc(r.brand||"")+(r.location?" · "+esc(r.location):"")+'</div></div><div class="q">'+r.qty+'</div><div><button type="button" class="pk-ib sc-ed">แก้</button> <button type="button" class="pk-ib sc-rm">ลบ</button><div><select class="sc-ov" data-sku="'+esc(ovSku)+'"><option value="">'+bucket+'</option><option value="STOCK">Stock</option><option value="TESTER">Tester</option><option value="GWPS">GWPs</option><option value="OTH">OTH</option></select></div></div></div>';
 }
 function scRenderCount(){
   if(!SC.sess) return;
@@ -7963,10 +8000,11 @@ function scRenderCount(){
   var net=scNet(), rows=[];
   Object.keys(net).forEach(function(k){
     var n=net[k], rec=scFindSoh(n.sku,"");
-    var row={sku:n.sku||"",barcode:n.barcode||(rec&&rec.barcode)||"",desc:n.desc||(rec&&rec.desc)||"",brand:(rec&&rec.brand)||"",group:rec&&rec.group,groupOverride:rec&&rec.groupOverride,qty:n.qty,flag:n.flag,location:n.location,pos:rec?Number(rec.qty)||0:0,inSoh:!!rec};
+    var code=scRowCode(n, k);
+    var row={sku:n.sku||"",barcode:n.barcode||(!n.sku?code:((rec&&rec.barcode)||"")),desc:n.desc||(rec&&rec.desc)||"",brand:(rec&&rec.brand)||"",group:rec&&rec.group,groupOverride:rec&&rec.groupOverride,qty:n.qty,flag:n.flag,location:n.location,pos:rec?Number(rec.qty)||0:0,inSoh:!!rec,key:k,scanned:n.scanned||""};
     if(scPassFilters(row)&&n.qty!==0&&scZeroOk({pos:row.pos,counted:n.qty})) rows.push(row);
   });
-  rows.sort(function(a,b){return String(a.sku||a.barcode).localeCompare(String(b.sku||b.barcode));});
+  rows.sort(function(a,b){return String(scRowCode(a,a.key)).localeCompare(String(scRowCode(b,b.key)));});
   var tot=rows.reduce(function(n,r){return n+r.qty;},0);
   $("sc-ctot").textContent=rows.length+" รายการ · นับได้ "+tot+" ชิ้น";
   var uns=(SC.queue||[]).reduce(function(n,q){return n+((q.lines||[]).length);},0)+(SC.pendingSoh?1:0);
@@ -7976,7 +8014,8 @@ function scRenderCount(){
   var pinIdx=-1;
   if(lastKey){
     for(var i=0;i<rows.length;i++){
-      if(String(rows[i].sku||rows[i].barcode||"").toUpperCase()===lastKey){ pinIdx=i; break; }
+      // lastScanSku is sku||scanned — compare to net key, not display code
+      if(String(rows[i].key||"").toUpperCase()===lastKey){ pinIdx=i; break; }
     }
   }
   var html="";
@@ -8002,13 +8041,16 @@ function scRenderCount(){
 }
 function scLineClick(e){
   var line=e.target.closest(".sc-line"); if(!line) return;
-  var sku=line.getAttribute("data-sku");
+  var sku=line.getAttribute("data-sku"); // net key for แก้/ลบ
   if(e.target.classList.contains("sc-ov")){
     e.target.onchange=function(){
       var v=e.target.value; if(!v||!SC.sess) return;
-      var rec=(SC.sess.soh||[]).filter(function(r){return String(r.sku)===sku;})[0];
+      // select carries the real SKU (empty for NOT IN MASTER) — not the net key
+      var ovSku=e.target.getAttribute("data-sku")||"";
+      if(!ovSku) return;
+      var rec=(SC.sess.soh||[]).filter(function(r){return String(r.sku)===ovSku;})[0];
       if(rec) rec.groupOverride=v;
-      apiPost({action:"setsohgroup",sessionNo:SC.sess.sessionNo,sku:sku,groupOverride:v}).then(function(){scRenderCount();scRenderRec();});
+      apiPost({action:"setsohgroup",sessionNo:SC.sess.sessionNo,sku:ovSku,groupOverride:v}).then(function(){scRenderCount();scRenderRec();});
     };
     return;
   }
@@ -8016,22 +8058,35 @@ function scLineClick(e){
   if(e.target.classList.contains("sc-rm")){scVoidSku(sku);}
 }
 function scEditSku(sku){
-  var net=scNet(), n=net[String(sku).toUpperCase()]; if(!n) return;
-  var v=prompt("จำนวนใหม่สำหรับ "+sku, String(n.qty));
+  if(!String(sku||"").trim()){toast("ไม่พบรหัสรายการ · Missing row code","err");return;}
+  var net=scNet(), n=scNetLookup(net, sku); if(!n) return;
+  var code=scRowCode(n, String(sku).toUpperCase());
+  var v=prompt("จำนวนใหม่สำหรับ "+code, String(n.qty));
   if(v==null) return;
   var qty=Number(v); if(!isFinite(qty)){toast("จำนวนไม่ถูกต้อง");return;}
-  var evs=((SC.sess&&SC.sess.lines)||[]).filter(function(l){return (l.sku||l.scanned||"").toUpperCase()===String(sku).toUpperCase()&&l.kind!=="void";});
-  var last=evs[evs.length-1]||{sku:n.sku,barcode:n.barcode,desc:n.desc,scanned:n.sku};
+  var key=String(sku).trim().toUpperCase();
+  var evs=((SC.sess&&SC.sess.lines)||[]).filter(function(l){return scLineKey(l)===key&&l.kind!=="void";});
+  var last=evs[evs.length-1]||{sku:n.sku,barcode:n.barcode,desc:n.desc,scanned:n.scanned||n.barcode||code};
   var voidId=uid(), newId=uid();
+  var voidBase=window.CatalogCore&&CatalogCore.stockCountVoidEvent
+    ?CatalogCore.stockCountVoidEvent(n, key, {refEventId:last.eventId||"",location:n.location||SC.loc,user:scBy(),mode:"key"})
+    :{kind:"void",refEventId:last.eventId||"",scanned:last.scanned||code,sku:n.sku||"",barcode:n.barcode||"",desc:n.desc||"",qty:-n.qty,flag:n.flag||"",location:n.location||SC.loc,mode:"key",user:scBy()};
+  var scanned=voidBase.scanned||last.scanned||code;
   scQueueLines([
-    {eventId:voidId,kind:"void",refEventId:last.eventId||"",ts:scTime(),user:scBy(),location:n.location||SC.loc,mode:"key",scanned:last.scanned||sku,sku:n.sku,barcode:n.barcode,desc:n.desc,qty:-n.qty,flag:n.flag||""},
-    {eventId:newId,kind:"count",refEventId:voidId,ts:scTime(),user:scBy(),location:n.location||SC.loc,mode:"key",scanned:last.scanned||sku,sku:n.sku,barcode:n.barcode,desc:n.desc,qty:qty,flag:n.flag||""}
+    Object.assign({}, voidBase, {eventId:voidId,ts:scTime(),user:scBy()}),
+    {eventId:newId,kind:"count",refEventId:voidId,ts:scTime(),user:scBy(),location:n.location||SC.loc,mode:"key",scanned:scanned,sku:n.sku||"",barcode:n.barcode||(!n.sku?scanned:""),desc:n.desc||"",qty:qty,flag:n.flag||""}
   ]);
 }
 function scVoidSku(sku){
-  var net=scNet(), n=net[String(sku).toUpperCase()]; if(!n||!n.qty) return;
-  if(!confirm("ลบยอดนับ "+sku+" ("+n.qty+") — เก็บประวัติไว้")) return;
-  scQueueLines([{eventId:uid(),kind:"void",refEventId:"",ts:scTime(),user:scBy(),location:n.location||SC.loc,mode:"key",scanned:n.sku||sku,sku:n.sku,barcode:n.barcode,desc:n.desc,qty:-n.qty,flag:n.flag||""}]);
+  if(!String(sku||"").trim()){toast("ไม่พบรหัสรายการ · Missing row code","err");return;}
+  var net=scNet(), n=scNetLookup(net, sku); if(!n||!n.qty) return;
+  var code=scRowCode(n, String(sku).toUpperCase());
+  if(!confirm("ลบยอดนับ "+code+" ("+n.qty+") — เก็บประวัติไว้")) return;
+  var key=String(sku).trim().toUpperCase();
+  var voidBase=window.CatalogCore&&CatalogCore.stockCountVoidEvent
+    ?CatalogCore.stockCountVoidEvent(n, key, {location:n.location||SC.loc,user:scBy(),mode:"key"})
+    :{kind:"void",refEventId:"",scanned:n.scanned||n.barcode||code,sku:n.sku||"",barcode:n.barcode||"",desc:n.desc||"",qty:-n.qty,flag:n.flag||"",location:n.location||SC.loc,mode:"key",user:scBy()};
+  scQueueLines([Object.assign({}, voidBase, {eventId:uid(),ts:scTime(),user:scBy()})]);
 }
 function scReconcile(allRows){
   var soh=(SC.sess&&SC.sess.soh)||[], net=scNet(), seen={}, rows=[];

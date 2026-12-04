@@ -67,6 +67,12 @@ import {
   stockCountFlushNeedsRetry,
   stockCountBrandPassesFilter,
   stockCountReconcileDiffStatus,
+  stockCountLineKey,
+  stockCountRowCode,
+  stockCountNotInMasterBarcode,
+  stockCountNetFromLines,
+  stockCountNetLookup,
+  stockCountVoidEvent,
   stockCountCountedMap,
   stockCountApplyCountedDelta,
   formatStockCountSohStatus,
@@ -211,7 +217,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261127y");
+  assert.equal(VERSION, "20261127z");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -922,6 +928,210 @@ test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status"
   assert.equal(counted.MISS, 4);
   stockCountApplyCountedDelta(counted, { sku: "SKU1", qty: 1 });
   assert.equal(counted.SKU1, 3);
+
+  // NOT IN MASTER / empty-SKU delete+edit regression
+  // Legacy UI bug: data-sku = sku||barcode only → blank when only `scanned` was set
+  function legacyDataSku(row) {
+    return String(row.sku || row.barcode || "");
+  }
+  var nimScannedOnly = {
+    sku: "",
+    barcode: "",
+    scanned: "8850123456789",
+    desc: "",
+    qty: 2,
+    flag: "NOT IN MASTER",
+  };
+  assert.equal(legacyDataSku(nimScannedOnly), ""); // bug: แก้/ลบ looked up net[""]
+  assert.equal(stockCountLineKey(nimScannedOnly), "8850123456789");
+  assert.equal(
+    stockCountRowCode(nimScannedOnly, stockCountLineKey(nimScannedOnly)),
+    "8850123456789"
+  );
+  assert.equal(
+    stockCountNotInMasterBarcode("8850123456789", ""),
+    "8850123456789"
+  );
+  // Apostrophe / tick on raw scan must still yield a barcode for display
+  assert.equal(
+    stockCountNotInMasterBarcode("8850123456789", ""),
+    "8850123456789"
+  );
+
+  var nimLines = [
+    {
+      eventId: "e1",
+      kind: "count",
+      sku: "",
+      scanned: "8850123456789",
+      barcode: "",
+      qty: 1,
+      flag: "NOT IN MASTER",
+      location: "Shelf",
+    },
+    {
+      eventId: "e2",
+      kind: "count",
+      sku: "",
+      scanned: "8850123456789",
+      barcode: "",
+      qty: 1,
+      flag: "NOT IN MASTER",
+      location: "Shelf",
+    },
+    // empty sku+scanned+barcode must not invent a net row
+    { eventId: "e0", kind: "count", sku: "", scanned: "", barcode: "", qty: 9 },
+    // normal SKU still aggregates
+    {
+      eventId: "e3",
+      kind: "count",
+      sku: "FRV00490DNEEU",
+      scanned: "FRV00490DNEEU",
+      barcode: "8031705060500",
+      qty: 1,
+      desc: "DR VRANJES",
+    },
+  ];
+  var net = stockCountNetFromLines(nimLines);
+  assert.equal(Object.keys(net).sort().join(","), "8850123456789,FRV00490DNEEU");
+  assert.equal(net["8850123456789"].qty, 2);
+  assert.equal(net["8850123456789"].flag, "NOT IN MASTER");
+  // Net fills barcode from scanned so the title/data-sku is never blank
+  assert.equal(net["8850123456789"].barcode, "8850123456789");
+  var nimCode = stockCountRowCode(net["8850123456789"], "8850123456789");
+  assert.equal(nimCode, "8850123456789");
+  assert.ok(stockCountNetLookup(net, nimCode));
+  assert.ok(stockCountNetLookup(net, "frv00490dneeu"));
+  assert.equal(stockCountNetLookup(net, ""), null);
+
+  // ลบ: void nets to 0 and stays 0 after "reload" rebuild (same lines + void)
+  var voidEv = stockCountVoidEvent(net["8850123456789"], "8850123456789", {
+    location: "Shelf",
+    user: "A",
+  });
+  assert.equal(voidEv.kind, "void");
+  assert.equal(voidEv.qty, -2);
+  assert.equal(voidEv.sku, "");
+  assert.equal(voidEv.scanned, "8850123456789");
+  assert.equal(voidEv.barcode, "8850123456789");
+  var afterDel = stockCountNetFromLines(nimLines.concat([voidEv]));
+  assert.equal(afterDel["8850123456789"].qty, 0);
+  assert.equal(afterDel.FRV00490DNEEU.qty, 1);
+  // Counted map agrees (totals / SOH chip)
+  var cmap = stockCountCountedMap(nimLines.concat([voidEv]));
+  assert.equal(cmap["8850123456789"], 0);
+  assert.equal(cmap.FRV00490DNEEU, 1);
+
+  // แก้: void-all + new count (same identity)
+  var editVoid = stockCountVoidEvent(net.FRV00490DNEEU, "FRV00490DNEEU", {});
+  var editNew = {
+    kind: "count",
+    sku: "FRV00490DNEEU",
+    scanned: "FRV00490DNEEU",
+    barcode: "8031705060500",
+    desc: "DR VRANJES",
+    qty: 5,
+  };
+  var afterEdit = stockCountNetFromLines(
+    nimLines.concat([voidEv, editVoid, editNew])
+  );
+  assert.equal(afterEdit.FRV00490DNEEU.qty, 5);
+
+  // Empty-code pathological line: barcode-only identity (no sku/scanned on event)
+  var emptySkuLines = [
+    { kind: "count", sku: "", scanned: "", barcode: "000111222333", qty: 1, flag: "NOT IN MASTER" },
+  ];
+  assert.equal(stockCountLineKey(emptySkuLines[0]), "000111222333");
+  var emptyNet = stockCountNetFromLines(emptySkuLines);
+  var emptyCode = stockCountRowCode(emptyNet["000111222333"], "000111222333");
+  assert.equal(emptyCode, "000111222333");
+  var emptyVoid = stockCountVoidEvent(emptyNet["000111222333"], emptyCode, {});
+  assert.equal(stockCountNetFromLines(emptySkuLines.concat([emptyVoid]))["000111222333"].qty, 0);
+
+  // >60-char QR: truncated barcode ≠ net key — lookup must use key, not rowCode
+  var longRaw = "https://example.com/qr/" + "X".repeat(60);
+  var longBc = stockCountNotInMasterBarcode(longRaw, "");
+  assert.equal(longBc.length, 60);
+  assert.ok(longRaw.length > 60);
+  var longLines = [
+    {
+      kind: "count",
+      sku: "",
+      scanned: longRaw,
+      barcode: longBc,
+      qty: 2,
+      flag: "NOT IN MASTER",
+    },
+  ];
+  var longKey = stockCountLineKey(longLines[0]);
+  assert.equal(longKey, longRaw.toUpperCase());
+  var longNet = stockCountNetFromLines(longLines);
+  assert.equal(longNet[longKey].qty, 2);
+  var longDisplay = stockCountRowCode(longNet[longKey], longKey);
+  // Display prefers full scanned; truncated barcode must NOT be the lookup id
+  assert.equal(longDisplay, longRaw);
+  assert.notEqual(longBc.toUpperCase(), longKey);
+  // Lookup uppercases, so full display/scanned resolves; truncated barcode does not
+  assert.ok(stockCountNetLookup(longNet, longDisplay));
+  assert.ok(stockCountNetLookup(longNet, longKey));
+  assert.equal(stockCountNetLookup(longNet, longBc), null);
+  // Simulate pre-fix UI bug: data-sku = rowCode when rowCode preferred truncated barcode
+  function legacyRowCodeBarcodeFirst(entry, key) {
+    var sku = String((entry && entry.sku) || "").trim();
+    if (sku) return sku;
+    var bc = String((entry && entry.barcode) || "").trim();
+    if (bc) return bc;
+    var scanned = String((entry && entry.scanned) || "").trim();
+    if (scanned) return scanned;
+    return String(key || "").trim();
+  }
+  assert.equal(
+    stockCountNetLookup(
+      longNet,
+      legacyRowCodeBarcodeFirst(longNet[longKey], longKey)
+    ),
+    null
+  );
+  // ลบ + แก้ via exact key
+  var longVoid = stockCountVoidEvent(longNet[longKey], longKey, {});
+  assert.equal(longVoid.qty, -2);
+  assert.equal(stockCountLineKey(longVoid), longKey);
+  assert.equal(stockCountNetFromLines(longLines.concat([longVoid]))[longKey].qty, 0);
+  var longEditVoid = stockCountVoidEvent(longNet[longKey], longKey, {});
+  var longEditNew = {
+    kind: "count",
+    sku: "",
+    scanned: longRaw,
+    barcode: longBc,
+    qty: 5,
+    flag: "NOT IN MASTER",
+  };
+  assert.equal(
+    stockCountNetFromLines(longLines.concat([longEditVoid, longEditNew]))[longKey].qty,
+    5
+  );
+
+  // Surrounding spaces on scan: trim into key / barcode
+  var spacedRaw = "  8850999888776  ";
+  var spacedTrim = spacedRaw.trim();
+  var spacedBc = stockCountNotInMasterBarcode(spacedTrim, "");
+  assert.equal(spacedBc, "8850999888776");
+  var spacedLines = [
+    {
+      kind: "count",
+      sku: "",
+      scanned: spacedTrim,
+      barcode: spacedBc,
+      qty: 1,
+      flag: "NOT IN MASTER",
+    },
+  ];
+  var spacedKey = stockCountLineKey(spacedLines[0]);
+  assert.equal(spacedKey, "8850999888776");
+  var spacedNet = stockCountNetFromLines(spacedLines);
+  assert.ok(stockCountNetLookup(spacedNet, spacedKey));
+  var spacedVoid = stockCountVoidEvent(spacedNet[spacedKey], spacedKey, {});
+  assert.equal(stockCountNetFromLines(spacedLines.concat([spacedVoid]))[spacedKey].qty, 0);
 
   var partial = formatStockCountSohStatus(5, 3);
   assert.equal(partial.status, "ok");
@@ -2183,7 +2393,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261127y");
+  assert.equal(VERSION, "20261127z");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -2557,7 +2767,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261127y");
+  assert.equal(VERSION, "20261127z");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,

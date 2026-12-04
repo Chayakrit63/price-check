@@ -90,6 +90,23 @@ test("index.html: Check-mode scSmartSohRows still uses scCheckSohContext (fetch)
   assert.match(HTML, /function scPackingSohRowsFromEntry\(pack\)/);
 });
 
+test("index.html: Stock Count NIM rows use shared net key helpers for แก้/ลบ", () => {
+  assert.match(HTML, /CatalogCore\.stockCountNetFromLines/);
+  assert.match(HTML, /CatalogCore\.stockCountVoidEvent/);
+  assert.match(HTML, /CatalogCore\.stockCountNotInMasterBarcode/);
+  assert.match(HTML, /function scNetLookup\(/);
+  assert.match(HTML, /function scRowCode\(/);
+  // Row data-sku = exact net key; display uses scRowCode; ov select keeps real SKU
+  assert.match(HTML, /data-sku="'\+esc\(key\|\|code\)\+'/);
+  assert.match(HTML, /var ovSku=String\(r\.sku\|\|""\)\.trim\(\)/);
+  assert.match(HTML, /sc-ov" data-sku="'\+esc\(ovSku\)\+'/);
+  assert.match(HTML, /var ovSku=e\.target\.getAttribute\("data-sku"\)/);
+  assert.match(HTML, /if\(!ovSku\) return;/);
+  assert.match(HTML, /rows\[i\]\.key\|\|""\)\.toUpperCase\(\)===lastKey/);
+  assert.match(HTML, /scNetLookup\(net,\s*sku\)/);
+  assert.match(HTML, /Missing row code/);
+});
+
 test("index.html: Kilian 054 + Prestige HQ pinned as Packing From (not Stock Count list)", () => {
   assert.match(
     HTML,
@@ -110,7 +127,7 @@ test("index.html: Kilian 054 + Prestige HQ pinned as Packing From (not Stock Cou
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261127y"/);
+  assert.match(HTML, /APP_VER="20261127z"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
@@ -160,8 +177,8 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
 
 test("root index.html: SOH from Stock Count sessions API + no duplicate ids", () => {
   const rootHtml = readFileSync(join(ROOT, "..", "index.html"), "utf8");
-  assert.match(rootHtml, /APP_VER="20261127y"/);
-  assert.match(rootHtml, /catalog-core\.mjs\?v=20261127y/);
+  assert.match(rootHtml, /APP_VER="20261127z"/);
+  assert.match(rootHtml, /catalog-core\.mjs\?v=20261127z/);
   assert.match(rootHtml, /id="r-soh"/);
   assert.match(rootHtml, /SC_API=/);
   assert.match(rootHtml, /api:"sessions"/);
