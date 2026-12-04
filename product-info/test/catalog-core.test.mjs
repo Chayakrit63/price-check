@@ -73,6 +73,16 @@ import {
   stockCountNetFromLines,
   stockCountNetLookup,
   stockCountVoidEvent,
+  stockCountParseTsMs,
+  stockCountFormatLogClock,
+  stockCountModeLabel,
+  stockCountAnnotateLogLines,
+  stockCountSortLogNewestFirst,
+  stockCountFilterLogRows,
+  stockCountBuildLogView,
+  stockCountCodeHistory,
+  stockCountPerEventVoid,
+  stockCountPerEventEdit,
   stockCountCountedMap,
   stockCountApplyCountedDelta,
   formatStockCountSohStatus,
@@ -217,7 +227,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261127z");
+  assert.equal(VERSION, "20261204a");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -1132,6 +1142,90 @@ test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status"
   assert.ok(stockCountNetLookup(spacedNet, spacedKey));
   var spacedVoid = stockCountVoidEvent(spacedNet[spacedKey], spacedKey, {});
   assert.equal(stockCountNetFromLines(spacedLines.concat([spacedVoid]))[spacedKey].qty, 0);
+
+  // —— Scan log: newest-first, per-event void/edit, filters ——
+  assert.ok(stockCountParseTsMs("04/12/2026 14:00:05") > stockCountParseTsMs("04/12/2026 14:00:01"));
+  assert.equal(
+    stockCountFormatLogClock("04/12/2026 14:05:09", new Date(2026, 11, 4, 18, 0, 0)),
+    "14:05:09"
+  );
+  assert.equal(
+    stockCountFormatLogClock("03/12/2026 09:01:02", new Date(2026, 11, 4, 18, 0, 0)),
+    "03/12 09:01:02"
+  );
+  assert.equal(stockCountModeLabel("scan"), "scan +1");
+  assert.equal(stockCountModeLabel("key"), "key qty");
+
+  var logLines = [
+    { eventId: "a1", kind: "count", sku: "SKU1", scanned: "SKU1", qty: 1, ts: "04/12/2026 10:00:01", user: "Ann", location: "Shelf", mode: "scan", flag: "" },
+    { eventId: "a2", kind: "count", sku: "SKU1", scanned: "SKU1", qty: 1, ts: "04/12/2026 10:00:02", user: "Ann", location: "Shelf", mode: "scan", flag: "" },
+    { eventId: "a3", kind: "count", sku: "SKU1", scanned: "SKU1", qty: 1, ts: "04/12/2026 10:00:02", user: "Bob", location: "Stock room", mode: "key", flag: "" },
+    { eventId: "n1", kind: "count", sku: "", scanned: "999888777666", barcode: "999888777666", qty: 1, ts: "04/12/2026 10:00:03", user: "Ann", location: "Shelf", mode: "scan", flag: "NOT IN MASTER" },
+  ];
+  // Same-second a2 then a3: later insert index first
+  var sorted = stockCountSortLogNewestFirst(stockCountAnnotateLogLines(logLines));
+  assert.equal(sorted[0].line.eventId, "n1");
+  assert.equal(sorted[1].line.eventId, "a3");
+  assert.equal(sorted[2].line.eventId, "a2");
+  assert.equal(sorted[3].line.eventId, "a1");
+
+  // Per-event void one of three → net 2
+  var voidOne = stockCountPerEventVoid(logLines[1], { user: "Ann", mode: "key" });
+  assert.equal(voidOne.refEventId, "a2");
+  assert.equal(voidOne.qty, -1);
+  var afterOne = logLines.concat([Object.assign({ eventId: "v1", ts: "04/12/2026 10:01:00" }, voidOne)]);
+  assert.equal(stockCountCountedMap(afterOne).SKU1, 2);
+  var ann = stockCountAnnotateLogLines(afterOne);
+  var a2row = ann.find(function (r) { return r.line.eventId === "a2"; });
+  assert.equal(a2row.isVoided, true);
+  assert.equal(a2row.canFix, false);
+  var a1row = ann.find(function (r) { return r.line.eventId === "a1"; });
+  assert.equal(a1row.canFix, true);
+
+  // Per-event edit a1: 1 → 5
+  var editPack = stockCountPerEventEdit(logLines[0], 5, {
+    user: "Ann",
+    mode: "key",
+    voidEventId: "v2",
+    newEventId: "c2",
+  });
+  assert.equal(editPack.voidEvent.qty, -1);
+  assert.equal(editPack.voidEvent.refEventId, "a1");
+  assert.equal(editPack.countEvent.qty, 5);
+  assert.equal(editPack.countEvent.refEventId, "v2");
+  var afterEdit = afterOne.concat([
+    Object.assign({ ts: "04/12/2026 10:02:00" }, editPack.voidEvent),
+    Object.assign({ ts: "04/12/2026 10:02:01" }, editPack.countEvent),
+  ]);
+  assert.equal(stockCountCountedMap(afterEdit).SKU1, 6); // a2 voided, a3=1, edit 5
+  var editedAnn = stockCountAnnotateLogLines(afterEdit);
+  var c2 = editedAnn.find(function (r) { return r.line.eventId === "c2"; });
+  assert.equal(c2.editLabel, "แก้ 1 → 5");
+  assert.equal(
+    editedAnn.find(function (r) { return r.line.eventId === "a1"; }).isVoided,
+    true
+  );
+
+  // Filters
+  var viewNim = stockCountBuildLogView(afterEdit, { onlyNim: true }, { limit: 80 });
+  assert.equal(viewNim.total, 1);
+  assert.equal(viewNim.rows[0].line.flag, "NOT IN MASTER");
+  var viewFixes = stockCountBuildLogView(afterEdit, { onlyFixes: true }, { limit: 80 });
+  assert.ok(viewFixes.total >= 3); // voided a1/a2 + voids + edit result
+  var viewUser = stockCountBuildLogView(afterEdit, { user: "bob" }, { limit: 80 });
+  assert.ok(viewUser.rows.every(function (r) {
+    return String(r.line.user).toLowerCase().indexOf("bob") >= 0;
+  }));
+  var viewQ = stockCountBuildLogView(afterEdit, { q: "999888" }, { limit: 80 });
+  assert.equal(viewQ.total, 1);
+  var viewCap = stockCountBuildLogView(afterEdit, {}, { limit: 2 });
+  assert.equal(viewCap.rows.length, 2);
+  assert.equal(viewCap.hasMore, true);
+
+  // Code history running total
+  var hist = stockCountCodeHistory(afterEdit, "SKU1");
+  assert.ok(hist.length >= 4);
+  assert.equal(hist[hist.length - 1].running, 6);
 
   var partial = formatStockCountSohStatus(5, 3);
   assert.equal(partial.status, "ok");
@@ -2393,7 +2487,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261127z");
+  assert.equal(VERSION, "20261204a");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -2767,7 +2861,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261127z");
+  assert.equal(VERSION, "20261204a");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
