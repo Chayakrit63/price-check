@@ -514,10 +514,20 @@ function packSaveIdPut_(id, res) {
   if (!id || !res) return;
   try { CacheService.getScriptCache().put(packSaveIdKey_(id), JSON.stringify(res), 21600); } catch (e) {}
 }
-function packTotalsCacheKey_(counter) { return 'pktot_v1_' + String(counter || '').trim().toLowerCase(); }
+function packBoxesVer_() {
+  try { return CacheService.getScriptCache().get(PACK_BOXES_CACHE_PREFIX + 'ver') || '0'; }
+  catch (e) { return '0'; }
+}
+function packTotalsCacheKey_(counter, ver) {
+  return 'pktot_v2_' + String(ver == null ? packBoxesVer_() : ver) + '_' + String(counter || '').trim().toLowerCase();
+}
 function packLinesCacheKey_(boxNo) { return 'pkline_' + String(boxNo || '').toUpperCase(); }
 function invalidatePackTotalsCache_(from) {
-  try { CacheService.getScriptCache().remove(packTotalsCacheKey_(from)); } catch (e) {}
+  // Versioned keys: bumping packBoxesVer_ orphans old pktot entries. Also drop common unscoped key if present.
+  try {
+    var c = CacheService.getScriptCache();
+    c.remove(packTotalsCacheKey_(from, packBoxesVer_()));
+  } catch (e) {}
 }
 /** Bump boxes-list version + drop caches so the next read sees writes immediately. */
 function invalidatePackingCaches_(opts) {
@@ -527,8 +537,9 @@ function invalidatePackingCaches_(opts) {
     var ver = Number(c.get(PACK_BOXES_CACHE_PREFIX + 'ver') || 0) + 1;
     c.put(PACK_BOXES_CACHE_PREFIX + 'ver', String(ver), 21600);
     c.remove(PACK_BOXES_CACHE_PREFIX + 'n');
+    c.remove(PACK_BOXES_CACHE_PREFIX + 'meta');
     if (opts.boxNo) c.remove(packLinesCacheKey_(opts.boxNo));
-    if (opts.from) invalidatePackTotalsCache_(opts.from);
+    // packtotals keys include ver — bump alone invalidates; no need to remove by counter name
   } catch (e) {}
 }
 function packBoxesCacheGet_() {
@@ -553,28 +564,37 @@ function packBoxesCacheGet_() {
     return JSON.parse(parts.join(''));
   } catch (e) { return null; }
 }
-function packBoxesCachePut_(list) {
+/** Put only if expectedVer still matches current ver (skip stale put after a concurrent write). */
+function packBoxesCachePut_(list, expectedVer) {
   try {
     var c = CacheService.getScriptCache();
     var ver = c.get(PACK_BOXES_CACHE_PREFIX + 'ver') || '0';
+    if (expectedVer != null && String(ver) !== String(expectedVer)) return false;
     var json = JSON.stringify(list);
     var CHUNK = 90000, obj = {}, n = 0, i;
     for (i = 0; i < json.length; i += CHUNK) obj[PACK_BOXES_CACHE_PREFIX + (n++)] = json.slice(i, i + CHUNK);
     obj[PACK_BOXES_CACHE_PREFIX + 'n'] = String(n);
     obj[PACK_BOXES_CACHE_PREFIX + 'meta'] = JSON.stringify({ ver: ver });
     c.putAll(obj, PACK_BOXES_CACHE_TTL);
-  } catch (e) {}
+    return true;
+  } catch (e) { return false; }
 }
 function packLinesCacheGet_(boxNo) {
   try {
     var raw = CacheService.getScriptCache().get(packLinesCacheKey_(boxNo));
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    var o = JSON.parse(raw);
+    if (!o || String(o.ver) !== String(packBoxesVer_())) return null;
+    return o.lines || null;
   } catch (e) { return null; }
 }
-function packLinesCachePut_(boxNo, lines) {
+function packLinesCachePut_(boxNo, lines, expectedVer) {
   try {
-    CacheService.getScriptCache().put(packLinesCacheKey_(boxNo), JSON.stringify(lines || []), PACK_LINES_CACHE_TTL);
-  } catch (e) {}
+    var ver = packBoxesVer_();
+    if (expectedVer != null && String(ver) !== String(expectedVer)) return false;
+    CacheService.getScriptCache().put(packLinesCacheKey_(boxNo), JSON.stringify({ ver: ver, lines: lines || [] }), PACK_LINES_CACHE_TTL);
+    return true;
+  } catch (e) { return false; }
 }
 /** Narrow BoxNo lookup (TextFinder) — avoids full-sheet read when possible.
  *  matchEntireCell(true) so a prefix like PK-…-001 does not match PK-…-0010. */
@@ -597,7 +617,7 @@ function findBoxByNo_(boxNo) {
 }
 
 /**
- * Fresh Boxes read: getValues on needed columns only (not getDisplayValues); dates formatted in JS.
+ * Fresh Boxes read: ONE block getValues (not getDisplayValues); dates formatted in JS.
  * Output shape unchanged: created/closed as dd/MM/yyyy HH:mm, createdTs, etc.
  */
 function readBoxesFresh_() {
@@ -608,39 +628,48 @@ function readBoxesFresh_() {
   var map = headerMap_(hdr);
   if (last < 2) return { sh: sh, map: map, list: [] };
   var need = ['BoxNo', 'Created', 'Closed', 'ShipTo', 'From', 'RefNo', 'PackedBy', 'Note', 'Lines', 'TotalQty', 'Status', 'BoxOf', 'ClientId', 'BoxCount', 'Rev'];
-  var cols = [];
-  need.forEach(function (h) { if (map[h.toUpperCase()]) cols.push(map[h.toUpperCase()]); });
-  cols.sort(function (a, b) { return a - b; });
-  var colData = {};
-  var i;
-  for (i = 0; i < cols.length; i++) {
-    colData[cols[i]] = sh.getRange(2, cols[i], last - 1, 1).getValues();
-  }
+  var maxCol = 1;
+  need.forEach(function (h) {
+    var i = map[h.toUpperCase()];
+    if (i && i > maxCol) maxCol = i;
+  });
+  var block = sh.getRange(2, 1, last - 1, maxCol).getValues();
   var list = [];
-  var nRows = last - 1;
-  for (var r = 0; r < nRows; r++) {
-    var v = [];
-    for (i = 0; i < ncol; i++) v.push('');
-    for (i = 0; i < cols.length; i++) {
-      var c = cols[i];
-      v[c - 1] = colData[c][r][0];
-    }
-    var no = str_(v[map.BOXNO - 1]);
+  for (var r = 0; r < block.length; r++) {
+    var v = block[r];
+    while (v.length < ncol) v.push('');
+    var no = str_(map.BOXNO ? v[map.BOXNO - 1] : '');
     if (!no) continue;
     list.push(boxObj_(v, map, r + 2));
   }
   return { sh: sh, map: map, list: list };
 }
 
-/** Cached Boxes list for reads. Write paths must call readBoxesFresh_() / invalidatePackingCaches_. */
-function readBoxes_() {
-  var sh = setupPackingIfMissing_().boxes;
-  var ncol = Math.max(sh.getLastColumn(), 1);
-  var map = headerMap_(sh.getRange(1, 1, 1, ncol).getValues()[0].map(String));
+/**
+ * Boxes list for read APIs. Cache hit = no spreadsheet access.
+ * Write paths must use readBoxesFresh_() + invalidatePackingCaches_.
+ */
+function boxesListForRead_() {
   var cached = packBoxesCacheGet_();
-  if (cached) return { sh: sh, map: map, list: cached };
+  if (cached) return cached;
+  var ver = packBoxesVer_();
   var fresh = readBoxesFresh_();
-  packBoxesCachePut_(fresh.list);
+  packBoxesCachePut_(fresh.list, ver);
+  return fresh.list;
+}
+
+/** Full {sh,map,list} for write paths. Prefer readBoxesFresh_ under lock. */
+function readBoxes_() {
+  var cached = packBoxesCacheGet_();
+  if (cached) {
+    var tabs = setupPackingIfMissing_();
+    var ncol = Math.max(tabs.boxes.getLastColumn(), 1);
+    var map = headerMap_(tabs.boxes.getRange(1, 1, 1, ncol).getValues()[0].map(String));
+    return { sh: tabs.boxes, map: map, list: cached };
+  }
+  var ver = packBoxesVer_();
+  var fresh = readBoxesFresh_();
+  packBoxesCachePut_(fresh.list, ver);
   return fresh;
 }
 function col_(v, map, h) { var i = map[h.toUpperCase()]; return i ? v[i - 1] : ''; }
@@ -671,15 +700,27 @@ function boxObj_(v, map, row) {
     _row: row
   };
 }
+/** Per-execution memo so one doGet/doPost does not re-open tabs repeatedly. */
+var packingTabsMemo_ = null;
+var PACK_TABS_OK_KEY = 'pk_tabs_ok';
 function setupPackingIfMissing_() {
+  if (packingTabsMemo_) return packingTabsMemo_;
   var ss = packingSs_();
   var b = ss.getSheetByName(SHEET.BOXES), l = ss.getSheetByName(SHEET.LINES);
+  var tabsOk = false;
+  try { tabsOk = CacheService.getScriptCache().get(PACK_TABS_OK_KEY) === '1'; } catch (e) {}
   if (b && l && b.getLastRow() > 0 && l.getLastRow() > 0) {
-    ensureTab_(SHEET.BOXES, BOX_HEADERS, ss);
-    ensureTab_(SHEET.LINES, LINE_HEADERS, ss);
-    return { boxes: b, lines: l };
+    if (!tabsOk) {
+      ensureTab_(SHEET.BOXES, BOX_HEADERS, ss);
+      ensureTab_(SHEET.LINES, LINE_HEADERS, ss);
+      try { CacheService.getScriptCache().put(PACK_TABS_OK_KEY, '1', 21600); } catch (e2) {}
+    }
+    packingTabsMemo_ = { boxes: b, lines: l };
+    return packingTabsMemo_;
   }
-  return setupPacking_();
+  packingTabsMemo_ = setupPacking_();
+  try { CacheService.getScriptCache().put(PACK_TABS_OK_KEY, '1', 21600); } catch (e3) {}
+  return packingTabsMemo_;
 }
 function boxRow_(map, ncol, o) {
   var row = [];
@@ -966,14 +1007,18 @@ function readLines_(boxNo) {
     var cached = packLinesCacheGet_(key);
     if (cached) return cached;
   }
+  var ver = packBoxesVer_();
   var sh = setupPackingIfMissing_().lines;
   var last = sh.getLastRow();
-  if (last < 2) return [];
+  if (last < 2) {
+    if (key) packLinesCachePut_(key, [], ver);
+    return [];
+  }
   var ncol = sh.getLastColumn();
   var map = headerMap_(sh.getRange(1, 1, 1, ncol).getValues()[0].map(String));
   var out = [];
   if (key && map.BOXNO) {
-    // Column-only BoxNo scan + row fetches (no full-sheet getDisplayValues)
+    // BoxNo column + scoped row block (no full-sheet getDisplayValues)
     var ids = sh.getRange(2, map.BOXNO, last - 1, 1).getValues();
     var hits = [];
     var i;
@@ -992,7 +1037,7 @@ function readLines_(boxNo) {
         }
       }
     }
-    packLinesCachePut_(key, out);
+    packLinesCachePut_(key, out, ver);
     return out;
   }
   // Full scan (export / report) — getValues only
@@ -1060,10 +1105,10 @@ function deleteBox(boxNo, by) {
 }
 
 function listBoxes(q, limit) {
-  var data = readBoxes_();
+  var all = boxesListForRead_();
   var n = Math.min(Math.max(Number(limit) || 200, 1), 1000);
   var needle = str_(q, 80).toLowerCase();
-  var list = data.list.filter(function (b) { return !isDeleted_(b); }).slice().reverse();
+  var list = all.filter(function (b) { return !isDeleted_(b); }).slice().reverse();
   var shipTos = [], seen = {};
   list.forEach(function (b) {
     var k = b.shipTo.toLowerCase();
@@ -1082,11 +1127,11 @@ function getBox(no) {
     for (var i = 0; i < cached.length; i++) {
       if (String(cached[i].boxNo).toUpperCase() === key) { b = cached[i]; break; }
     }
-  } else {
-    b = findBoxByNo_(key);
   }
+  if (!b) b = findBoxByNo_(key);
   if (!b) return { ok: false, error: 'ไม่พบกล่อง ' + key + ' / Box not found' };
   var box = clean_(b);
+  // boxItems_ → readLines_ uses lines cache (zero sheet when both caches warm)
   box.items = boxItems_(b.boxNo);
   box.supportsDelta = true;
   return { ok: true, box: box };
@@ -1115,7 +1160,7 @@ function parseNos_(no, nos) {
   return out;
 }
 function exportLines(days, no, nos) {
-  var data = readBoxes_();
+  var all = boxesListForRead_();
   var want = parseNos_(no, nos);
   var wantMap = null;
   if (want.length) {
@@ -1124,7 +1169,7 @@ function exportLines(days, no, nos) {
   }
   var byNo = {};
   var since = Number(days) > 0 ? Date.now() - Number(days) * 86400000 : 0;
-  data.list.forEach(function (b) {
+  all.forEach(function (b) {
     if (isDeleted_(b)) return;
     if (wantMap && !wantMap[b.boxNo.toUpperCase()]) return;
     if (!since || b.createdTs >= since) byNo[b.boxNo.toUpperCase()] = b;
@@ -1990,16 +2035,17 @@ function getPackTotals(counter, exclude) {
   var ex = {};
   String(exclude == null ? '' : exclude).split(/[\s,]+/).forEach(function (x) { x = str_(x, 40).toUpperCase(); if (x) ex[x] = 1; });
   var exKeys = Object.keys(ex);
+  var verAtStart = packBoxesVer_();
   if (!exKeys.length) {
     try {
-      var cached = CacheService.getScriptCache().get(packTotalsCacheKey_(counter));
+      var cached = CacheService.getScriptCache().get(packTotalsCacheKey_(counter, verAtStart));
       if (cached) return JSON.parse(cached);
     } catch (e) {}
   }
   var key = counter.toLowerCase();
-  var data = readBoxes_();
+  var list = boxesListForRead_();
   var include = {}, pkNos = [];
-  data.list.forEach(function (b) {
+  list.forEach(function (b) {
     if (isReportExcluded_(b)) return;
     if (String(b.from || '').trim().toLowerCase() !== key) return;
     var no = b.boxNo.toUpperCase();
@@ -2015,16 +2061,14 @@ function getPackTotals(counter, exclude) {
       var map = headerMap_(sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String));
       var cNo = map.BOXNO, cSku = map.SKU, cQty = map.QTY;
       if (cNo && cSku && cQty) {
-        // Three column-only getValues — avoid reading unused middle columns
-        var nos = sh.getRange(2, cNo, last - 1, 1).getValues();
-        var skus = sh.getRange(2, cSku, last - 1, 1).getValues();
-        var qtys = sh.getRange(2, cQty, last - 1, 1).getValues();
-        for (var i = 0; i < nos.length; i++) {
-          var no2 = String(nos[i][0] || '').trim().toUpperCase();
+        var maxCol = Math.max(cNo, cSku, cQty);
+        var vals = sh.getRange(2, 1, last - 1, maxCol).getValues();
+        for (var i = 0; i < vals.length; i++) {
+          var no2 = String(vals[i][cNo - 1] || '').trim().toUpperCase();
           if (!no2 || !include[no2]) continue;
-          var sku = String(skus[i][0] == null ? '' : skus[i][0]).trim().toUpperCase();
+          var sku = String(vals[i][cSku - 1] == null ? '' : vals[i][cSku - 1]).trim().toUpperCase();
           if (!sku) continue;
-          var q = Number(String(qtys[i][0]).replace(/,/g, '')) || 0;
+          var q = Number(String(vals[i][cQty - 1]).replace(/,/g, '')) || 0;
           if (q <= 0) continue;
           skuQty[sku] = (skuQty[sku] || 0) + q;
           pcs += q;
@@ -2034,7 +2078,12 @@ function getPackTotals(counter, exclude) {
   }
   var result = { ok: true, counter: counter, exclude: exKeys.join(','), skuQty: skuQty, pkCount: pkNos.length, pkNos: pkNos, pcs: pcs, supportsDelta: true, at: Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm:ss') };
   if (!exKeys.length) {
-    try { CacheService.getScriptCache().put(packTotalsCacheKey_(counter), JSON.stringify(result), PACK_TOTALS_CACHE_TTL); } catch (e2) {}
+    // Skip put if a write bumped the version while we were building
+    try {
+      if (String(packBoxesVer_()) === String(verAtStart)) {
+        CacheService.getScriptCache().put(packTotalsCacheKey_(counter, verAtStart), JSON.stringify(result), PACK_TOTALS_CACHE_TTL);
+      }
+    } catch (e2) {}
   }
   return result;
 }

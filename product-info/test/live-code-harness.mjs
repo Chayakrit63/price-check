@@ -15,20 +15,23 @@ function deepClone(v) {
 }
 
 class MockRange {
-  constructor(sheet, r, c, nRows, nCols) {
+  constructor(sheet, r, c, nRows, nCols, stats) {
     this.sheet = sheet;
     this.r = r;
     this.c = c;
     this.nRows = nRows;
     this.nCols = nCols;
+    this._stats = stats;
   }
   getRow() {
     return this.r;
   }
   getValues() {
+    if (this._stats) this._stats.getValues++;
     return this.sheet._slice(this.r, this.c, this.nRows, this.nCols, false);
   }
   getDisplayValues() {
+    if (this._stats) this._stats.getDisplayValues++;
     return this.sheet._slice(this.r, this.c, this.nRows, this.nCols, true);
   }
   setValues(vals) {
@@ -84,7 +87,7 @@ class MockRange {
             var b = matchCase ? want : want.toUpperCase();
             var ok = matchEntire ? a === b : a.indexOf(b) >= 0;
             if (ok) {
-              return new MockRange(self.sheet, self.r + i, self.c + j, 1, 1);
+              return new MockRange(self.sheet, self.r + i, self.c + j, 1, 1, self._stats);
             }
           }
         }
@@ -95,9 +98,10 @@ class MockRange {
 }
 
 class MockSheet {
-  constructor(name, headers) {
+  constructor(name, headers, stats) {
     this.name = name;
     this.data = [headers.slice()];
+    this._stats = stats || null;
   }
   getName() {
     return this.name;
@@ -132,9 +136,10 @@ class MockSheet {
   }
   getRange(r, c, a3, a4) {
     // Apps Script: getRange(row, column, numRows, numColumns) in this project's convention
+    if (this._stats) this._stats.getRange++;
     var nRows = a3;
     var nCols = a4;
-    return new MockRange(this, r, c, nRows, nCols);
+    return new MockRange(this, r, c, nRows, nCols, this._stats);
   }
   _ensure(r, c) {
     while (this.data.length < r) this.data.push([]);
@@ -171,19 +176,22 @@ class MockSheet {
 }
 
 class MockSS {
-  constructor() {
+  constructor(stats) {
     this.sheets = {};
+    this._stats = stats || null;
   }
   getSheetByName(name) {
+    if (this._stats) this._stats.getSheetByName++;
     return this.sheets[name] || null;
   }
   insertSheet(name) {
-    var sh = new MockSheet(name, []);
+    if (this._stats) this._stats.insertSheet++;
+    var sh = new MockSheet(name, [], this._stats);
     this.sheets[name] = sh;
     return sh;
   }
   ensure(name, headers) {
-    if (!this.sheets[name]) this.sheets[name] = new MockSheet(name, headers.slice());
+    if (!this.sheets[name]) this.sheets[name] = new MockSheet(name, headers.slice(), this._stats);
     else if (!this.sheets[name].data.length) this.sheets[name].data = [headers.slice()];
     else if (!this.sheets[name].data[0].length) this.sheets[name].data[0] = headers.slice();
     // append missing headers
@@ -202,7 +210,15 @@ class MockSS {
 }
 
 function makeSandbox() {
-  var ss = new MockSS();
+  var stats = {
+    getRange: 0,
+    getValues: 0,
+    getDisplayValues: 0,
+    getSheetByName: 0,
+    insertSheet: 0,
+    openSpreadsheet: 0,
+  };
+  var ss = new MockSS(stats);
   var lockHeld = false;
   var cache = Object.create(null);
   var props = Object.create(null);
@@ -210,12 +226,15 @@ function makeSandbox() {
 
   var SpreadsheetApp = {
     getActiveSpreadsheet: function () {
+      stats.openSpreadsheet++;
       return ss;
     },
     getActive: function () {
+      stats.openSpreadsheet++;
       return ss;
     },
     openById: function () {
+      stats.openSpreadsheet++;
       return ss;
     },
     flush: function () {},
@@ -390,6 +409,25 @@ function makeSandbox() {
     ctx: ctx,
     ss: ss,
     cache: cache,
+    stats: stats,
+    resetStats: function () {
+      stats.getRange = 0;
+      stats.getValues = 0;
+      stats.getDisplayValues = 0;
+      stats.getSheetByName = 0;
+      stats.insertSheet = 0;
+      stats.openSpreadsheet = 0;
+    },
+    sheetTouchCount: function () {
+      return (
+        stats.getRange +
+        stats.getValues +
+        stats.getDisplayValues +
+        stats.getSheetByName +
+        stats.insertSheet +
+        stats.openSpreadsheet
+      );
+    },
     resetLock: function () {
       lockHeld = false;
     },

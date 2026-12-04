@@ -434,3 +434,103 @@ test("live Code.gs: per-box lines cache; counters cache", () => {
   var c2 = ctx.listCounters();
   assert.equal(c2.count, c1.count);
 });
+
+test("live Code.gs: stale boxes put skipped when ver bumps mid-read", () => {
+  var env = loadLivePacking();
+  var ctx = env.ctx;
+  save(ctx, "", [{ sku: "A", ean: "1", desc: "A", brand: "X", qty: 1, boxSeq: 1 }], {
+    from: "Race Counter",
+  });
+  ctx.listBoxes("", 10);
+  assert.ok(ctx.packBoxesCacheGet_());
+
+  var verBefore = ctx.packBoxesVer_();
+  var freshList = ctx.readBoxesFresh_().list;
+  assert.ok(freshList.length >= 1);
+
+  // Writer bumps version while reader held the old list
+  ctx.invalidatePackingCaches_({ from: "Race Counter" });
+  assert.notEqual(ctx.packBoxesVer_(), verBefore);
+
+  // Stale put must be skipped — must not store under the NEW ver
+  assert.equal(ctx.packBoxesCachePut_(freshList, verBefore), false);
+  assert.equal(ctx.packBoxesCacheGet_(), null);
+
+  // After a proper capture+put, cache works again
+  var ver2 = ctx.packBoxesVer_();
+  var list2 = ctx.readBoxesFresh_().list;
+  assert.equal(ctx.packBoxesCachePut_(list2, ver2), true);
+  assert.ok(ctx.packBoxesCacheGet_());
+
+  // Same race pattern for lines + packtotals
+  var boxNo = list2[0].boxNo;
+  var vLines = ctx.packBoxesVer_();
+  ctx.invalidatePackingCaches_({ boxNo: boxNo });
+  assert.equal(ctx.packLinesCachePut_(boxNo, [{ sku: "X", qty: 1 }], vLines), false);
+  assert.equal(ctx.packLinesCacheGet_(boxNo), null);
+});
+
+test("live Code.gs: cache hit listBoxes/getBox = zero spreadsheet reads", () => {
+  var env = loadLivePacking();
+  var ctx = env.ctx;
+  var a = save(
+    ctx,
+    "",
+    [
+      { sku: "A", ean: "1", desc: "A", brand: "X", qty: 2, boxSeq: 1 },
+      { sku: "B", ean: "2", desc: "B", brand: "Y", qty: 1, boxSeq: 1 },
+    ],
+    { from: "Zero Touch" }
+  );
+  assert.equal(a.ok, true);
+
+  // Warm boxes list + lines caches
+  ctx.listBoxes("", 20);
+  ctx.getBox(a.box.boxNo);
+  ctx.getPackTotals("Zero Touch", "");
+
+  env.resetStats();
+  assert.equal(env.sheetTouchCount(), 0);
+
+  var list = ctx.listBoxes("", 20);
+  assert.equal(list.ok, true);
+  assert.ok(list.boxes.some(function (b) { return b.boxNo === a.box.boxNo; }));
+  assert.equal(env.sheetTouchCount(), 0, "listBoxes cache hit must not touch spreadsheet");
+
+  env.resetStats();
+  var got = ctx.getBox(a.box.boxNo);
+  assert.equal(got.ok, true);
+  assert.equal(got.box.items.length, 2);
+  assert.equal(got.box.items[0].sku, "A");
+  assert.equal(env.sheetTouchCount(), 0, "getBox with boxes+lines cache must not touch spreadsheet");
+
+  env.resetStats();
+  var tot = ctx.getPackTotals("Zero Touch", "");
+  assert.equal(tot.ok, true);
+  assert.equal(tot.skuQty.A, 2);
+  assert.equal(env.sheetTouchCount(), 0, "packtotals cache hit must not touch spreadsheet");
+});
+
+test("live Code.gs: BoxLines write invalidates that box lines cache", () => {
+  var env = loadLivePacking();
+  var ctx = env.ctx;
+  var a = save(ctx, "", [{ sku: "A", ean: "1", desc: "A", brand: "X", qty: 1, boxSeq: 1 }]);
+  ctx.listBoxes("", 10);
+  ctx.getBox(a.box.boxNo);
+  assert.ok(ctx.packLinesCacheGet_(a.box.boxNo));
+
+  var again = save(
+    ctx,
+    a.box.boxNo,
+    [
+      { sku: "A", ean: "1", desc: "A", brand: "X", qty: 1, boxSeq: 1 },
+      { sku: "C", ean: "3", desc: "C", brand: "Z", qty: 4, boxSeq: 1 },
+    ],
+    { expectedRev: a.rev }
+  );
+  assert.equal(again.ok, true);
+  // invalidatePackingCaches_ removes the lines key
+  assert.equal(ctx.packLinesCacheGet_(a.box.boxNo), null);
+  var got = ctx.getBox(a.box.boxNo);
+  assert.equal(got.box.items.length, 2);
+});
