@@ -14,6 +14,7 @@ import {
   filterRowsByType,
   counterNamesDeduped,
   mergePinnedPlaceNames,
+  placeNamePosId,
   suggestCounterFromReportName,
   isClosedPlaceName,
   filterClosedPlaceNames,
@@ -210,7 +211,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261127w");
+  assert.equal(VERSION, "20261127x");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -513,22 +514,32 @@ test("packing from datalist labels", () => {
     "ICONSIAM - NICHE ADP",
   ]);
 
-  // Prestige HQ POS (not on Counters sheet) — pin first; dedupe if API returns same
+  // Prestige HQ POS (not on Counters sheet) — pin + dedupe if API returns same
   var prestige = "PRESTIGE PRODUCTS : 001";
+  var kilian =
+    "Kilian Paris Cocktail & Festive Pop-up : 054 at Thara Hall, ICONSIAM (4-11 Dec 26)";
   assert.deepEqual(
-    mergePinnedPlaceNames([prestige], ["ICONSIAM - NICHE ADP", prestige, "prestige products : 001"]),
-    [prestige, "ICONSIAM - NICHE ADP"]
+    mergePinnedPlaceNames([kilian, prestige], [
+      "ICONSIAM - NICHE ADP",
+      prestige,
+      "prestige products : 001",
+      kilian,
+    ]),
+    [kilian, prestige, "ICONSIAM - NICHE ADP"]
   );
   assert.equal(stripPlaceListLabel(prestige), prestige);
+  assert.equal(stripPlaceListLabel(kilian), kilian);
+  assert.equal(placeNamePosId(prestige), "001");
+  assert.equal(placeNamePosId(kilian), "054");
   assert.equal(
     filterClosedPlaceNames(
-      mergePinnedPlaceNames([prestige], ["ICONSIAM - NICHE ADP"]),
+      mergePinnedPlaceNames([kilian, prestige], ["ICONSIAM - NICHE ADP"]),
       ["FM x GD POPUP at Fashion Hall, Siam Paragon 12-22 NOV 2026"]
     )[0],
-    prestige
+    kilian
   );
   assert.equal(
-    suggestCounterFromReportName("PRESTIGE PRODUCTS", [prestige, "ICONSIAM - NICHE ADP"]),
+    suggestCounterFromReportName("PRESTIGE PRODUCTS", [kilian, prestige, "ICONSIAM - NICHE ADP"]),
     prestige
   );
   assert.equal(suggestCounterFromReportName(prestige, [prestige]), prestige);
@@ -536,11 +547,16 @@ test("packing from datalist labels", () => {
     suggestCounterFromReportName("PRESTIGE", [prestige, "PRESTIGE FRAGRANCE : 002"]),
     ""
   );
-  // encodeURIComponent keeps colon/spaces usable as api=possoh&counter=…
   assert.equal(
-    decodeURIComponent(encodeURIComponent(prestige)),
-    prestige
+    suggestCounterFromReportName("Kilian Paris Cocktail & Festive Pop-up", [kilian, prestige]),
+    kilian
   );
+  assert.equal(suggestCounterFromReportName(kilian, [kilian, prestige]), kilian);
+  // encodeURIComponent keeps &, :, (), -, spaces usable as api=possoh&counter=…
+  assert.equal(decodeURIComponent(encodeURIComponent(prestige)), prestige);
+  assert.equal(decodeURIComponent(encodeURIComponent(kilian)), kilian);
+  assert.ok(encodeURIComponent(kilian).indexOf("&") === -1);
+  assert.ok(encodeURIComponent(kilian).indexOf(" ") === -1);
 });
 
 test("filterClosedPlaceNames hides closed counters case-insensitively", () => {
@@ -2167,7 +2183,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261127w");
+  assert.equal(VERSION, "20261127x");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -2541,7 +2557,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261127w");
+  assert.equal(VERSION, "20261127x");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,

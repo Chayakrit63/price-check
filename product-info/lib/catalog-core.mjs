@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261127w";
+export var VERSION = "20261127x";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -619,10 +619,21 @@ export function mergePinnedPlaceNames(pinned, names) {
 }
 
 /**
+ * POS ID token after the first " : " in a place name
+ * (e.g. "… : 001" → "001", "… : 054 at Thara Hall…" → "054").
+ */
+export function placeNamePosId(name) {
+  var m = /\s*:\s*([\w.-]+)/.exec(String(name || "").replace(/\s+/g, " ").trim());
+  return m ? m[1] : "";
+}
+
+/**
  * Soft-match a POS export report name to a counter pick-list entry.
  * Exact match wins; else a single candidate whose name equals the report
- * or starts with it / strips a trailing " : <id>" (e.g. report
- * "PRESTIGE PRODUCTS" → "PRESTIGE PRODUCTS : 001"). Ambiguous → "".
+ * or starts with it / strips " : <id>" (and optional location suffix)
+ * (e.g. report "PRESTIGE PRODUCTS" → "PRESTIGE PRODUCTS : 001",
+ * "Kilian Paris Cocktail & Festive Pop-up" → full pinned 054 name).
+ * Ambiguous → "".
  */
 export function suggestCounterFromReportName(reportName, candidates) {
   var rn = String(reportName || "")
@@ -645,7 +656,8 @@ export function suggestCounterFromReportName(reportName, candidates) {
       .trim();
     if (!c) continue;
     var cl = c.toLowerCase();
-    var base = cl.replace(/\s*:\s*[\w.-]+\s*$/, "").trim();
+    // Trailing " : id" or " : id at … (dates)" mid-name POS labels
+    var base = cl.replace(/\s*:\s*[\w.-]+(?:\s+.*)?$/, "").trim();
     if (base === rn || cl.indexOf(rn) === 0) hits.push(c);
   }
   if (hits.length === 1) return hits[0];
@@ -4779,6 +4791,7 @@ if (typeof window !== "undefined") {
     counterPlaceName: counterPlaceName,
     counterNamesDeduped: counterNamesDeduped,
     mergePinnedPlaceNames: mergePinnedPlaceNames,
+    placeNamePosId: placeNamePosId,
     suggestCounterFromReportName: suggestCounterFromReportName,
     isClosedPlaceName: isClosedPlaceName,
     filterClosedPlaceNames: filterClosedPlaceNames,
