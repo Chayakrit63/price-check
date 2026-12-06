@@ -894,13 +894,13 @@ body.typing .tabbar{display:none}
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261206a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261206a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261206a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261206a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261206a"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261206b"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261206b"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261206b"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261206b"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261206b"></script>
 <script>
-var APP_VER="20261206a";
+var APP_VER="20261206b";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -945,6 +945,8 @@ var pkSbClient=null;
 var pkSbReady=null;
 var pkSbRealtime=null;
 var pkSbPeers=[];
+var pkSbPeersBoxNo="";
+var pkSbSyncDirty=false;
 (function pkInitBackendFlag(){
   var KEY="pk_backend";
   function norm(raw){
@@ -984,7 +986,7 @@ function pkEnsureSupabase(){
     return PB.loadSupabaseClient({loadScript:loadScript}).then(function(client){
       pkSbClient=client;
       pkSbRealtime=PB.createPackingRealtime(client,{
-        onBoxChange:function(){ pkPullBoxSync(true); },
+        onBoxChange:function(){ pkOnSupabaseBoxChange(); },
         onTotalsChange:function(){
           var b=curBox();
           if(b&&b.from) pkFetchCounterPacked(b.from,b.boxNo||"",true).then(function(){pkRefreshCounterPackedUi();}).catch(function(){});
@@ -992,7 +994,7 @@ function pkEnsureSupabase(){
         onPeers:function(peers){
           pkSbPeers=peers||[];
           var b=curBox();
-          if(b&&b.boxNo){ b.peers=pkSbPeers; pkUpdatePeerBanner(); }
+          if(b&&b.boxNo){ b.peers=pkSbPeers.slice(); pkUpdatePeerBanner(); }
         }
       });
       return client;
@@ -1012,12 +1014,38 @@ function pkEnsureSupabase(){
   });
   return pkSbReady;
 }
+function pkClearSbPeers(){
+  pkSbPeers=[];
+  pkSbPeersBoxNo="";
+  var b=curBox();
+  if(b) b.peers=[];
+}
+function pkOnSupabaseBoxChange(){
+  if(pkSaving||PK_DELTA.flushing){ pkSbSyncDirty=true; return; }
+  pkPullBoxSync(true);
+}
+function pkFlushSupabaseSyncDirty(){
+  if(!pkIsSupabaseBackend()||!pkSbSyncDirty) return;
+  if(pkSaving||PK_DELTA.flushing) return;
+  pkSbSyncDirty=false;
+  pkPullBoxSync(true);
+}
+function pkEnsureSupabaseRealtime(){
+  if(!pkIsSupabaseBackend()) return;
+  pkEnsureSupabase().then(function(){ pkSyncSupabaseRealtime(); }).catch(function(){});
+}
 function pkSyncSupabaseRealtime(){
   if(!pkIsSupabaseBackend()||!pkSbRealtime) return;
   var b=curBox();
   if(!b||!b.boxNo||!pkPackBoxActive()){
     pkSbRealtime.stopAll();
     return;
+  }
+  var no=String(b.boxNo);
+  if(no!==pkSbPeersBoxNo){
+    pkSbPeers=[];
+    b.peers=[];
+    pkSbPeersBoxNo=no;
   }
   pkSbRealtime.startBox(b.boxNo);
   if(b.from) pkSbRealtime.startTotals(b.from);
@@ -2574,7 +2602,7 @@ function pkFlushPackOps(boxNo){
   PK_DELTA.flushPromise=apiPost({action:"appendpackops", boxNo:boxNo, deviceId:pkDeviceId(), ops:ops, label:packedByName()}, postOpts).then(function(res){
     PK_DELTA.flushing=false;
     PK_DELTA.flushPromise=null;
-    if(pkSohIsUnknownApi(res)){ PK_DELTA.ok=false; pkUpdatePeerBanner(); return null; }
+    if(pkSohIsUnknownApi(res)){ PK_DELTA.ok=false; pkUpdatePeerBanner(); pkFlushSupabaseSyncDirty(); return null; }
     if(!res||!res.ok){
       if(res&&(res.error==="LOCK_BUSY"||res.retryable)){
         throw new Error(res.error||"LOCK_BUSY");
@@ -2587,6 +2615,7 @@ function pkFlushPackOps(boxNo){
       pkDropOpsForBox(boxNo);
       toast("กล่องถูกลบหรือไม่พบ ยกเลิกการซิงก์ · Box missing/deleted, sync dropped","err");
       pkUpdatePeerBanner();
+      pkFlushSupabaseSyncDirty();
       return null;
     }
     PK_DELTA.ok=true;
@@ -2603,11 +2632,13 @@ function pkFlushPackOps(boxNo){
       if(res.peers) curBox().peers=res.peers;
     }
     pkUpdatePeerBanner();
+    pkFlushSupabaseSyncDirty();
     return res;
   }).catch(function(err){
     PK_DELTA.flushing=false;
     PK_DELTA.flushPromise=null;
     pkUpdatePeerBanner();
+    pkFlushSupabaseSyncDirty();
     return null;
   });
   return PK_DELTA.flushPromise;
@@ -2834,6 +2865,8 @@ function pkStopPackPoll(){
   if(PK_DELTA.presenceTimer){clearTimeout(PK_DELTA.presenceTimer);PK_DELTA.presenceTimer=null;}
   PK_DELTA.pollInFlight=false;
   if(pkSbRealtime) pkSbRealtime.stopAll();
+  pkClearSbPeers();
+  pkSbSyncDirty=false;
 }
 function pkSaveStatusText(b){
   if(pkSaving){
@@ -4804,7 +4837,9 @@ function pkFormSubmit(){
   rememberFrom(from);
   var vals={shipTo:ship,from:from,refNo:$("f-ref").value.trim(),packedBy:by,note:$("f-note").value.trim()};
   if(pkFormEdit&&curBox()){
-    var c=curBox();Object.keys(vals).forEach(function(k){c[k]=vals[k];});  c.dirty=true;pkPersist();pkEnsureSohForBox(c);pkShow("box");return;
+    var c=curBox();Object.keys(vals).forEach(function(k){c[k]=vals[k];});  c.dirty=true;pkPersist();pkEnsureSohForBox(c);pkShow("box");
+    pkEnsureSupabaseRealtime();
+    return;
   }
   var b={id:uid(),boxNo:"",status:"Draft",created:formatLoadTime(new Date()),createdTs:Date.now(),lines:[],dirty:true,boxCount:1,activeBox:1};
   Object.keys(vals).forEach(function(k){b[k]=vals[k];});
@@ -4829,6 +4864,8 @@ function pkReserve(b){
       }
       pkPersist();
       toast("เลขกล่อง "+b.boxNo,"ok");
+      // NEW box: pkStartPackPoll ran with empty boxNo and stopAll'd — start Realtime now
+      pkEnsureSupabaseRealtime();
     }
     pkRenderHead();
   }).catch(function(){b.reserving=false;pkRenderHead();});
@@ -5323,6 +5360,7 @@ function pkDoSaveBox(){
     pkSaving=false; pkSaveAttempt=0; pkSaveAttemptMax=0;
     try{btn.textContent="💾 บันทึก & ปิดใบแพ็ค · Save / Close packing list";}catch(e){}
     pkRenderHead();
+    pkFlushSupabaseSyncDirty();
   });
 }
 function pkSaveBox(){

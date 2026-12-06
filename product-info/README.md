@@ -4,7 +4,7 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261206a`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
+Client version string: **`20261206b`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
 
 ## Packing backend flag (`PACK_BACKEND`)
 
@@ -42,7 +42,9 @@ Non-packing features (Stock Count, POS SOH admin, catalog) always use Apps Scrip
 | `action=deletebox` | RPC `soft_delete_box` |
 | `api=export` / `action=export` | composed via `list_boxes` + `get_box` (same CSV shape) |
 | `action=packpresence` | Realtime Presence on channel `pk-presence-{boxNo}` (no DB write) |
-| poll `box` + `packtotals` | Realtime `postgres_changes` on `public.boxes` + **60s** fallback poll |
+| poll `box` + `packtotals` | Realtime `postgres_changes` on `public.boxes` (totals: all events, client lower/trim match, ~500ms debounce) + **60s** fallback poll |
+
+Realtime starts after a **new** PK number is reserved (`pkReserve`) and again after header-form edits so the totals channel follows a changed From. Presence peers always use `lastSeen=now` (no 30s idle flicker). Events during save/flush are deferred until the write ends.
 
 Config (public publishable key only — never a `service_role` / secret key):
 

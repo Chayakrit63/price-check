@@ -8,6 +8,7 @@ import {
   SUPABASE_PUBLISHABLE_KEY,
   SUPABASE_JS_CDN,
   PACKING_SUPABASE_FALLBACK_POLL_MS,
+  PACKING_TOTALS_DEBOUNCE_MS,
   normalizePackBackend,
   resolvePackBackend,
   packingBackendBadgeText,
@@ -19,6 +20,8 @@ import {
   supabasePackingGet,
   supabasePackingPost,
   boxesToExportPayload,
+  normalizeCounterKey,
+  totalsEventMatchesCounter,
   presenceStateToPeers,
   createPackingRealtime,
   loadSupabaseClient,
@@ -26,8 +29,9 @@ import {
 
 test("packing-backend: defaults and public config", () => {
   assert.equal(PACK_BACKEND_DEFAULT, "appscript");
-  assert.equal(VERSION, "20261206a");
+  assert.equal(VERSION, "20261206b");
   assert.equal(PACKING_SUPABASE_FALLBACK_POLL_MS, 60000);
+  assert.equal(PACKING_TOTALS_DEBOUNCE_MS, 500);
   assert.equal(SUPABASE_URL, "https://jvuelhfekapjvjroxeby.supabase.co");
   assert.match(SUPABASE_PUBLISHABLE_KEY, /^sb_publishable_/);
   assert.doesNotMatch(SUPABASE_PUBLISHABLE_KEY, /service_role/i);
@@ -461,59 +465,101 @@ test("boxesToExportPayload + supabaseExport via get_box", async () => {
   assert.equal(exp.rows.length, 2);
 });
 
-test("presenceStateToPeers + createPackingRealtime", () => {
+test("presenceStateToPeers always stamps lastSeen=now (no idle flicker)", () => {
   var peers = presenceStateToPeers(
     {
       d1: [{ deviceId: "d1", label: "Ann", lastSeen: 100 }],
-      d2: [{ deviceId: "d2", label: "Bob" }],
+      d2: [{ deviceId: "d2", label: "Bob", online_at: 50 }],
     },
     500
   );
   assert.equal(peers.length, 2);
   assert.equal(peers[0].deviceId, "d1");
+  // Must ignore peer's own lastSeen — packingActivePeers 30s window would drop idle peers
+  assert.equal(peers[0].lastSeen, 500);
   assert.equal(peers[1].lastSeen, 500);
+});
 
-  var started = [];
+test("normalizeCounterKey + totalsEventMatchesCounter (case/trim)", () => {
+  assert.equal(normalizeCounterKey("  PRESTIGE PRODUCTS : 001 "), "prestige products : 001");
+  assert.equal(
+    totalsEventMatchesCounter(
+      { new: { from_counter: "Prestige Products : 001" } },
+      "PRESTIGE PRODUCTS : 001"
+    ),
+    true
+  );
+  assert.equal(
+    totalsEventMatchesCounter(
+      { old: { from_counter: "  other  " } },
+      "OTHER"
+    ),
+    true
+  );
+  assert.equal(
+    totalsEventMatchesCounter(
+      { new: { from_counter: "A" } },
+      "B"
+    ),
+    false
+  );
+  assert.equal(totalsEventMatchesCounter({}, "A"), false);
+});
+
+test("createPackingRealtime: totals unfiltered + client match + debounce", async () => {
+  var channels = [];
   var client = {
     channel: function (name, opts) {
-      started.push({ name: name, opts: opts });
       var ch = {
-        _handlers: [],
+        name: name,
+        opts: opts,
+        handlers: [],
         on: function (type, filter, cb) {
-          this._handlers.push({ type: type, filter: filter, cb: cb });
+          this.handlers.push({ type: type, filter: filter, cb: cb });
           return this;
         },
         subscribe: function (cb) {
           if (typeof cb === "function") cb("SUBSCRIBED");
           return this;
         },
-        track: async function (meta) {
-          this._meta = meta;
-        },
+        track: async function () {},
         presenceState: function () {
-          return { d9: [{ deviceId: "d9", label: "X" }] };
+          return {};
         },
         unsubscribe: function () {},
       };
+      channels.push(ch);
       return ch;
     },
-    removeChannel: function () {
-      started.push({ removed: true });
-    },
+    removeChannel: function () {},
   };
-  var peerHits = [];
-  var boxHits = [];
+
+  var totalsHits = [];
   var rt = createPackingRealtime(client, {
-    onBoxChange: () => boxHits.push(1),
-    onPeers: (p) => peerHits.push(p),
+    totalsDebounceMs: 30,
+    onTotalsChange: (p) => totalsHits.push(p),
   });
+  rt.startTotals("PRESTIGE PRODUCTS : 001");
+  var totalsCh = channels.filter((c) => c.name === "pk-boxes-totals")[0];
+  assert.ok(totalsCh);
+  var h = totalsCh.handlers[0];
+  assert.equal(h.type, "postgres_changes");
+  assert.equal(h.filter.table, "boxes");
+  assert.equal(h.filter.schema, "public");
+  // No case-sensitive from_counter=eq filter — match client-side
+  assert.equal(h.filter.filter, undefined);
+
+  h.cb({ new: { from_counter: "other counter" } });
+  h.cb({ new: { from_counter: "prestige products : 001" } });
+  h.cb({ new: { from_counter: "  Prestige Products : 001 " } });
+  assert.equal(totalsHits.length, 0); // debounced
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(totalsHits.length, 1); // one debounced refresh for matching counter
+
   rt.startBox("PK-261204-010");
-  assert.ok(started.some((s) => s.name === "pk-box-PK-261204-010"));
+  assert.ok(channels.some((c) => c.name === "pk-box-PK-261204-010"));
   rt.startPresence("PK-261204-010", { deviceId: "me", label: "Ann" });
-  assert.ok(started.some((s) => s.name === "pk-presence-PK-261204-010"));
-  // fire sync handler
-  var presenceStart = started.filter((s) => s.name === "pk-presence-PK-261204-010")[0];
-  assert.ok(presenceStart);
+  assert.ok(channels.some((c) => c.name === "pk-presence-PK-261204-010"));
   rt.stopAll();
 });
 

@@ -3,7 +3,7 @@
  * Default stays appscript — staff behaviour unchanged until ?backend=supabase.
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261206a";
+export var VERSION = "20261206b";
 
 export var PACK_BACKEND_DEFAULT = "appscript";
 export var PACK_BACKEND_LS_KEY = "pk_backend";
@@ -22,6 +22,34 @@ export var SUPABASE_JS_CDN_FALLBACK =
 
 /** Slow fallback poll when Realtime drives box/totals refresh. */
 export var PACKING_SUPABASE_FALLBACK_POLL_MS = 60000;
+/** Debounce client-side totals refreshes after unfiltered boxes events. */
+export var PACKING_TOTALS_DEBOUNCE_MS = 500;
+
+/** Match pack_totals / DB: lower(btrim(from_counter)). */
+export function normalizeCounterKey(s) {
+  return String(s == null ? "" : s)
+    .replace(/^\s+|\s+$/g, "")
+    .toLowerCase();
+}
+
+/**
+ * Whether a postgres_changes payload on public.boxes belongs to counter.
+ * Compares lower/trim of from_counter on new/old row (Realtime filters are case-sensitive).
+ */
+export function totalsEventMatchesCounter(payload, counter) {
+  var want = normalizeCounterKey(counter);
+  if (!want) return false;
+  var row =
+    (payload && payload.new) ||
+    (payload && payload.old) ||
+    (payload && payload.record) ||
+    null;
+  if (!row) return false;
+  var got = normalizeCounterKey(
+    row.from_counter != null ? row.from_counter : row.fromCounter
+  );
+  return !!got && got === want;
+}
 
 export var PACKING_GET_APIS = ["counters", "boxes", "box", "packtotals", "export"];
 export var PACKING_POST_ACTIONS = [
@@ -379,9 +407,12 @@ export async function supabasePackingPost(client, body) {
 
 /**
  * Presence state → peers[] the UI already understands ({deviceId,label,lastSeen}).
+ * Always stamps lastSeen=now: Realtime Presence already drops disconnected peers,
+ * and packingActivePeers' 30s window would flicker idle-but-connected devices.
  */
 export function presenceStateToPeers(state, nowMs) {
   var now = nowMs != null ? Number(nowMs) : Date.now();
+  if (!(now > 0)) now = Date.now();
   var peers = [];
   var seen = Object.create(null);
   var st = state || {};
@@ -396,7 +427,7 @@ export function presenceStateToPeers(state, nowMs) {
       peers.push({
         deviceId: id,
         label: String(p.label || p.name || ""),
-        lastSeen: Number(p.lastSeen || p.online_at || now) || now,
+        lastSeen: now,
       });
     });
   });
@@ -421,6 +452,12 @@ export function createPackingRealtime(client, hooks) {
   var presenceChan = null;
   var curBoxNo = "";
   var curCounter = "";
+  var totalsDebounceTimer = null;
+  var totalsDebounceMs =
+    hooks.totalsDebounceMs != null
+      ? Number(hooks.totalsDebounceMs)
+      : PACKING_TOTALS_DEBOUNCE_MS;
+  if (!(totalsDebounceMs >= 0)) totalsDebounceMs = PACKING_TOTALS_DEBOUNCE_MS;
 
   function safeRemove(ch) {
     if (!ch || !client) return;
@@ -430,6 +467,13 @@ export function createPackingRealtime(client, hooks) {
     } catch (e) {}
   }
 
+  function clearTotalsDebounce() {
+    if (totalsDebounceTimer) {
+      clearTimeout(totalsDebounceTimer);
+      totalsDebounceTimer = null;
+    }
+  }
+
   function stopBox() {
     safeRemove(boxChan);
     boxChan = null;
@@ -437,6 +481,7 @@ export function createPackingRealtime(client, hooks) {
   }
 
   function stopTotals() {
+    clearTotalsDebounce();
     safeRemove(totalsChan);
     totalsChan = null;
     curCounter = "";
@@ -478,13 +523,18 @@ export function createPackingRealtime(client, hooks) {
     return boxChan;
   }
 
+  /**
+   * Subscribe to all boxes changes (no case-sensitive from_counter filter).
+   * Match counter client-side with lower/trim; debounce before onTotalsChange.
+   */
   function startTotals(counter) {
     counter = String(counter || "").trim();
     if (!client || !counter) return null;
     if (counter === curCounter && totalsChan) return totalsChan;
     stopTotals();
     curCounter = counter;
-    var name = "pk-boxes-" + counter.slice(0, 48);
+    var counterKey = normalizeCounterKey(counter);
+    var name = "pk-boxes-totals";
     totalsChan = client
       .channel(name)
       .on(
@@ -493,10 +543,16 @@ export function createPackingRealtime(client, hooks) {
           event: "*",
           schema: "public",
           table: "boxes",
-          filter: "from_counter=eq." + counter,
         },
         function (payload) {
-          if (typeof hooks.onTotalsChange === "function") hooks.onTotalsChange(payload);
+          if (!totalsEventMatchesCounter(payload, counterKey)) return;
+          clearTotalsDebounce();
+          var run = function () {
+            totalsDebounceTimer = null;
+            if (typeof hooks.onTotalsChange === "function") hooks.onTotalsChange(payload);
+          };
+          if (totalsDebounceMs <= 0) run();
+          else totalsDebounceTimer = setTimeout(run, totalsDebounceMs);
         }
       )
       .subscribe();
@@ -596,6 +652,7 @@ var PackingBackend = {
   SUPABASE_JS_CDN: SUPABASE_JS_CDN,
   SUPABASE_JS_CDN_FALLBACK: SUPABASE_JS_CDN_FALLBACK,
   PACKING_SUPABASE_FALLBACK_POLL_MS: PACKING_SUPABASE_FALLBACK_POLL_MS,
+  PACKING_TOTALS_DEBOUNCE_MS: PACKING_TOTALS_DEBOUNCE_MS,
   PACKING_GET_APIS: PACKING_GET_APIS,
   PACKING_POST_ACTIONS: PACKING_POST_ACTIONS,
   normalizePackBackend: normalizePackBackend,
@@ -610,6 +667,8 @@ var PackingBackend = {
   supabaseExport: supabaseExport,
   supabasePackingGet: supabasePackingGet,
   supabasePackingPost: supabasePackingPost,
+  normalizeCounterKey: normalizeCounterKey,
+  totalsEventMatchesCounter: totalsEventMatchesCounter,
   presenceStateToPeers: presenceStateToPeers,
   createPackingRealtime: createPackingRealtime,
   loadSupabaseClient: loadSupabaseClient,
