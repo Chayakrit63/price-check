@@ -4,7 +4,7 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261206b`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
+Client version string: **`20261206c`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
 
 ## Packing backend flag (`PACK_BACKEND`)
 
@@ -12,20 +12,19 @@ Packing API calls can run against either backend:
 
 | mode | meaning |
 |---|---|
-| `appscript` (**default**) | Live Apps Script web app (unchanged staff behaviour) |
-| `supabase` | Supabase RPCs + Realtime (pilot only) |
+| `supabase` (**default**) | Supabase RPCs + Realtime |
+| `appscript` | Live Apps Script (emergency per-phone Sheet fallback) |
 
-Default is always **`appscript`**. The Apps Script server (`app/live/Code.gs`) is not changed by the Supabase pilot.
+Default is **`supabase`** (`PACK_BACKEND_DEFAULT` in `index.html` and `lib/packing-backend.mjs`). **One-line rollback:** set `PACK_BACKEND_DEFAULT = "appscript"`.
 
-### Per-device pilot override
+The Apps Script server (`app/live/Code.gs`) is not changed by this cutover. POS SOH / Stock Count / catalog stay on Apps Script.
 
-1. Open the Packing app on the phone as usual.
-2. Add `?backend=supabase` to the URL once (any other query params can stay).
-3. The choice is stored in `localStorage` key `pk_backend`. Reloads keep Supabase without the param.
-4. A small badge **`DB: Supabase`** appears (top-right) while Supabase mode is active.
-5. **Rollback on that device:** open with `?backend=appscript` (clears the override) or remove `pk_backend` from site data. Badge disappears; packing traffic returns to Apps Script.
+### Per-device override
 
-Non-packing features (Stock Count, POS SOH admin, catalog) always use Apps Script.
+1. Normal open (no param, no stored value) → **supabase** (no badge).
+2. Phones that stored `pk_backend=supabase` during the pilot → still **supabase** (keep working).
+3. **Emergency Sheet fallback on one phone:** open with `?backend=appscript` once. Persists in `localStorage` (`pk_backend`). Badge **`DB: Sheet (fallback)`** shows while that override is active.
+4. **Clear fallback / return to default:** `?backend=supabase` or `?backend=default` (removes `pk_backend`). Badge disappears.
 
 ### Mapped packing calls (supabase mode)
 
@@ -60,12 +59,9 @@ Offline queue / retry / `STALE_VERSION` / `save_id` replay / `opId` idempotency 
 cd product-info && node --test test/*.test.mjs
 ```
 
-## Pilot checklist (phone)
+## Cutover / rollback
 
-1. Confirm default open (no param) still shows **no** “DB: Supabase” badge and packing saves to Apps Script.
-2. Open `…/product-info/?backend=supabase` on two test phones.
-3. Confirm badge **DB: Supabase**.
-4. Create a **TEST** PK, scan a few lines, save, reopen on the second phone (Realtime / presence).
-5. Cancel / soft-delete a test box; confirm list updates.
-6. Rollback: `?backend=appscript` — badge gone; new work goes to Apps Script again.
-7. Do **not** flip the code default to supabase without an explicit OK (and a final delta import).
+1. After merge, open Packing with no param — no badge; packing uses Supabase.
+2. If one phone needs the Sheet: `?backend=appscript` → badge **DB: Sheet (fallback)**.
+3. Clear that phone: `?backend=default` (or `?backend=supabase`).
+4. Global rollback (all devices): set `PACK_BACKEND_DEFAULT = "appscript"` and ship a client bump (or use the per-phone override until then).
