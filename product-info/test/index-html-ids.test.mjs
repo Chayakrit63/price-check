@@ -50,7 +50,7 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /packingPresenceShouldSend|pkMaybeSendPresence/);
   assert.match(HTML, /PACKING_FLUSH_DEBOUNCE_MS|pkFlushDebounceMs/);
   assert.doesNotMatch(HTML, /setInterval\(function\(\)\{\s*if\(!pkPackBoxActive/);
-  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261206c/);
+  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261206d/);
   assert.match(HTML, /PACK_BACKEND_DEFAULT="supabase"/);
   assert.match(HTML, /var PACK_BACKEND=PACK_BACKEND_DEFAULT/);
   assert.match(HTML, /pk-backend-badge/);
@@ -59,6 +59,13 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /pkEnsureSupabase|pkIsSupabaseBackend/);
   assert.match(HTML, /PACKING_SUPABASE_FALLBACK_POLL_MS/);
   assert.match(HTML, /fromUrl==="supabase"\|\|raw==="default"/);
+  // Unobtrusive version label (reads APP_VER; backend from PACK_BACKEND)
+  assert.match(HTML, /id="app-ver-label"/);
+  assert.match(HTML, /class="app-ver-label"/);
+  assert.match(HTML, /pointer-events:\s*none/);
+  assert.match(HTML, /"v"\+APP_VER\+" · "/);
+  assert.match(HTML, /PACK_BACKEND==="appscript"\?"Sheet":"Supabase"/);
+  assert.match(HTML, /@media print\{[^}]*\.app-ver-label/);
   // Realtime must start after NEW box gets a boxNo (pkStartPackPoll ran with empty no)
   assert.match(
     HTML,
@@ -190,7 +197,7 @@ test("index.html: Kilian 054 + Prestige HQ pinned as Packing From (not Stock Cou
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261206c"/);
+  assert.match(HTML, /APP_VER="20261206d"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);

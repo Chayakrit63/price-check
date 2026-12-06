@@ -425,7 +425,9 @@ body.typing .tabbar{display:none}
 .pk-peer.sync{background:#f3faf4;border-color:#b7d7be;color:#2e7d32}
 .pk-backend-badge{display:none;position:fixed;top:10px;right:10px;z-index:60;padding:4px 9px;border-radius:8px;background:#0f3d4c;color:#e8f6fa;font:600 11px Prompt,system-ui,sans-serif;letter-spacing:.02em;box-shadow:0 1px 4px rgba(0,0,0,.18);pointer-events:none}
 .pk-backend-badge.show{display:block}
-@media print{.pk-backend-badge{display:none!important}}
+/* Above tabbar, bottom-left — clears phone tab bar; not top-right (#pk-backend-badge) */
+.app-ver-label{position:fixed;left:10px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:40;max-width:48vw;font:400 10.5px Prompt,system-ui,sans-serif;color:#b5a596;letter-spacing:.01em;line-height:1.2;pointer-events:none;user-select:none;white-space:nowrap;opacity:.85}
+@media print{.pk-backend-badge,.app-ver-label{display:none!important}}
 .pk-unsync{font:400 11.5px Prompt;color:#9a5b00;margin-left:6px}
 .soh-preview{width:100%;border-collapse:collapse;font:400 12.5px Prompt;margin-top:8px}
 .soh-preview th,.soh-preview td{border-bottom:1px solid #f1e3cf;padding:6px 8px;text-align:left}
@@ -562,6 +564,7 @@ body.typing .tabbar{display:none}
 <body>
 <div class="top"><div class="b">Prestige</div><div class="t">ITEM MASTER</div></div>
 <div id="pk-backend-badge" class="pk-backend-badge" aria-live="polite"></div>
+<div id="app-ver-label" class="app-ver-label" aria-hidden="true"></div>
 
 <div class="pk-h hidden" id="pk-head">
   <div class="row1">
@@ -894,13 +897,13 @@ body.typing .tabbar{display:none}
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261206c"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261206c"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261206c"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261206c"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261206c"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261206d"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261206d"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261206d"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261206d"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261206d"></script>
 <script>
-var APP_VER="20261206c";
+var APP_VER="20261206d";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -979,8 +982,15 @@ var pkSbSyncDirty=false;
       el.textContent="";el.classList.remove("show");
     }
   }
-  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",paintBadge);
-  else paintBadge();
+  function paintVerLabel(){
+    var el=$("app-ver-label"); if(!el) return;
+    // Reuse PACK_BACKEND (same as PackingBackend / pk_backend) — do not re-resolve
+    var be=PACK_BACKEND==="appscript"?"Sheet":"Supabase";
+    el.textContent="v"+APP_VER+" · "+be;
+  }
+  function paintChrome(){paintBadge();paintVerLabel();}
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",paintChrome);
+  else paintChrome();
 })();
 function pkIsSupabaseBackend(){return PACK_BACKEND==="supabase";}
 function pkEnsureSupabase(){
