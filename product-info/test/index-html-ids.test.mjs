@@ -50,7 +50,7 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /packingPresenceShouldSend|pkMaybeSendPresence/);
   assert.match(HTML, /PACKING_FLUSH_DEBOUNCE_MS|pkFlushDebounceMs/);
   assert.doesNotMatch(HTML, /setInterval\(function\(\)\{\s*if\(!pkPackBoxActive/);
-  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261206e/);
+  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261206f/);
   assert.match(HTML, /PACK_BACKEND_DEFAULT="supabase"/);
   assert.match(HTML, /var PACK_BACKEND=PACK_BACKEND_DEFAULT/);
   assert.match(HTML, /pk-backend-badge/);
@@ -75,7 +75,7 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /function stopCam\(\)\{[\s\S]*?catch\(e\)/);
   assert.match(HTML, /function setTab\(t,noShow\)\{[\s\S]*?try\{[\s\S]*?camWanted/);
   assert.match(HTML, /SC\.view==="home"[\s\S]*?stopCam\(\)/);
-  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261206e/);
+  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261206f/);
   // Packing editor: back to main keeps draft; dark detail cards
   assert.match(HTML, /id="h-back"/);
   assert.match(HTML, /กลับหน้าหลัก · Back/);
@@ -202,11 +202,20 @@ test("index.html: Stock Count NIM rows use shared net key helpers for แก้/
   assert.match(HTML, /Missing row code/);
 });
 
-test("index.html: Kilian 054 + Prestige HQ pinned as Packing From (not Stock Count list)", () => {
+test("index.html: MM HOLIDAY + Kilian 054 + Prestige HQ pinned as Packing From (not Stock Count list)", () => {
+  const mm =
+    "MM HOLIDAY Animation at Fashion Hall Siam Paragon : 060 28 Nov - 6 Dec 2026";
   assert.match(
     HTML,
-    /var PK_PINNED_FROM=\[\s*"Kilian Paris Cocktail & Festive Pop-up : 054 at Thara Hall, ICONSIAM \(4-11 Dec 26\)",\s*"PRESTIGE PRODUCTS : 001"\s*\]/
+    new RegExp(
+      String.raw`var PK_PINNED_FROM=\[\s*"` +
+        mm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") +
+        String.raw`",\s*"Kilian Paris Cocktail & Festive Pop-up : 054 at Thara Hall, ICONSIAM \(4-11 Dec 26\)",\s*"PRESTIGE PRODUCTS : 001"\s*\]`
+    )
   );
+  assert.match(HTML, /var PK_CLOSED_FROM=\["FM x GD POPUP at Fashion Hall, Siam Paragon 12-22 NOV 2026"\]/);
+  // Closed list is exact-match only — MM HOLIDAY must not equal the closed FM name
+  assert.notEqual(mm.toLowerCase().trim(), "fm x gd popup at fashion hall, siam paragon 12-22 nov 2026");
   // Stock Count datalist stays counters-only (no PK_PINNED_FROM merge on sc-ctr-list)
   assert.match(
     HTML,
@@ -222,7 +231,7 @@ test("index.html: Kilian 054 + Prestige HQ pinned as Packing From (not Stock Cou
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261206e"/);
+  assert.match(HTML, /APP_VER="20261206f"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);

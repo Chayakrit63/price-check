@@ -1115,13 +1115,13 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261206e"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261206e"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261206e"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261206e"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261206e"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261206f"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261206f"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261206f"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261206f"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261206f"></script>
 <script>
-var APP_VER="20261206e";
+var APP_VER="20261206f";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -2607,6 +2607,7 @@ var pkUndo=null, pkLastAddSku="", pkLastAddAt=0, pkSaveFail=false;
 var SHIP_PRESETS=["Pullback to Warehouse","Pullback to Office"];
 /** Always-first Packing From / Import SOH / Counter check sources (not on Counters sheet). */
 var PK_PINNED_FROM=[
+  "MM HOLIDAY Animation at Fashion Hall Siam Paragon : 060 28 Nov - 6 Dec 2026",
   "Kilian Paris Cocktail & Festive Pop-up : 054 at Thara Hall, ICONSIAM (4-11 Dec 26)",
   "PRESTIGE PRODUCTS : 001"
 ];
