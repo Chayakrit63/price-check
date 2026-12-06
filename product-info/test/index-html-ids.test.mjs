@@ -66,6 +66,13 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /"v"\+APP_VER\+" · "/);
   assert.match(HTML, /PACK_BACKEND==="appscript"\?"Sheet":"Supabase"/);
   assert.match(HTML, /@media print\{[^}]*\.app-ver-label/);
+  // Dark theme toggle + early apply + print stays light
+  assert.match(HTML, /localStorage\.getItem\("pi_theme"\)/);
+  assert.match(HTML, /id="theme-tog"/);
+  assert.match(HTML, /function piToggleTheme\(/);
+  assert.match(HTML, /html\[data-theme="dark"\]/);
+  assert.match(HTML, /@media print\{[\s\S]*data-theme="dark"[\s\S]*background:#fff/);
+  assert.match(HTML, /class="txt-muted"/);
   // Realtime must start after NEW box gets a boxNo (pkStartPackPoll ran with empty no)
   assert.match(
     HTML,

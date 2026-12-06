@@ -53,6 +53,10 @@ Config (public publishable key only — never a `service_role` / secret key):
 
 Offline queue / retry / `STALE_VERSION` / `save_id` replay / `opId` idempotency behave the same in both modes.
 
+## Theme (light / dark)
+
+Default is **light**. Tap the moon/sun control (top-left of the Prestige header) to toggle. Choice is stored in `localStorage` key `pi_theme` (`light` | `dark`) and applied in `<head>` before first paint. Print / packing labels stay light.
+
 ## Tests
 
 ```bash
