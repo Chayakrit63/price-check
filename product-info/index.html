@@ -423,6 +423,9 @@ body.typing .tabbar{display:none}
 .pk-peer{display:none;margin:6px 18px 0;padding:8px 12px;border-radius:10px;background:#fff6e8;border:1px solid #e8c48a;color:#9a5b00;font:500 12.5px Prompt;line-height:1.35}
 .pk-peer.show{display:block}
 .pk-peer.sync{background:#f3faf4;border-color:#b7d7be;color:#2e7d32}
+.pk-backend-badge{display:none;position:fixed;top:10px;right:10px;z-index:60;padding:4px 9px;border-radius:8px;background:#0f3d4c;color:#e8f6fa;font:600 11px Prompt,system-ui,sans-serif;letter-spacing:.02em;box-shadow:0 1px 4px rgba(0,0,0,.18);pointer-events:none}
+.pk-backend-badge.show{display:block}
+@media print{.pk-backend-badge{display:none!important}}
 .pk-unsync{font:400 11.5px Prompt;color:#9a5b00;margin-left:6px}
 .soh-preview{width:100%;border-collapse:collapse;font:400 12.5px Prompt;margin-top:8px}
 .soh-preview th,.soh-preview td{border-bottom:1px solid #f1e3cf;padding:6px 8px;text-align:left}
@@ -558,6 +561,7 @@ body.typing .tabbar{display:none}
 </head>
 <body>
 <div class="top"><div class="b">Prestige</div><div class="t">ITEM MASTER</div></div>
+<div id="pk-backend-badge" class="pk-backend-badge" aria-live="polite"></div>
 
 <div class="pk-h hidden" id="pk-head">
   <div class="row1">
@@ -889,13 +893,14 @@ body.typing .tabbar{display:none}
 <style id="page-size">@page{size:A5 portrait;margin:8mm}</style>
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261204d"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261204d"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261204d"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261204d"></script>
+<!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
+<script type="module" src="lib/catalog-core.mjs?v=20261206a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261206a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261206a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261206a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261206a"></script>
 <script>
-var APP_VER="20261204d";
+var APP_VER="20261206a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -933,6 +938,92 @@ function pkStaleCoreHtml(btnId){
   return '<div class="ctr-check-err">แอปเป็นเวอร์ชันเก่า — แตะเพื่อโหลดใหม่<br><button type="button" class="btn" id="'+(btnId||"pk-core-reload")+'">โหลดใหม่ · Reload</button></div>';
 }
 var API="https://script.google.com/macros/s/AKfycbwk305ikcfnVjLh4JbCRdgKUZI2W5FDYt0rxt1aQqF0IhrQgtLKO_3Ggg5gXePFEg/exec";
+/* Packing backend: default appscript. Pilot: ?backend=supabase (persists); ?backend=appscript clears.
+   Resolved inline (module PackingBackend loads deferred) — keep in sync with lib/packing-backend.mjs. */
+var PACK_BACKEND="appscript";
+var pkSbClient=null;
+var pkSbReady=null;
+var pkSbRealtime=null;
+var pkSbPeers=[];
+(function pkInitBackendFlag(){
+  var KEY="pk_backend";
+  function norm(raw){
+    var s=String(raw==null?"":raw).trim().toLowerCase();
+    if(s==="supabase") return "supabase";
+    if(s==="appscript"||s==="appsscript"||s==="gas") return "appscript";
+    return null;
+  }
+  var fromUrl=norm(new URLSearchParams(location.search).get("backend"));
+  if(fromUrl==="supabase"){
+    try{localStorage.setItem(KEY,"supabase");}catch(e){}
+    PACK_BACKEND="supabase";
+  }else if(fromUrl==="appscript"){
+    try{localStorage.removeItem(KEY);}catch(e){}
+    PACK_BACKEND="appscript";
+  }else{
+    var stored=null;
+    try{stored=norm(localStorage.getItem(KEY));}catch(e){}
+    PACK_BACKEND=stored==="supabase"?"supabase":"appscript";
+  }
+  function paintBadge(){
+    var el=$("pk-backend-badge"); if(!el) return;
+    if(PACK_BACKEND==="supabase"){el.textContent="DB: Supabase";el.classList.add("show");}
+    else{el.textContent="";el.classList.remove("show");}
+  }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",paintBadge);
+  else paintBadge();
+})();
+function pkIsSupabaseBackend(){return PACK_BACKEND==="supabase";}
+function pkEnsureSupabase(){
+  if(!pkIsSupabaseBackend()) return Promise.resolve(null);
+  if(pkSbClient) return Promise.resolve(pkSbClient);
+  if(pkSbReady) return pkSbReady;
+  function start(){
+    var PB=window.PackingBackend;
+    if(!PB||!PB.loadSupabaseClient) return Promise.reject(new Error("PackingBackend missing"));
+    return PB.loadSupabaseClient({loadScript:loadScript}).then(function(client){
+      pkSbClient=client;
+      pkSbRealtime=PB.createPackingRealtime(client,{
+        onBoxChange:function(){ pkPullBoxSync(true); },
+        onTotalsChange:function(){
+          var b=curBox();
+          if(b&&b.from) pkFetchCounterPacked(b.from,b.boxNo||"",true).then(function(){pkRefreshCounterPackedUi();}).catch(function(){});
+        },
+        onPeers:function(peers){
+          pkSbPeers=peers||[];
+          var b=curBox();
+          if(b&&b.boxNo){ b.peers=pkSbPeers; pkUpdatePeerBanner(); }
+        }
+      });
+      return client;
+    });
+  }
+  pkSbReady=new Promise(function(resolve,reject){
+    var tries=0;
+    function waitMod(){
+      if(window.PackingBackend&&PackingBackend.loadSupabaseClient){
+        start().then(resolve,function(err){pkSbReady=null;reject(err);});
+        return;
+      }
+      if(++tries>80){pkSbReady=null;reject(new Error("PackingBackend missing"));return;}
+      setTimeout(waitMod,25);
+    }
+    waitMod();
+  });
+  return pkSbReady;
+}
+function pkSyncSupabaseRealtime(){
+  if(!pkIsSupabaseBackend()||!pkSbRealtime) return;
+  var b=curBox();
+  if(!b||!b.boxNo||!pkPackBoxActive()){
+    pkSbRealtime.stopAll();
+    return;
+  }
+  pkSbRealtime.startBox(b.boxNo);
+  if(b.from) pkSbRealtime.startTotals(b.from);
+  else pkSbRealtime.stopTotals();
+  pkSbRealtime.startPresence(b.boxNo,{deviceId:pkDeviceId(),label:packedByName()});
+}
 var STORE="productInfo.catalog.v1";
 var camOk=false;
 var camPaused=false;
@@ -2609,6 +2700,14 @@ function pkMaybeSendPresence(){
   if(!ok) return;
   var no=b.boxNo;
   PK_DELTA.lastPresenceMs=Date.now();
+  if(pkIsSupabaseBackend()){
+    if(pkSbRealtime) pkSbRealtime.trackPresence({deviceId:pkDeviceId(),label:packedByName()});
+    if(curBox()&&pkSameBoxNo(curBox().boxNo, no)){
+      curBox().peers=pkSbPeers.slice();
+      pkUpdatePeerBanner();
+    }
+    return;
+  }
   apiPost({action:"packpresence", boxNo:no, deviceId:pkDeviceId(), label:packedByName()}).then(function(res){
     // packpresence returns {ok,peers} only — never touch rev
     if(res&&res.ok&&curBox()&&pkSameBoxNo(curBox().boxNo, no)){
@@ -2617,11 +2716,14 @@ function pkMaybeSendPresence(){
     }
   }).catch(function(){});
 }
-function pkPullBoxSync(){
+function pkPullBoxSync(force){
   var b=curBox();
-  var should=window.CatalogCore&&CatalogCore.packingPollShouldRun
-    ? CatalogCore.packingPollShouldRun(pkPollOpts())
-    : !!(b&&b.boxNo&&pkPackBoxActive()&&!document.hidden&&!pkSaving&&!PK_DELTA.flushing&&!PK_DELTA.pollInFlight);
+  var opts=pkPollOpts({pollInFlight: force ? false : !!PK_DELTA.pollInFlight});
+  var should=force
+    ? !!(b&&b.boxNo&&pkPackBoxActive()&&!pkSaving&&!PK_DELTA.flushing&&!PK_DELTA.pollInFlight)
+    : (window.CatalogCore&&CatalogCore.packingPollShouldRun
+      ? CatalogCore.packingPollShouldRun(opts)
+      : !!(b&&b.boxNo&&pkPackBoxActive()&&!document.hidden&&!pkSaving&&!PK_DELTA.flushing&&!PK_DELTA.pollInFlight));
   if(!should) return Promise.resolve(null);
   var no=b.boxNo;
   var t0=Date.now();
@@ -2632,7 +2734,8 @@ function pkPullBoxSync(){
     var box=pkNormalizeServerBox(res)||res.box;
     if(!box) return {ok:true};
     // Peers may update even when we skip line adopt (v6 / older rev)
-    if(box.peers) curBox().peers=box.peers;
+    if(pkIsSupabaseBackend()) curBox().peers=pkSbPeers.slice();
+    else if(box.peers) curBox().peers=box.peers;
     pkApplyServerBox(curBox(), box, true);
     pkUpdatePeerBanner();
     return {ok:true};
@@ -2644,17 +2747,30 @@ function pkPullBoxSync(){
     PK_DELTA.pollInFlight=false;
     var dur=Date.now()-t0;
     var errored=parts.some(function(p){return p&&p.error;});
-    var next=window.CatalogCore&&CatalogCore.packingPollNextIntervalMs
-      ? CatalogCore.packingPollNextIntervalMs(PK_DELTA.pollIntervalMs, dur, errored)
-      : 20000;
+    var next;
+    if(pkIsSupabaseBackend()){
+      next=window.PackingBackend&&PackingBackend.PACKING_SUPABASE_FALLBACK_POLL_MS
+        ? Number(PackingBackend.PACKING_SUPABASE_FALLBACK_POLL_MS)||60000
+        : 60000;
+    }else{
+      next=window.CatalogCore&&CatalogCore.packingPollNextIntervalMs
+        ? CatalogCore.packingPollNextIntervalMs(PK_DELTA.pollIntervalMs, dur, errored)
+        : 20000;
+    }
     PK_DELTA.pollIntervalMs=next;
     pkMaybeSendPresence();
     return {durationMs:dur, errored:errored, nextIntervalMs:next};
   }).catch(function(){
     PK_DELTA.pollInFlight=false;
-    PK_DELTA.pollIntervalMs=window.CatalogCore&&CatalogCore.packingPollNextIntervalMs
-      ? CatalogCore.packingPollNextIntervalMs(PK_DELTA.pollIntervalMs, null, true)
-      : Math.min(60000, (PK_DELTA.pollIntervalMs||20000)*2);
+    if(pkIsSupabaseBackend()){
+      PK_DELTA.pollIntervalMs=window.PackingBackend&&PackingBackend.PACKING_SUPABASE_FALLBACK_POLL_MS
+        ? Number(PackingBackend.PACKING_SUPABASE_FALLBACK_POLL_MS)||60000
+        : 60000;
+    }else{
+      PK_DELTA.pollIntervalMs=window.CatalogCore&&CatalogCore.packingPollNextIntervalMs
+        ? CatalogCore.packingPollNextIntervalMs(PK_DELTA.pollIntervalMs, null, true)
+        : Math.min(60000, (PK_DELTA.pollIntervalMs||20000)*2);
+    }
     return null;
   });
 }
@@ -2662,8 +2778,14 @@ function pkSchedulePackPoll(){
   if(PK_DELTA.pollTimer){clearTimeout(PK_DELTA.pollTimer);PK_DELTA.pollTimer=null;}
   if(!pkPackBoxActive()) return;
   var delay=Number(PK_DELTA.pollIntervalMs)||20000;
-  if(window.CatalogCore&&CatalogCore.PACKING_POLL_INTERVAL_MS&&!(PK_DELTA.pollIntervalMs>0))
+  if(pkIsSupabaseBackend()){
+    delay=window.PackingBackend&&PackingBackend.PACKING_SUPABASE_FALLBACK_POLL_MS
+      ? Number(PackingBackend.PACKING_SUPABASE_FALLBACK_POLL_MS)||60000
+      : 60000;
+    PK_DELTA.pollIntervalMs=delay;
+  }else if(window.CatalogCore&&CatalogCore.PACKING_POLL_INTERVAL_MS&&!(PK_DELTA.pollIntervalMs>0)){
     delay=Number(CatalogCore.PACKING_POLL_INTERVAL_MS)||20000;
+  }
   PK_DELTA.pollTimer=setTimeout(function(){
     PK_DELTA.pollTimer=null;
     if(!pkPackBoxActive()) return;
@@ -2687,6 +2809,20 @@ function pkSchedulePresence(){
 function pkStartPackPoll(){
   pkStopPackPoll();
   pkNoteUserAct();
+  if(pkIsSupabaseBackend()){
+    PK_DELTA.pollIntervalMs=window.PackingBackend&&PackingBackend.PACKING_SUPABASE_FALLBACK_POLL_MS
+      ? Number(PackingBackend.PACKING_SUPABASE_FALLBACK_POLL_MS)||60000
+      : 60000;
+    pkEnsureSupabase().then(function(){
+      pkSyncSupabaseRealtime();
+      pkSchedulePackPoll();
+      pkSchedulePresence();
+    }).catch(function(){
+      pkSchedulePackPoll();
+      pkSchedulePresence();
+    });
+    return;
+  }
   PK_DELTA.pollIntervalMs=window.CatalogCore&&CatalogCore.PACKING_POLL_INTERVAL_MS
     ? Number(CatalogCore.PACKING_POLL_INTERVAL_MS)||20000
     : 20000;
@@ -2697,6 +2833,7 @@ function pkStopPackPoll(){
   if(PK_DELTA.pollTimer){clearTimeout(PK_DELTA.pollTimer);PK_DELTA.pollTimer=null;}
   if(PK_DELTA.presenceTimer){clearTimeout(PK_DELTA.presenceTimer);PK_DELTA.presenceTimer=null;}
   PK_DELTA.pollInFlight=false;
+  if(pkSbRealtime) pkSbRealtime.stopAll();
 }
 function pkSaveStatusText(b){
   if(pkSaving){
@@ -2895,8 +3032,20 @@ function jsonpGet(url){
     document.head.appendChild(s);
   });
 }
+function pkPackingApisKnown(apiOrAction, kind){
+  var list=kind==="post"
+    ? ["newbox","savebox","appendpackops","cancelbox","deletebox","packpresence","export"]
+    : ["counters","boxes","box","packtotals","export"];
+  return list.indexOf(String(apiOrAction||"").trim())>=0;
+}
 function apiGet(params, extra){
   if(typeof params==="string"){ extra=extra||{}; extra.api=params; params=extra; }
+  if(pkIsSupabaseBackend()&&pkPackingApisKnown(params.api,"get")){
+    return pkEnsureSupabase().then(function(client){
+      var PB=window.PackingBackend;
+      return withTimeout(PB.supabasePackingGet(client, params),25000);
+    });
+  }
   var qs=Object.keys(params).map(function(k){return encodeURIComponent(k)+"="+encodeURIComponent(params[k]==null?"":params[k]);}).join("&");
   var url=API+"?"+qs;
   return withTimeout(fetch(url,{cache:"no-store",redirect:"follow"}).then(function(r){if(!r.ok) throw new Error("http "+r.status);return r.json();}),25000)
@@ -2907,6 +3056,16 @@ function apiPost(body, opts){
   opts=opts||{};
   var ms=opts.timeoutMs!=null?Number(opts.timeoutMs):30000;
   if(!(ms>0)) ms=30000;
+  if(pkIsSupabaseBackend()&&pkPackingApisKnown(body&&body.action,"post")){
+    if(body.action==="packpresence"){
+      if(pkSbRealtime) pkSbRealtime.trackPresence({deviceId:body.deviceId||pkDeviceId(),label:body.label||packedByName()});
+      return Promise.resolve({ok:true,peers:pkSbPeers.slice()});
+    }
+    return pkEnsureSupabase().then(function(client){
+      var PB=window.PackingBackend;
+      return withTimeout(PB.supabasePackingPost(client, body),ms);
+    });
+  }
   return withTimeout(fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),redirect:"follow",cache:"no-store"})
     .then(function(r){if(!r.ok) throw new Error("http "+r.status);return r.json();}),ms);
 }

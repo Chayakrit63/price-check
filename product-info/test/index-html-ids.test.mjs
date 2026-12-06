@@ -50,6 +50,12 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /packingPresenceShouldSend|pkMaybeSendPresence/);
   assert.match(HTML, /PACKING_FLUSH_DEBOUNCE_MS|pkFlushDebounceMs/);
   assert.doesNotMatch(HTML, /setInterval\(function\(\)\{\s*if\(!pkPackBoxActive/);
+  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261206a/);
+  assert.match(HTML, /PACK_BACKEND="appscript"/);
+  assert.match(HTML, /pk-backend-badge/);
+  assert.match(HTML, /DB: Supabase/);
+  assert.match(HTML, /pkEnsureSupabase|pkIsSupabaseBackend/);
+  assert.match(HTML, /PACKING_SUPABASE_FALLBACK_POLL_MS/);
 });
 
 test("index.html: no duplicate DOM ids that would collide in one sheet", () => {
@@ -166,7 +172,7 @@ test("index.html: Kilian 054 + Prestige HQ pinned as Packing From (not Stock Cou
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261204d"/);
+  assert.match(HTML, /APP_VER="20261206a"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
