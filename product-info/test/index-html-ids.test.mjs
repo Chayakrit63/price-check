@@ -50,12 +50,15 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /packingPresenceShouldSend|pkMaybeSendPresence/);
   assert.match(HTML, /PACKING_FLUSH_DEBOUNCE_MS|pkFlushDebounceMs/);
   assert.doesNotMatch(HTML, /setInterval\(function\(\)\{\s*if\(!pkPackBoxActive/);
-  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261206b/);
-  assert.match(HTML, /PACK_BACKEND="appscript"/);
+  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261206c/);
+  assert.match(HTML, /PACK_BACKEND_DEFAULT="supabase"/);
+  assert.match(HTML, /var PACK_BACKEND=PACK_BACKEND_DEFAULT/);
   assert.match(HTML, /pk-backend-badge/);
-  assert.match(HTML, /DB: Supabase/);
+  assert.match(HTML, /DB: Sheet \(fallback\)/);
+  assert.doesNotMatch(HTML, /DB: Supabase/);
   assert.match(HTML, /pkEnsureSupabase|pkIsSupabaseBackend/);
   assert.match(HTML, /PACKING_SUPABASE_FALLBACK_POLL_MS/);
+  assert.match(HTML, /fromUrl==="supabase"\|\|raw==="default"/);
   // Realtime must start after NEW box gets a boxNo (pkStartPackPoll ran with empty no)
   assert.match(
     HTML,
@@ -187,7 +190,7 @@ test("index.html: Kilian 054 + Prestige HQ pinned as Packing From (not Stock Cou
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261206b"/);
+  assert.match(HTML, /APP_VER="20261206c"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
