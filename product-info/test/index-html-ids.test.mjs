@@ -59,12 +59,17 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /pkEnsureSupabase|pkIsSupabaseBackend/);
   assert.match(HTML, /PACKING_SUPABASE_FALLBACK_POLL_MS/);
   assert.match(HTML, /fromUrl==="supabase"\|\|raw==="default"/);
-  // Unobtrusive version label (reads APP_VER; backend from PACK_BACKEND)
+  // Version label in red header (not fixed over scrolling cards)
   assert.match(HTML, /id="app-ver-label"/);
-  assert.match(HTML, /class="app-ver-label"/);
-  assert.match(HTML, /pointer-events:\s*none/);
+  assert.match(HTML, /class="top-meta"/);
+  assert.match(HTML, /top-meta[\s\S]*?app-ver-label/);
+  assert.doesNotMatch(HTML, /\.app-ver-label\{[^}]*position:\s*fixed/);
   assert.match(HTML, /"v"\+APP_VER\+" · "/);
   assert.match(HTML, /PACK_BACKEND==="appscript"\?"Sheet":"Supabase"/);
+  assert.match(HTML, /top-meta\.has-badge \.app-ver-label/);
+  assert.match(HTML, /\.bx-no\{[^}]*white-space:\s*nowrap/);
+  assert.match(HTML, /\.bx-t\{[^}]*flex-wrap:\s*wrap/);
+  assert.match(HTML, /refresh\.busy/);
   assert.match(HTML, /@media print\{[^}]*\.app-ver-label/);
   // Dark theme toggle + early apply + print stays light
   assert.match(HTML, /localStorage\.getItem\("pi_theme"\)/);

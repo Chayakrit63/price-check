@@ -82,6 +82,8 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .refresh{background:none;border:0;color:#8b0f14;font:300 12.5px Prompt;cursor:pointer;padding:4px 10px;border-radius:20px}
 .refresh:active{background:#f1e3cf}
 .refresh:disabled{opacity:.45;cursor:default}
+/* Updating: keep full opacity so “กำลังอัปเดต…” stays ≥4.5:1 in both themes */
+.refresh.busy,.refresh.busy:disabled{opacity:1;color:#8b0f14;cursor:default}
 .ask{margin-top:22px;color:#8b0f14;font-size:15.5px;line-height:1.55;font-weight:400}
 .ask i{display:block;font-family:"Cormorant Garamond",serif;font-style:italic;font-size:18px;color:#5a3a30;margin-top:4px}
 .card{margin:22px;background:#fffdf9;border:1px solid #e3cfae;border-radius:22px;padding:24px 22px;text-align:center}
@@ -340,8 +342,9 @@ body.typing .tabbar{display:none}
 .bx-main{flex:1;min-width:0;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer;font:inherit;color:inherit}
 .bx-check{flex:none;width:22px;height:22px;margin:3px 0 0;accent-color:#8b0f14}
 .bx-del{flex:none;background:#fff;border:1px solid #efc4c4;color:#a3161c;border-radius:10px;padding:6px 9px;font:400 12.5px Prompt;cursor:pointer;white-space:nowrap;min-height:34px;min-width:44px}
-.bx-t{display:flex;align-items:center;gap:8px}
-.bx-no{flex:1;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:#8b0f14;font-size:15px}
+.bx-t{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.bx-no{flex:1 1 100%;min-width:0;max-width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:#8b0f14;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal}
+.bx-t .chip,.bx-of{flex:0 0 auto}
 .bx-s{margin-top:3px;font-size:13.5px;word-break:break-word}
 .bx-m{margin-top:2px;font-size:11.5px;color:#9a8670;font-weight:300}
 .pk-sel{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 10px;flex-wrap:wrap}
@@ -425,15 +428,17 @@ body.typing .tabbar{display:none}
 .pk-peer{display:none;margin:6px 18px 0;padding:8px 12px;border-radius:10px;background:#fff6e8;border:1px solid #e8c48a;color:#9a5b00;font:500 12.5px Prompt;line-height:1.35}
 .pk-peer.show{display:block}
 .pk-peer.sync{background:#f3faf4;border-color:#b7d7be;color:#2e7d32}
-.pk-backend-badge{display:none;position:fixed;top:10px;right:10px;z-index:60;padding:4px 9px;border-radius:8px;background:#0f3d4c;color:#e8f6fa;font:600 11px Prompt,system-ui,sans-serif;letter-spacing:.02em;box-shadow:0 1px 4px rgba(0,0,0,.18);pointer-events:none}
+/* Header chrome: theme left, version/badge right (cream on burgundy ≥4.5:1). Badge replaces ver when shown. */
+.top{position:relative}
+.top-meta{position:absolute;right:10px;top:max(16px,calc(env(safe-area-inset-top) + 4px));z-index:5;max-width:46vw;text-align:right;pointer-events:none}
+.app-ver-label{display:block;font:500 10.5px Prompt,system-ui,sans-serif;color:#f1e3cf;letter-spacing:.02em;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;user-select:none}
+.pk-backend-badge{display:none;font:600 10.5px Prompt,system-ui,sans-serif;color:#f1e3cf;letter-spacing:.02em;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;padding:0;border:0;background:none;box-shadow:none;border-radius:0}
 .pk-backend-badge.show{display:block}
-/* Above tabbar, bottom-left — clears phone tab bar; not top-right (#pk-backend-badge) */
-.app-ver-label{position:fixed;left:10px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:40;max-width:48vw;font:400 10.5px Prompt,system-ui,sans-serif;color:#8a7868;letter-spacing:.01em;line-height:1.2;pointer-events:none;user-select:none;white-space:nowrap}
+.top-meta.has-badge .app-ver-label{display:none}
 .theme-tog{position:absolute;left:10px;top:max(14px,env(safe-area-inset-top));z-index:5;width:40px;height:40px;border-radius:12px;border:1px solid rgba(241,227,207,.45);background:rgba(0,0,0,.18);color:#f1e3cf;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;-webkit-tap-highlight-color:transparent}
 .theme-tog:active{background:rgba(0,0,0,.28)}
-.top{position:relative}
 .txt-muted{color:#9a8670}
-@media print{.pk-backend-badge,.app-ver-label,.theme-tog{display:none!important}}
+@media print{.pk-backend-badge,.app-ver-label,.theme-tog,.top-meta{display:none!important}}
 .pk-unsync{font:400 11.5px Prompt;color:#9a5b00;margin-left:6px}
 .soh-preview{width:100%;border-collapse:collapse;font:400 12.5px Prompt;margin-top:8px}
 .soh-preview th,.soh-preview td{border-bottom:1px solid #f1e3cf;padding:6px 8px;text-align:left}
@@ -564,7 +569,8 @@ html[data-theme="dark"] body{background:#161311;color:#f3ebe4}
 html[data-theme="dark"] .txt-muted{color:#cbb9a8}
 html[data-theme="dark"] .top{background:#6e0c10;color:#f8eee4}
 html[data-theme="dark"] .theme-tog{border-color:rgba(248,238,228,.4);background:rgba(0,0,0,.28);color:#f8eee4}
-html[data-theme="dark"] .app-ver-label{color:#cbb9a8}
+html[data-theme="dark"] .app-ver-label,html[data-theme="dark"] .pk-backend-badge{color:#f1e3cf}
+html[data-theme="dark"] .refresh.busy,html[data-theme="dark"] .refresh.busy:disabled{color:#f0c0c0;opacity:1}
 html[data-theme="dark"] .or{color:#f0a8a8}
 html[data-theme="dark"] .in input,html[data-theme="dark"] .qi,html[data-theme="dark"] .qb,
 html[data-theme="dark"] input[type="text"],html[data-theme="dark"] input[type="search"],
@@ -700,7 +706,6 @@ html[data-theme="dark"] .fl2 input,html[data-theme="dark"] .fl2 select,html[data
 }
 html[data-theme="dark"] .fl2 i{color:#cbb9a8}
 html[data-theme="dark"] .pk-sum-soh .pk-sum-big{background:#3d3218;color:#f3ebe4}
-html[data-theme="dark"] .pk-backend-badge{background:#0f3d4c;color:#e8f6fa}
 html[data-theme="dark"] .sc-line{border-top-color:#3d342f}
 html[data-theme="dark"] .sc-line .sku,html[data-theme="dark"] .sc-gchip{color:#f0a8a8}
 html[data-theme="dark"] .sc-gchip{background:#3d342f}
@@ -741,9 +746,11 @@ html[data-theme="dark"] .sc-thin-bar,html[data-theme="dark"] #sc-thin-bar{backgr
 <div class="top">
   <button type="button" id="theme-tog" class="theme-tog" aria-label="Toggle dark mode" title="Dark / Light">🌙</button>
   <div class="b">Prestige</div><div class="t">ITEM MASTER</div>
+  <div class="top-meta" id="top-meta">
+    <div id="pk-backend-badge" class="pk-backend-badge" aria-live="polite"></div>
+    <div id="app-ver-label" class="app-ver-label" aria-hidden="true"></div>
+  </div>
 </div>
-<div id="pk-backend-badge" class="pk-backend-badge" aria-live="polite"></div>
-<div id="app-ver-label" class="app-ver-label" aria-hidden="true"></div>
 
 <div class="pk-h hidden" id="pk-head">
   <div class="row1">
@@ -1154,12 +1161,14 @@ var pkSbSyncDirty=false;
   }
   function paintBadge(){
     var el=$("pk-backend-badge"); if(!el) return;
-    // Badge only in NON-default mode (Sheet emergency fallback)
+    // Badge only in NON-default mode (Sheet emergency fallback) — takes ver slot in header
     if(PACK_BACKEND!==PACK_BACKEND_DEFAULT&&PACK_BACKEND==="appscript"){
       el.textContent="DB: Sheet (fallback)";el.classList.add("show");
     }else{
       el.textContent="";el.classList.remove("show");
     }
+    var meta=$("top-meta");
+    if(meta) meta.classList.toggle("has-badge", el.classList.contains("show"));
   }
   function paintVerLabel(){
     var el=$("app-ver-label"); if(!el) return;
@@ -1458,6 +1467,7 @@ function setReloading(on){
   var b=$("reload");
   if(!b) return;
   b.disabled=!!on || !catLoaded;
+  b.classList.toggle("busy", !!on);
   b.textContent=on?"⟳ กำลังอัปเดต…":"⟳ อัปเดตข้อมูล";
 }
 function ensureAudio(){
