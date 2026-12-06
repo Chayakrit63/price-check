@@ -250,7 +250,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261206e");
+  assert.equal(VERSION, "20261206f");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -600,12 +600,23 @@ test("packing from datalist labels", () => {
 
 test("filterClosedPlaceNames hides closed counters case-insensitively", () => {
   var closed = ["FM x GD POPUP at Fashion Hall, Siam Paragon 12-22 NOV 2026"];
+  var mmHoliday =
+    "MM HOLIDAY Animation at Fashion Hall Siam Paragon : 060 28 Nov - 6 Dec 2026";
   assert.equal(isClosedPlaceName(closed[0], closed), true);
   assert.equal(
     isClosedPlaceName("  fm x gd popup at fashion hall, siam paragon 12-22 nov 2026 ", closed),
     true
   );
   assert.equal(isClosedPlaceName("ICONSIAM - NICHE ADP", closed), false);
+  // Same venue wording ≠ closed exact match — MM HOLIDAY stays pinned/visible
+  assert.equal(isClosedPlaceName(mmHoliday, closed), false);
+  assert.deepEqual(
+    filterClosedPlaceNames(
+      [mmHoliday, "Kilian Paris Cocktail & Festive Pop-up : 054 at Thara Hall, ICONSIAM (4-11 Dec 26)", "PRESTIGE PRODUCTS : 001", closed[0]],
+      closed
+    ),
+    [mmHoliday, "Kilian Paris Cocktail & Festive Pop-up : 054 at Thara Hall, ICONSIAM (4-11 Dec 26)", "PRESTIGE PRODUCTS : 001"]
+  );
 
   var merged = mergePinnedPlaceNames(closed, [
     "ICONSIAM - NICHE ADP",
@@ -2564,7 +2575,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261206e");
+  assert.equal(VERSION, "20261206f");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -3189,7 +3200,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261206e");
+  assert.equal(VERSION, "20261206f");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
