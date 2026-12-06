@@ -154,6 +154,16 @@ import {
   packingSaveAlreadyApplied,
   packingSaveMaxWaitMs,
   packingFlushStartAction,
+  PACKING_PRESENCE_INTERVAL_MS,
+  PACKING_PRESENCE_IDLE_MS,
+  PACKING_POLL_INTERVAL_MS,
+  PACKING_POLL_MAX_INTERVAL_MS,
+  PACKING_POLL_SLOW_MS,
+  PACKING_FLUSH_DEBOUNCE_MS,
+  packingBoxIsOpenStatus,
+  packingPresenceShouldSend,
+  packingPollNextIntervalMs,
+  packingPollShouldRun,
   packingActivePeers,
   packingPeerBannerText,
   buildPackingDeltaOp,
@@ -240,7 +250,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261204c");
+  assert.equal(VERSION, "20261206b");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -2554,7 +2564,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261204c");
+  assert.equal(VERSION, "20261206b");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -2928,6 +2938,102 @@ test("packing save retry/idempotency: transient errors, backoff, saveId, recover
   assert.equal(packingFlushStartAction({ boxNo: "PK-1", pendingCount: 2, disabled: true }), "disabled");
 });
 
+test("packing poll/presence throttle helpers", () => {
+  assert.equal(PACKING_PRESENCE_INTERVAL_MS, 30000);
+  assert.equal(PACKING_PRESENCE_IDLE_MS, 120000);
+  assert.equal(PACKING_POLL_INTERVAL_MS, 20000);
+  assert.equal(PACKING_POLL_MAX_INTERVAL_MS, 60000);
+  assert.equal(PACKING_POLL_SLOW_MS, 10000);
+  assert.equal(PACKING_FLUSH_DEBOUNCE_MS, 3000);
+  assert.equal(packingBoxIsOpenStatus("Open"), true);
+  assert.equal(packingBoxIsOpenStatus("Draft"), true);
+  assert.equal(packingBoxIsOpenStatus(""), true);
+  assert.equal(packingBoxIsOpenStatus("Closed"), false);
+  assert.equal(packingBoxIsOpenStatus("Cancelled"), false);
+
+  var base = {
+    boxNo: "PK-1",
+    status: "Open",
+    pageVisible: true,
+    onBoxScreen: true,
+    saving: false,
+    flushing: false,
+    lastUserActMs: 100000,
+    lastPresenceMs: 0,
+    nowMs: 100000,
+  };
+  assert.equal(packingPresenceShouldSend(base), true);
+  assert.equal(packingPresenceShouldSend(Object.assign({}, base, { saving: true })), false);
+  assert.equal(packingPresenceShouldSend(Object.assign({}, base, { flushing: true })), false);
+  assert.equal(packingPresenceShouldSend(Object.assign({}, base, { pageVisible: false })), false);
+  assert.equal(packingPresenceShouldSend(Object.assign({}, base, { onBoxScreen: false })), false);
+  assert.equal(packingPresenceShouldSend(Object.assign({}, base, { status: "Closed" })), false);
+  assert.equal(
+    packingPresenceShouldSend(Object.assign({}, base, { lastUserActMs: 100000 - 120001 })),
+    false
+  );
+  assert.equal(
+    packingPresenceShouldSend(Object.assign({}, base, { lastPresenceMs: 100000 - 10000 })),
+    false
+  );
+  assert.equal(
+    packingPresenceShouldSend(Object.assign({}, base, { lastPresenceMs: 100000 - 30000 })),
+    true
+  );
+
+  assert.equal(packingPollNextIntervalMs(20000, 5000, false), 20000);
+  assert.equal(packingPollNextIntervalMs(20000, 15000, false), 40000);
+  assert.equal(packingPollNextIntervalMs(40000, 15000, false), 60000);
+  assert.equal(packingPollNextIntervalMs(60000, 20000, false), 60000);
+  assert.equal(packingPollNextIntervalMs(40000, 2000, false), 20000);
+  assert.equal(packingPollNextIntervalMs(20000, 1000, true), 40000);
+
+  assert.equal(
+    packingPollShouldRun({
+      boxNo: "PK-1",
+      pageVisible: true,
+      onBoxScreen: true,
+      saving: false,
+      flushing: false,
+      pollInFlight: false,
+    }),
+    true
+  );
+  assert.equal(
+    packingPollShouldRun({
+      boxNo: "PK-1",
+      pageVisible: true,
+      onBoxScreen: true,
+      saving: true,
+      flushing: false,
+      pollInFlight: false,
+    }),
+    false
+  );
+  assert.equal(
+    packingPollShouldRun({
+      boxNo: "PK-1",
+      pageVisible: true,
+      onBoxScreen: true,
+      saving: false,
+      flushing: true,
+      pollInFlight: false,
+    }),
+    false
+  );
+  assert.equal(
+    packingPollShouldRun({
+      boxNo: "PK-1",
+      pageVisible: true,
+      onBoxScreen: true,
+      saving: false,
+      flushing: false,
+      pollInFlight: true,
+    }),
+    false
+  );
+});
+
 test("packingShouldApplyServerBox: supportsDelta gate + ignore older rev", () => {
   assert.equal(packingShouldApplyServerBox(null, 1), false);
   assert.equal(packingShouldApplyServerBox({}, 1), false);
@@ -3083,7 +3189,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261204c");
+  assert.equal(VERSION, "20261206b");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,

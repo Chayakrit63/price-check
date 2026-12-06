@@ -46,6 +46,31 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /Save failed, draft kept/);
   assert.match(HTML, /pkSaveBusyLabel|Saving… \(retry/);
   assert.match(HTML, /pkSaveAttempt/);
+  assert.match(HTML, /PACKING_POLL_INTERVAL_MS|pkSchedulePackPoll/);
+  assert.match(HTML, /packingPresenceShouldSend|pkMaybeSendPresence/);
+  assert.match(HTML, /PACKING_FLUSH_DEBOUNCE_MS|pkFlushDebounceMs/);
+  assert.doesNotMatch(HTML, /setInterval\(function\(\)\{\s*if\(!pkPackBoxActive/);
+  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261206b/);
+  assert.match(HTML, /PACK_BACKEND="appscript"/);
+  assert.match(HTML, /pk-backend-badge/);
+  assert.match(HTML, /DB: Supabase/);
+  assert.match(HTML, /pkEnsureSupabase|pkIsSupabaseBackend/);
+  assert.match(HTML, /PACKING_SUPABASE_FALLBACK_POLL_MS/);
+  // Realtime must start after NEW box gets a boxNo (pkStartPackPoll ran with empty no)
+  assert.match(
+    HTML,
+    /b\.boxNo=res\.box\.boxNo[\s\S]*?pkEnsureSupabaseRealtime\(\)/
+  );
+  // Header-form edit re-syncs totals channel when From changes
+  assert.match(
+    HTML,
+    /if\(pkFormEdit&&curBox\(\)\)\{[\s\S]*?pkEnsureSupabaseRealtime\(\)/
+  );
+  assert.match(HTML, /function pkOnSupabaseBoxChange\(/);
+  assert.match(HTML, /pkSbSyncDirty=true/);
+  assert.match(HTML, /pkFlushSupabaseSyncDirty\(\)/);
+  assert.match(HTML, /function pkClearSbPeers\(/);
+  assert.match(HTML, /pkStopPackPoll[\s\S]*?pkClearSbPeers\(\)/);
 });
 
 test("index.html: no duplicate DOM ids that would collide in one sheet", () => {
@@ -162,7 +187,7 @@ test("index.html: Kilian 054 + Prestige HQ pinned as Packing From (not Stock Cou
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261204c"/);
+  assert.match(HTML, /APP_VER="20261206b"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
@@ -212,8 +237,8 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
 
 test("root index.html: SOH from Stock Count sessions API + no duplicate ids", () => {
   const rootHtml = readFileSync(join(ROOT, "..", "index.html"), "utf8");
-  assert.match(rootHtml, /APP_VER="20261204c"/);
-  assert.match(rootHtml, /catalog-core\.mjs\?v=20261204c/);
+  assert.match(rootHtml, /APP_VER="20261204d"/);
+  assert.match(rootHtml, /catalog-core\.mjs\?v=20261204d/);
   assert.match(rootHtml, /id="r-soh"/);
   assert.match(rootHtml, /SC_API=/);
   assert.match(rootHtml, /api:"sessions"/);
