@@ -71,6 +71,11 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /\.bx-t\{[^}]*flex-wrap:\s*wrap/);
   assert.match(HTML, /refresh\.busy/);
   assert.match(HTML, /@media print\{[^}]*\.app-ver-label/);
+  // Camera stop must never blank Packing/Count on tab switch (pending start race)
+  assert.match(HTML, /function stopCam\(\)\{[\s\S]*?catch\(e\)/);
+  assert.match(HTML, /function setTab\(t,noShow\)\{[\s\S]*?try\{[\s\S]*?camWanted/);
+  assert.match(HTML, /SC\.view==="home"[\s\S]*?stopCam\(\)/);
+  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261206d/);
   // Dark theme toggle + early apply + print stays light
   assert.match(HTML, /localStorage\.getItem\("pi_theme"\)/);
   assert.match(HTML, /id="theme-tog"/);

@@ -1640,10 +1640,24 @@ function camLive(){
   $("cam").classList.add("live");
   if($("under-cam")) $("under-cam").classList.add("show");
 }
-function startCam(){ var c=ensureCam(); if(!c){ showBusy("กำลังเปิดกล้อง","Opening camera…"); setTimeout(startCam,50); return; } c.start(); syncCamState(); }
-function stopCam(){ var c=ensureCam(); if(!c){scanning=false;starting=false;return Promise.resolve();} var p=c.stop(); syncCamState(); $("cam").classList.remove("live"); hideTorch(); return p; }
-function pauseCam(){ var c=ensureCam(); if(c) c.pause(); syncCamState(); $("cam").classList.remove("live"); hideTorch(); }
-function resumeCam(){ if(!camUserOn){show($("out"),false);show($("scan"),true);showCamOffUi();return;} show($("out"),false); show($("scan"),true); setTyping(false); var c=ensureCam(); if(c) c.resume(); syncCamState(); }
+function startCam(){ try{ var c=ensureCam(); if(!c){ showBusy("กำลังเปิดกล้อง","Opening camera…"); setTimeout(startCam,50); return; } c.start(); syncCamState(); }catch(e){ scanning=false; starting=false; } }
+function stopCam(){
+  try{
+    var c=ensureCam();
+    if(!c){ scanning=false; starting=false; return Promise.resolve(); }
+    var p=c.stop();
+    syncCamState();
+    $("cam").classList.remove("live");
+    hideTorch();
+    return Promise.resolve(p).catch(function(){});
+  }catch(e){
+    scanning=false; starting=false;
+    try{ $("cam").classList.remove("live"); hideTorch(); }catch(e2){}
+    return Promise.resolve();
+  }
+}
+function pauseCam(){ try{ var c=ensureCam(); if(c) c.pause(); syncCamState(); $("cam").classList.remove("live"); hideTorch(); }catch(e){ scanning=false; } }
+function resumeCam(){ try{ if(!camUserOn){show($("out"),false);show($("scan"),true);showCamOffUi();return;} show($("out"),false); show($("scan"),true); setTyping(false); var c=ensureCam(); if(c) c.resume(); syncCamState(); }catch(e){} }
 function switchCam(){ var c=ensureCam(); if(c) c.switchCam(); }
 function toggleTorch(){ var c=ensureCam(); if(c) c.toggleTorch(); }
 function toggleZoom(){ var c=ensureCam(); if(c) c.toggleZoom(); }
@@ -4819,19 +4833,24 @@ function setTab(t,noShow){
   closeSheet(false);
   if(MODE!=="pack"){pkHideSnackbar();pkUpdateBoxBanner();}
   if(MODE!=="count") scParkScan(false);
-  if(MODE==="info"){
-    pkHideAll();
-    $("q").placeholder="บาร์โค้ด / SKU / ชื่อสินค้า";
-    show($("out"),false); show($("scan"),true);
-    searchRenderTypeChips();
-    camWanted();
-  }else if(MODE==="count"){
-    show($("search-type-wrap"),false);
-    show($("out"),false);
-    if(!noShow) scShow(scCur()?"work":"home");
-  }else if(!noShow){
-    show($("out"),false);
-    pkShow(curBox()?"box":"home");
+  // Camera stop/start must never abort tab chrome — render pack/count/info regardless.
+  try{
+    if(MODE==="info"){
+      pkHideAll();
+      $("q").placeholder="บาร์โค้ด / SKU / ชื่อสินค้า";
+      show($("out"),false); show($("scan"),true);
+      searchRenderTypeChips();
+      try{ camWanted(); }catch(eCam){}
+    }else if(MODE==="count"){
+      show($("search-type-wrap"),false);
+      show($("out"),false);
+      if(!noShow) scShow(scCur()?"work":"home");
+    }else if(!noShow){
+      show($("out"),false);
+      pkShow(curBox()?"box":"home");
+    }
+  }catch(eTab){
+    try{ if(MODE==="pack"){ show($("out"),false); pkShow(curBox()?"box":"home"); } }catch(e2){}
   }
   // Hide a list-refresh thin bar when leaving Count (owners may still be held)
   if(typeof scRenderThinBar==="function") scRenderThinBar(null);
@@ -4870,7 +4889,7 @@ function pkShow(v){
   }else{
     pkStopPackPoll();
     show($("scan"),false);
-    stopCam();
+    try{ stopCam(); }catch(e){}
     pkUpdateBoxBanner();
     if(v!=="box"){ pkClearSohLast(); var sumEl=$("pk-soh-sum"); if(sumEl){sumEl.classList.remove("show");sumEl.innerHTML="";} }
     show($("pk-"+(v==="label"?"label":v)),true);
@@ -6756,8 +6775,8 @@ function scShow(v){
   show($("sc-home"),SC.view==="home");
   show($("sc-form"),SC.view==="form");
   show($("sc-work"),SC.view==="work");
-  if(SC.view==="home"){scParkScan(false);show($("scan"),false);scRenderDeadQueueBanner();scRefreshList($("sc-q")?$("sc-q").value.trim():"");}
-  else if(SC.view==="form"){scParkScan(false);show($("scan"),false);scHideBusyRetry();}
+  if(SC.view==="home"){scParkScan(false);show($("scan"),false);try{stopCam();}catch(e){}scRenderDeadQueueBanner();scRefreshList($("sc-q")?$("sc-q").value.trim():"");}
+  else if(SC.view==="form"){scParkScan(false);show($("scan"),false);try{stopCam();}catch(e){}scHideBusyRetry();}
   else {scHideBusyRetry();scWork(SC.work||"count");}
 }
 function scWork(w){

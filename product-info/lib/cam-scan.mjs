@@ -168,6 +168,10 @@ export function createCamController(opts) {
   var useRvfc = false;
   var consensusState = null;
   var libScanMuted = false; // true when native path owns decode
+  // Bumped on every public stop() and each new start() — cancels in-flight start.
+  var startEpoch = 0;
+  // Settles when the latest start() chain finishes (ok or fail); stop() awaits it.
+  var startTail = null;
 
   function mode() {
     return String(getMode() || "oneshot").toLowerCase();
@@ -491,27 +495,52 @@ export function createCamController(opts) {
     if (typeof opts.onLive === "function") opts.onLive({ scanning: scanning, camOk: camOk });
   }
 
+  /** Safe stop+clear: html5-qrcode can throw sync when not running / start still pending. */
+  function clearScannerInstance(s) {
+    if (!s) return Promise.resolve();
+    return Promise.resolve()
+      .then(function () {
+        try {
+          var r = s.stop && s.stop();
+          return r && typeof r.then === "function" ? r : undefined;
+        } catch (e) {
+          return undefined;
+        }
+      })
+      .then(function () {
+        try {
+          if (s.clear) s.clear();
+        } catch (e) {}
+      })
+      .catch(function () {});
+  }
+
   function stop() {
     stopLoop();
     camPaused = false;
     torchOn = false;
-    if (!scanner) {
-      scanning = false;
-      starting = false;
-      return Promise.resolve();
-    }
-    var s = scanner;
+    startEpoch++; // cancel any in-flight start()
+    var epoch = startEpoch;
     scanning = false;
     starting = false;
-    return s
-      .stop()
-      .then(function () {
-        return s.clear();
-      })
-      .catch(function () {})
-      .then(function () {
-        if (scanner === s) scanner = null;
-      });
+    var s = scanner;
+    scanner = null;
+    var clearP = clearScannerInstance(s);
+    var tail = startTail;
+    // Do not await startTail here — Html5Qrcode.start may hang on permission.
+    // In-flight start self-clears when it resolves (epoch mismatch); this is a backup.
+    if (tail) {
+      Promise.resolve(tail)
+        .catch(function () {})
+        .then(function () {
+          if (startEpoch !== epoch) return;
+          if (!scanner) return;
+          var left = scanner;
+          scanner = null;
+          return clearScannerInstance(left);
+        });
+    }
+    return clearP;
   }
 
   function pause() {
@@ -552,18 +581,25 @@ export function createCamController(opts) {
       return;
     }
     if (starting || scanning) return;
+    var myId = ++startEpoch;
     starting = true;
     camPaused = false;
     if (typeof opts.onStarting === "function") opts.onStarting();
-    ensureLib()
+    var chain = ensureLib()
       .then(function () {
+        if (myId !== startEpoch) return Promise.reject({ name: "CamCancelled" });
         return getNativeDetector(formatKeys());
       })
       .then(function (det) {
+        if (myId !== startEpoch) return Promise.reject({ name: "CamCancelled" });
         libScanMuted = !!det;
-        return stop();
+        // Clear previous instance without bumping startEpoch (would cancel ourselves).
+        var prev = scanner;
+        scanner = null;
+        return clearScannerInstance(prev);
       })
       .then(function () {
+        if (myId !== startEpoch) return Promise.reject({ name: "CamCancelled" });
         if (!enabled()) {
           starting = false;
           if (typeof opts.onDisabled === "function") opts.onDisabled();
@@ -573,15 +609,16 @@ export function createCamController(opts) {
         var holder = $(readerId);
         if (holder) holder.innerHTML = "";
         var Html5Qrcode = window.Html5Qrcode;
-        scanner = new Html5Qrcode(readerId, {
+        var inst = new Html5Qrcode(readerId, {
           formatsToSupport: mapHtml5Formats(formatKeys()),
           verbose: false,
           experimentalFeatures: { useBarCodeDetectorIfSupported: false },
         });
+        scanner = inst;
         function tryCfg(id, low) {
           curCamId = id || "";
           var src = id ? id : { facingMode: { ideal: "environment" } };
-          return scanner.start(src, camConfig(id, low), onLibScan, function () {});
+          return inst.start(src, camConfig(id, low), onLibScan, function () {});
         }
         function tryAll(id) {
           return tryCfg(id, false).catch(function () {
@@ -593,14 +630,28 @@ export function createCamController(opts) {
             return [];
           })
           .then(function (cams) {
+            if (myId !== startEpoch) return Promise.reject({ name: "CamCancelled", inst: inst });
             var id = pickRear(cams);
             if (!id) return tryAll(null);
             return tryAll(id).catch(function () {
               return tryAll(null);
             });
+          })
+          .then(function () {
+            return { inst: inst };
           });
       })
-      .then(function () {
+      .then(function (res) {
+        var inst = res && res.inst;
+        if (myId !== startEpoch) {
+          // start() resolved after stop — tear down this instance (scanner may already be null)
+          if (scanner === inst) scanner = null;
+          scanning = false;
+          starting = false;
+          return clearScannerInstance(inst).then(function () {
+            return Promise.reject({ name: "CamCancelled" });
+          });
+        }
         starting = false;
         scanning = true;
         camOk = true;
@@ -609,6 +660,10 @@ export function createCamController(opts) {
       .catch(function (err) {
         starting = false;
         scanning = false;
+        var orphan = err && err.inst;
+        if (orphan && scanner === orphan) scanner = null;
+        if (orphan) clearScannerInstance(orphan);
+        if (err && err.name === "CamCancelled") return;
         if (!enabled() || (err && err.name === "CamOff")) {
           camOk = false;
           if (typeof opts.onDisabled === "function") opts.onDisabled();
@@ -623,10 +678,17 @@ export function createCamController(opts) {
           text =
             "ไม่ได้รับสิทธิ์ใช้กล้อง · Camera permission denied. ใช้ปุ่มถ่ายรูป หรืออนุญาตกล้องแล้วกดเปิดกล้องอีกครั้ง";
         }
-        stop().then(function () {
+        var s = scanner;
+        scanner = null;
+        clearScannerInstance(s).then(function () {
+          if (myId !== startEpoch) return;
           if (typeof opts.onError === "function") opts.onError(text);
         });
       });
+    startTail = Promise.resolve(chain).then(
+      function () {},
+      function () {}
+    );
   }
 
   function toggleTorch() {
