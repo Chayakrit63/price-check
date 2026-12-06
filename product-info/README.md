@@ -4,7 +4,7 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261206c`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
+Client version string: **`20261206d`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
 
 ## Packing backend flag (`PACK_BACKEND`)
 
@@ -52,6 +52,10 @@ Config (public publishable key only — never a `service_role` / secret key):
 - `supabase-js` v2.49.1 loaded from CDN **only** when supabase mode is active
 
 Offline queue / retry / `STALE_VERSION` / `save_id` replay / `opId` idempotency behave the same in both modes.
+
+## Theme (light / dark)
+
+Default is **light**. Tap the moon/sun control (top-left of the Prestige header) to toggle. Choice is stored in `localStorage` key `pi_theme` (`light` | `dark`) and applied in `<head>` before first paint. Print / packing labels stay light.
 
 ## Tests
 

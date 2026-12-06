@@ -2,6 +2,8 @@
 <html lang="th"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<!-- Apply theme before first paint (avoids white flash). Key: pi_theme = light|dark -->
+<script>(function(){try{var t=localStorage.getItem("pi_theme");if(t==="dark")document.documentElement.setAttribute("data-theme","dark");}catch(e){}})();</script>
 <meta name="theme-color" content="#8b0f14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -80,6 +82,8 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .refresh{background:none;border:0;color:#8b0f14;font:300 12.5px Prompt;cursor:pointer;padding:4px 10px;border-radius:20px}
 .refresh:active{background:#f1e3cf}
 .refresh:disabled{opacity:.45;cursor:default}
+/* Updating: keep full opacity so “กำลังอัปเดต…” stays ≥4.5:1 in both themes */
+.refresh.busy,.refresh.busy:disabled{opacity:1;color:#8b0f14;cursor:default}
 .ask{margin-top:22px;color:#8b0f14;font-size:15.5px;line-height:1.55;font-weight:400}
 .ask i{display:block;font-family:"Cormorant Garamond",serif;font-style:italic;font-size:18px;color:#5a3a30;margin-top:4px}
 .card{margin:22px;background:#fffdf9;border:1px solid #e3cfae;border-radius:22px;padding:24px 22px;text-align:center}
@@ -338,8 +342,9 @@ body.typing .tabbar{display:none}
 .bx-main{flex:1;min-width:0;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer;font:inherit;color:inherit}
 .bx-check{flex:none;width:22px;height:22px;margin:3px 0 0;accent-color:#8b0f14}
 .bx-del{flex:none;background:#fff;border:1px solid #efc4c4;color:#a3161c;border-radius:10px;padding:6px 9px;font:400 12.5px Prompt;cursor:pointer;white-space:nowrap;min-height:34px;min-width:44px}
-.bx-t{display:flex;align-items:center;gap:8px}
-.bx-no{flex:1;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:#8b0f14;font-size:15px}
+.bx-t{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.bx-no{flex:1 1 100%;min-width:0;max-width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:#8b0f14;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal}
+.bx-t .chip,.bx-of{flex:0 0 auto}
 .bx-s{margin-top:3px;font-size:13.5px;word-break:break-word}
 .bx-m{margin-top:2px;font-size:11.5px;color:#9a8670;font-weight:300}
 .pk-sel{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 10px;flex-wrap:wrap}
@@ -423,9 +428,17 @@ body.typing .tabbar{display:none}
 .pk-peer{display:none;margin:6px 18px 0;padding:8px 12px;border-radius:10px;background:#fff6e8;border:1px solid #e8c48a;color:#9a5b00;font:500 12.5px Prompt;line-height:1.35}
 .pk-peer.show{display:block}
 .pk-peer.sync{background:#f3faf4;border-color:#b7d7be;color:#2e7d32}
-.pk-backend-badge{display:none;position:fixed;top:10px;right:10px;z-index:60;padding:4px 9px;border-radius:8px;background:#0f3d4c;color:#e8f6fa;font:600 11px Prompt,system-ui,sans-serif;letter-spacing:.02em;box-shadow:0 1px 4px rgba(0,0,0,.18);pointer-events:none}
+/* Header chrome: theme left, version/badge right (cream on burgundy ≥4.5:1). Badge replaces ver when shown. */
+.top{position:relative}
+.top-meta{position:absolute;right:10px;top:max(16px,calc(env(safe-area-inset-top) + 4px));z-index:5;max-width:46vw;text-align:right;pointer-events:none}
+.app-ver-label{display:block;font:500 10.5px Prompt,system-ui,sans-serif;color:#f1e3cf;letter-spacing:.02em;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;user-select:none}
+.pk-backend-badge{display:none;font:600 10.5px Prompt,system-ui,sans-serif;color:#f1e3cf;letter-spacing:.02em;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;padding:0;border:0;background:none;box-shadow:none;border-radius:0}
 .pk-backend-badge.show{display:block}
-@media print{.pk-backend-badge{display:none!important}}
+.top-meta.has-badge .app-ver-label{display:none}
+.theme-tog{position:absolute;left:10px;top:max(14px,env(safe-area-inset-top));z-index:5;width:40px;height:40px;border-radius:12px;border:1px solid rgba(241,227,207,.45);background:rgba(0,0,0,.18);color:#f1e3cf;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;-webkit-tap-highlight-color:transparent}
+.theme-tog:active{background:rgba(0,0,0,.28)}
+.txt-muted{color:#9a8670}
+@media print{.pk-backend-badge,.app-ver-label,.theme-tog,.top-meta{display:none!important}}
 .pk-unsync{font:400 11.5px Prompt;color:#9a5b00;margin-left:6px}
 .soh-preview{width:100%;border-collapse:collapse;font:400 12.5px Prompt;margin-top:8px}
 .soh-preview th,.soh-preview td{border-bottom:1px solid #f1e3cf;padding:6px 8px;text-align:left}
@@ -547,6 +560,176 @@ body.typing .tabbar{display:none}
 .lb-pr{margin-top:.8mm;font-size:var(--k);color:#333}
 .lb-cont{font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace;font-weight:800;font-size:var(--k);margin:0 0 1.5mm;letter-spacing:.02em}
 .lb-pg{position:absolute;right:0;bottom:0;font-size:8pt;font-weight:600;color:#222;line-height:1;padding:0}
+
+/* ===== Dark theme (WCAG AA: body ≥4.5:1, large/icons ≥3:1; status hues kept recognizable) =====
+   Tokens: bg #161311 · elev #221c19 · card #2a2320 · text #f3ebe4 · muted #cbb9a8 · brand accent on dark #f0a8a8
+   Do not leave #333/#555/#666/#888 on dark surfaces. */
+html[data-theme="dark"]{color-scheme:dark}
+html[data-theme="dark"] body{background:#161311;color:#f3ebe4}
+html[data-theme="dark"] .txt-muted{color:#cbb9a8}
+html[data-theme="dark"] .top{background:#6e0c10;color:#f8eee4}
+html[data-theme="dark"] .theme-tog{border-color:rgba(248,238,228,.4);background:rgba(0,0,0,.28);color:#f8eee4}
+html[data-theme="dark"] .app-ver-label,html[data-theme="dark"] .pk-backend-badge{color:#f1e3cf}
+html[data-theme="dark"] .refresh.busy,html[data-theme="dark"] .refresh.busy:disabled{color:#f0c0c0;opacity:1}
+html[data-theme="dark"] .or{color:#f0a8a8}
+html[data-theme="dark"] .in input,html[data-theme="dark"] .qi,html[data-theme="dark"] .qb,
+html[data-theme="dark"] input[type="text"],html[data-theme="dark"] input[type="search"],
+html[data-theme="dark"] input[type="number"],html[data-theme="dark"] select,html[data-theme="dark"] textarea{
+  background:#2a2320!important;color:#f3ebe4!important;border-color:#5a4c44!important;caret-color:#f3ebe4
+}
+html[data-theme="dark"] .in input::placeholder,html[data-theme="dark"] input::placeholder,html[data-theme="dark"] textarea::placeholder{color:#b9a898;opacity:1}
+html[data-theme="dark"] .in input:focus{border-color:#f0a8a8}
+html[data-theme="dark"] .in button,html[data-theme="dark"] .btn,html[data-theme="dark"] .shot{background:#a3161c;color:#fff}
+html[data-theme="dark"] .btn2{background:#2a2320;color:#f0a8a8;border-color:#6a574c}
+html[data-theme="dark"] .btn2.danger{color:#f28b8b;border-color:#8a4545}
+html[data-theme="dark"] .btn:disabled,html[data-theme="dark"] .btn2:disabled,html[data-theme="dark"] .in button:disabled,html[data-theme="dark"] .shot:disabled{opacity:.55;color:#e8dcd0}
+html[data-theme="dark"] .sug,html[data-theme="dark"] .card,html[data-theme="dark"] .pc,html[data-theme="dark"] .pk-h,
+html[data-theme="dark"] .ln,html[data-theme="dark"] .bx,html[data-theme="dark"] .bx-grp,html[data-theme="dark"] .sc-filt,
+html[data-theme="dark"] .pk-type-filt,html[data-theme="dark"] .soh-card,html[data-theme="dark"] .sheet-card .sug-item,
+html[data-theme="dark"] .multi .sug-item,html[data-theme="dark"] .sc-over-hero,html[data-theme="dark"] .sc-over-card,
+html[data-theme="dark"] .sc-check-card,html[data-theme="dark"] .ctr-check-item,html[data-theme="dark"] .soh-left-item,
+html[data-theme="dark"] .pk-soh-last,html[data-theme="dark"] .sc-open-card{
+  background:#2a2320;border-color:#4a3f38;color:#f3ebe4
+}
+html[data-theme="dark"] .sug{box-shadow:0 12px 30px rgba(0,0,0,.45)}
+html[data-theme="dark"] .sug-item{color:#f3ebe4;border-bottom-color:#3d342f}
+html[data-theme="dark"] .sug-item:active,html[data-theme="dark"] .sug-item.on{background:#3a322c}
+html[data-theme="dark"] .sug-brand,html[data-theme="dark"] .sug-size,html[data-theme="dark"] .sug-price,
+html[data-theme="dark"] .br,html[data-theme="dark"] .new,html[data-theme="dark"] .ask,html[data-theme="dark"] .backlist,
+html[data-theme="dark"] .refresh,html[data-theme="dark"] .pk-no,html[data-theme="dark"] .pk-lh,html[data-theme="dark"] .pk-sec,
+html[data-theme="dark"] .pk-sec button,html[data-theme="dark"] .bx-no,html[data-theme="dark"] .pk h3,
+html[data-theme="dark"] .sc-bar .no,html[data-theme="dark"] .sc-flab,html[data-theme="dark"] .sc-over h3,
+html[data-theme="dark"] .sc-pane h3,html[data-theme="dark"] .sheet-card h4,html[data-theme="dark"] .under-cam .live-link,
+html[data-theme="dark"] .sc-log-code,html[data-theme="dark"] .ctr-check-pair-lab,html[data-theme="dark"] .ctr-check-pks,
+html[data-theme="dark"] .soh-left-brand,html[data-theme="dark"] .soh-preview th,html[data-theme="dark"] .multi h4{
+  color:#f0a8a8
+}
+html[data-theme="dark"] .sug-name,html[data-theme="dark"] .nm,html[data-theme="dark"] .pk-ship,html[data-theme="dark"] .ln-d,
+html[data-theme="dark"] .kv .v,html[data-theme="dark"] .sc-over-card .v,html[data-theme="dark"] .sc-check-card .nm,
+html[data-theme="dark"] .pk-soh-last .t1,html[data-theme="dark"] .ctr-check-item .d,html[data-theme="dark"] .ctr-check-tot b{
+  color:#f3ebe4
+}
+html[data-theme="dark"] .sug-meta,html[data-theme="dark"] .cnt,html[data-theme="dark"] .old,html[data-theme="dark"] .old s,
+html[data-theme="dark"] .lbl,html[data-theme="dark"] .meta,html[data-theme="dark"] .pk-sub,html[data-theme="dark"] .ln-m,
+html[data-theme="dark"] .bx-m,html[data-theme="dark"] .pk-empty,html[data-theme="dark"] .sheet-card p,
+html[data-theme="dark"] .sc-bar .meta,html[data-theme="dark"] .sc-brand-empty,html[data-theme="dark"] .sc-over-card .s,
+html[data-theme="dark"] .sc-check-card .meta,html[data-theme="dark"] .pk-soh-last .t2,html[data-theme="dark"] .soh-card .meta,
+html[data-theme="dark"] .ctr-check-note,html[data-theme="dark"] .ctr-check-item .m,html[data-theme="dark"] .soh-left-item .m,
+html[data-theme="dark"] .multi p,html[data-theme="dark"] .kv .k,html[data-theme="dark"] .nf .nm,html[data-theme="dark"] .nf-help,
+html[data-theme="dark"] .bx-grp-h .g-sub,html[data-theme="dark"] .pk-soh-line.ok,html[data-theme="dark"] .pk-soh-last .st.ok,
+html[data-theme="dark"] .sc-check-card .sc-soh.ok,html[data-theme="dark"] .ctr-check-item .l{
+  color:#cbb9a8
+}
+html[data-theme="dark"] .sug-meta b,html[data-theme="dark"] .sug-name b,html[data-theme="dark"] .sug-brand b{
+  color:#f3ebe4;background:#4a3f38
+}
+html[data-theme="dark"] .sz,html[data-theme="dark"] .chip,html[data-theme="dark"] .pk-ib,html[data-theme="dark"] .nf-code,
+html[data-theme="dark"] .kv .v .e,html[data-theme="dark"] .bx-grp-h{background:#3d342f;color:#f0a8a8;border-color:#5a4c44}
+html[data-theme="dark"] .chip.warn,html[data-theme="dark"] .pk-save-pill.warn,html[data-theme="dark"] .pk-soh-chip,
+html[data-theme="dark"] .soh-note{background:#3d3218;color:#e8b86a}
+html[data-theme="dark"] .chip.ok,html[data-theme="dark"] .pk-save-pill.ok,html[data-theme="dark"] .av.a{background:#1e3a24;color:#7dce85}
+html[data-theme="dark"] .chip.gray,html[data-theme="dark"] .pk-save-pill,html[data-theme="dark"] .av.o{background:#3a3430;color:#ddd0c4}
+html[data-theme="dark"] .chip.red,html[data-theme="dark"] .pk-save-pill.err{background:#3a1c1c;color:#f28b8b}
+html[data-theme="dark"] .pk-save-pill.busy{background:#1e2a3a;color:#9eb6e0}
+html[data-theme="dark"] .av.w{background:#3d3218;color:#e8b86a}
+html[data-theme="dark"] .save,html[data-theme="dark"] .pk-soh-line.done,html[data-theme="dark"] .pk-soh-last .st.done,
+html[data-theme="dark"] .sc-check-card .sc-soh.done,html[data-theme="dark"] .ctr-check-item .l.done,
+html[data-theme="dark"] .sc-log-line .q.pos,html[data-theme="dark"] .pk-peer.sync{color:#7dce85}
+html[data-theme="dark"] .pk-soh-line.over,html[data-theme="dark"] .pk-soh-last .st.over,html[data-theme="dark"] .pk-soh-miss,
+html[data-theme="dark"] .sc-check-card .sc-soh.over,html[data-theme="dark"] .ctr-check-item .l.over,
+html[data-theme="dark"] .sc-log-line .q.neg,html[data-theme="dark"] .ctr-check-err,html[data-theme="dark"] .btn2.danger{color:#f28b8b}
+html[data-theme="dark"] .pk-soh-line.miss,html[data-theme="dark"] .pk-soh-last .st.miss,html[data-theme="dark"] .pk-soh-warn,
+html[data-theme="dark"] .sc-check-card .sc-soh.miss,html[data-theme="dark"] .ctr-check-item .l.leftover,
+html[data-theme="dark"] .ctr-check-item .l.missing,html[data-theme="dark"] .pk-no.tmp,html[data-theme="dark"] .pk-unsync,
+html[data-theme="dark"] .pk-peer,html[data-theme="dark"] .soh-left-item .l{color:#e8b86a}
+html[data-theme="dark"] .tabbar{background:#221c19;border-top-color:#3d342f;box-shadow:0 -6px 18px rgba(0,0,0,.35)}
+html[data-theme="dark"] .tabbar button{color:#cbb9a8}
+html[data-theme="dark"] .tabbar button.on{color:#f0a8a8}
+html[data-theme="dark"] .sc-sub button,html[data-theme="dark"] .sc-tog button,html[data-theme="dark"] .sc-chips button,
+html[data-theme="dark"] .pk-tab,html[data-theme="dark"] .ctr-check-tabs button,html[data-theme="dark"] .sc-chips button.ctr-check-chip,
+html[data-theme="dark"] .pk-soh-sum button{background:#2a2320;color:#f0a8a8;border-color:#5a4c44}
+html[data-theme="dark"] .sc-sub button.on,html[data-theme="dark"] .sc-tog button.on,html[data-theme="dark"] .sc-chips button.on,
+html[data-theme="dark"] .pk-tab.on,html[data-theme="dark"] .ctr-check-tabs button.on,html[data-theme="dark"] .sc-chips button.ctr-check-chip.on,
+html[data-theme="dark"] .pk-soh-sum button.on,html[data-theme="dark"] .pk-type-filt .sc-chips button.on{
+  background:#a3161c;color:#fff;border-color:#a3161c
+}
+html[data-theme="dark"] .sc-zero-lab,html[data-theme="dark"] .sc-over-hero .nums,html[data-theme="dark"] .pk-sel label,
+html[data-theme="dark"] .bx-grp-h .g-t,html[data-theme="dark"] .pk-soh-sum,html[data-theme="dark"] .ctr-check-tot,
+html[data-theme="dark"] .sc-log-filt label.tog,html[data-theme="dark"] .ask i,html[data-theme="dark"] .pc .bl,
+html[data-theme="dark"] .sc-check-hist .row .d{color:#cbb9a8}
+html[data-theme="dark"] .sc-over-card .k,html[data-theme="dark"] .sc-over-hero .pct{color:#f0a8a8}
+html[data-theme="dark"] .kv{border-top-color:#4a3f38}
+html[data-theme="dark"] .kv .r{border-bottom-color:#3d342f}
+html[data-theme="dark"] .meta{border-top-color:#4a3f38}
+html[data-theme="dark"] .ln.nim,html[data-theme="dark"] .bx.draft{background:#32281c;border-color:#8a6a30}
+html[data-theme="dark"] .ln.flash{background:#3a2420;box-shadow:inset 3px 0 0 #f0a8a8}
+html[data-theme="dark"] .qb{background:#2a2320;border-color:#5a4c44;color:#f0a8a8}
+html[data-theme="dark"] .qi{background:#2a2320;border-color:#5a4c44;color:#f3ebe4}
+html[data-theme="dark"] .ln-x{color:#a89888}
+html[data-theme="dark"] .pk-empty{border-color:#4a3f38}
+html[data-theme="dark"] .bx-del{background:#2a2320;border-color:#8a4545;color:#f28b8b}
+html[data-theme="dark"] .bx-of{background:#2a2320;border-color:#5a4c44;color:#f0a8a8}
+html[data-theme="dark"] .bx-grp .bx{border-top-color:#3d342f;background:transparent}
+html[data-theme="dark"] .pk-tab-del{color:#f28b8b;border-color:#8a4545}
+html[data-theme="dark"] .pk-peer{background:#3d3218;border-color:#8a6a30;color:#e8b86a}
+html[data-theme="dark"] .pk-peer.sync{background:#1e3a24;border-color:#3d6a45;color:#7dce85}
+html[data-theme="dark"] .sheet{background:rgba(8,6,5,.72)}
+html[data-theme="dark"] .sheet-card{background:#221c19;color:#f3ebe4}
+html[data-theme="dark"] .toast{background:#3a322c;color:#f3ebe4}
+html[data-theme="dark"] .toast.ok{background:#1e5a2a;color:#fff}
+html[data-theme="dark"] .toast.warn{background:#7a4e10;color:#fff}
+html[data-theme="dark"] .toast.err{background:#8a1c1c;color:#fff}
+html[data-theme="dark"] .pk-snack{background:#3a322c;color:#f3ebe4}
+html[data-theme="dark"] .sc-log-filt input,html[data-theme="dark"] .sc-log-filt select,
+html[data-theme="dark"] .sc-check-search input{background:#2a2320;color:#f3ebe4;border-color:#5a4c44}
+html[data-theme="dark"] .sc-check-search input{border-color:#2a8a8a}
+html[data-theme="dark"] .sc-check-sug,html[data-theme="dark"] .sc-check-sug button{background:#2a2320;color:#f3ebe4;border-color:#3d5a5a}
+html[data-theme="dark"] .sc-check-card{border-color:#2a8a8a}
+html[data-theme="dark"] .sc-check-card .sku,html[data-theme="dark"] .sc-check-hist .h,
+html[data-theme="dark"] .sc-check-hist .row .sku{color:#6ecfcf}
+html[data-theme="dark"] .sc-check-hist .row{border-top-color:#2a4040}
+html[data-theme="dark"] .sc-tog button[data-m="check"].on{background:#0d6e6e;border-color:#0d6e6e;color:#fff}
+html[data-theme="dark"] .sc-mode-banner.check{background:#0d6e6e;color:#fff}
+html[data-theme="dark"] .sc-log-filt label.tog{background:#2a2320;border-color:#4a3f38;color:#cbb9a8}
+html[data-theme="dark"] table.sc-over-br tbody tr:active{background:#3a322c}
+html[data-theme="dark"] .soh-preview th,html[data-theme="dark"] .soh-preview td{border-bottom-color:#3d342f}
+html[data-theme="dark"] .pk-soh-sum{background:#221c19;border-color:#4a3f38;color:#cbb9a8}
+html[data-theme="dark"] .pk-soh-sum button.warn{border-color:#8a6a30;color:#e8b86a}
+html[data-theme="dark"] .pk-soh-sum button.warn.on{background:#9a5b00;color:#fff}
+html[data-theme="dark"] .pk-soh-sum button.err{border-color:#8a4545;color:#f28b8b}
+html[data-theme="dark"] .pk-soh-sum button.err.on{background:#a3161c;color:#fff}
+html[data-theme="dark"] .ctr-check-pair{background:#2a2320;border-color:#5a4c44}
+html[data-theme="dark"] .sug-pos{background:#3d342f;color:#cbb9a8}
+html[data-theme="dark"] .refresh:active{background:#3d342f}
+html[data-theme="dark"] .fl2 input,html[data-theme="dark"] .fl2 select,html[data-theme="dark"] .fl2 textarea{
+  background:#2a2320;color:#f3ebe4;border-color:#5a4c44
+}
+html[data-theme="dark"] .fl2 i{color:#cbb9a8}
+html[data-theme="dark"] .pk-sum-soh .pk-sum-big{background:#3d3218;color:#f3ebe4}
+html[data-theme="dark"] .sc-line{border-top-color:#3d342f}
+html[data-theme="dark"] .sc-line .sku,html[data-theme="dark"] .sc-gchip{color:#f0a8a8}
+html[data-theme="dark"] .sc-gchip{background:#3d342f}
+html[data-theme="dark"] .sc-line .sc-soh.ok{color:#cbb9a8}
+html[data-theme="dark"] .sc-line .sc-soh.done{color:#7dce85}
+html[data-theme="dark"] .sc-line .sc-soh.over{color:#f28b8b}
+html[data-theme="dark"] .sc-line .sc-soh.miss{color:#e8b86a}
+html[data-theme="dark"] .sc-line .q{color:#f3ebe4}
+html[data-theme="dark"] .sc-open-ov{background:rgba(8,6,5,.72)}
+html[data-theme="dark"] .sc-open-no{color:#cbb9a8}
+html[data-theme="dark"] .sc-open-pct{color:#f0a8a8}
+html[data-theme="dark"] .sc-open-bar{background:#3d342f}
+html[data-theme="dark"] .sc-open-stage{color:#cbb9a8}
+html[data-theme="dark"] .sc-open-elap{color:#cbb9a8}
+html[data-theme="dark"] .sc-stage,html[data-theme="dark"] .sc-pane,html[data-theme="dark"] .sc-root{color:#f3ebe4}
+html[data-theme="dark"] .nf .mark{border-color:#5a4c44;color:#f0a8a8}
+html[data-theme="dark"] .badge{background:#c0262d;color:#fff}
+html[data-theme="dark"] .pk-box-banner{background:#a3161c;color:#fff}
+html[data-theme="dark"] .sc-log-badge.void{background:#6a5c50;color:#fff}
+html[data-theme="dark"] .sc-thin-bar,html[data-theme="dark"] #sc-thin-bar{background:#3d342f;color:#cbb9a8}
+/* Force light print (labels stay black-on-white regardless of data-theme) */
+@media print{
+  html[data-theme="dark"],html[data-theme="dark"] body{background:#fff!important;color:#000!important}
+}
 @media print{
   html,body{background:#fff!important;min-height:0!important;padding:0!important;margin:0!important;width:auto!important}
   body>*{display:none!important}
@@ -560,8 +743,14 @@ body.typing .tabbar{display:none}
 </style>
 </head>
 <body>
-<div class="top"><div class="b">Prestige</div><div class="t">ITEM MASTER</div></div>
-<div id="pk-backend-badge" class="pk-backend-badge" aria-live="polite"></div>
+<div class="top">
+  <button type="button" id="theme-tog" class="theme-tog" aria-label="Toggle dark mode" title="Dark / Light">🌙</button>
+  <div class="b">Prestige</div><div class="t">ITEM MASTER</div>
+  <div class="top-meta" id="top-meta">
+    <div id="pk-backend-badge" class="pk-backend-badge" aria-live="polite"></div>
+    <div id="app-ver-label" class="app-ver-label" aria-hidden="true"></div>
+  </div>
+</div>
 
 <div class="pk-h hidden" id="pk-head">
   <div class="row1">
@@ -697,7 +886,7 @@ body.typing .tabbar{display:none}
   <div id="soh-imap" class="hidden" style="margin-top:12px">
     <label class="fl"><span>เคาน์เตอร์ · Counter *</span><input id="soh-ctr" list="soh-ctr-list" autocomplete="off" maxlength="120" placeholder="เลือกหรือพิมพ์ชื่อเคาน์เตอร์"></label>
     <datalist id="soh-ctr-list"></datalist>
-    <div id="soh-imp-info" class="meta" style="margin:8px 0;font-size:13px;color:#9a8670"></div>
+    <div id="soh-imp-info" class="meta txt-muted" style="margin:8px 0;font-size:13px"></div>
     <div style="overflow:auto"><table class="soh-preview" id="soh-prev"></table></div>
     <div class="pk-act" style="margin-top:12px">
       <button type="button" class="btn" id="soh-upload">Upload · อัปโหลด</button>
@@ -824,7 +1013,7 @@ body.typing .tabbar{display:none}
       <input type="file" id="sc-file" accept=".xls,.xlsx,.csv,.txt,text/csv,application/vnd.ms-excel">
       <div id="sc-imap" class="hidden">
         <div class="sc-map" id="sc-map"></div>
-        <div id="sc-imp-info" class="meta" style="margin:6px 0;font-size:12.5px;color:#9a8670"></div>
+        <div id="sc-imp-info" class="meta txt-muted" style="margin:6px 0;font-size:12.5px"></div>
         <div class="sc-flab" style="margin:8px 0 4px">ประเภท · Type</div>
         <div class="sc-chips" id="sc-imp-groups" style="margin:0 0 8px"></div>
         <div style="margin:8px 0 4px;font-size:13px">เลือกแบรนด์ที่จะนำเข้า</div>
@@ -894,13 +1083,13 @@ body.typing .tabbar{display:none}
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261206c"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261206c"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261206c"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261206c"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261206c"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261206d"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261206d"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261206d"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261206d"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261206d"></script>
 <script>
-var APP_VER="20261206c";
+var APP_VER="20261206d";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -972,17 +1161,51 @@ var pkSbSyncDirty=false;
   }
   function paintBadge(){
     var el=$("pk-backend-badge"); if(!el) return;
-    // Badge only in NON-default mode (Sheet emergency fallback)
+    // Badge only in NON-default mode (Sheet emergency fallback) — takes ver slot in header
     if(PACK_BACKEND!==PACK_BACKEND_DEFAULT&&PACK_BACKEND==="appscript"){
       el.textContent="DB: Sheet (fallback)";el.classList.add("show");
     }else{
       el.textContent="";el.classList.remove("show");
     }
+    var meta=$("top-meta");
+    if(meta) meta.classList.toggle("has-badge", el.classList.contains("show"));
   }
-  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",paintBadge);
-  else paintBadge();
+  function paintVerLabel(){
+    var el=$("app-ver-label"); if(!el) return;
+    // Reuse PACK_BACKEND (same as PackingBackend / pk_backend) — do not re-resolve
+    var be=PACK_BACKEND==="appscript"?"Sheet":"Supabase";
+    el.textContent="v"+APP_VER+" · "+be;
+  }
+  function paintChrome(){paintBadge();paintVerLabel();paintThemeTog();}
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",paintChrome);
+  else paintChrome();
 })();
 function pkIsSupabaseBackend(){return PACK_BACKEND==="supabase";}
+var PI_THEME_KEY="pi_theme";
+function piThemeIsDark(){
+  return document.documentElement.getAttribute("data-theme")==="dark";
+}
+function paintThemeTog(){
+  var btn=$("theme-tog"); if(!btn) return;
+  var dark=piThemeIsDark();
+  btn.textContent=dark?"☀️":"🌙";
+  btn.setAttribute("aria-label",dark?"Switch to light mode":"Switch to dark mode");
+  btn.title=dark?"Light":"Dark";
+  try{
+    var meta=document.querySelector('meta[name="theme-color"]');
+    if(meta) meta.setAttribute("content", dark?"#161311":"#8b0f14");
+  }catch(e){}
+}
+function piSetTheme(mode){
+  var dark=mode==="dark";
+  if(dark) document.documentElement.setAttribute("data-theme","dark");
+  else document.documentElement.removeAttribute("data-theme");
+  try{localStorage.setItem(PI_THEME_KEY, dark?"dark":"light");}catch(e){}
+  paintThemeTog();
+}
+function piToggleTheme(){
+  piSetTheme(piThemeIsDark()?"light":"dark");
+}
 function pkEnsureSupabase(){
   if(!pkIsSupabaseBackend()) return Promise.resolve(null);
   if(pkSbClient) return Promise.resolve(pkSbClient);
@@ -1244,6 +1467,7 @@ function setReloading(on){
   var b=$("reload");
   if(!b) return;
   b.disabled=!!on || !catLoaded;
+  b.classList.toggle("busy", !!on);
   b.textContent=on?"⟳ กำลังอัปเดต…":"⟳ อัปเดตข้อมูล";
 }
 function ensureAudio(){
@@ -1416,10 +1640,24 @@ function camLive(){
   $("cam").classList.add("live");
   if($("under-cam")) $("under-cam").classList.add("show");
 }
-function startCam(){ var c=ensureCam(); if(!c){ showBusy("กำลังเปิดกล้อง","Opening camera…"); setTimeout(startCam,50); return; } c.start(); syncCamState(); }
-function stopCam(){ var c=ensureCam(); if(!c){scanning=false;starting=false;return Promise.resolve();} var p=c.stop(); syncCamState(); $("cam").classList.remove("live"); hideTorch(); return p; }
-function pauseCam(){ var c=ensureCam(); if(c) c.pause(); syncCamState(); $("cam").classList.remove("live"); hideTorch(); }
-function resumeCam(){ if(!camUserOn){show($("out"),false);show($("scan"),true);showCamOffUi();return;} show($("out"),false); show($("scan"),true); setTyping(false); var c=ensureCam(); if(c) c.resume(); syncCamState(); }
+function startCam(){ try{ var c=ensureCam(); if(!c){ showBusy("กำลังเปิดกล้อง","Opening camera…"); setTimeout(startCam,50); return; } c.start(); syncCamState(); }catch(e){ scanning=false; starting=false; } }
+function stopCam(){
+  try{
+    var c=ensureCam();
+    if(!c){ scanning=false; starting=false; return Promise.resolve(); }
+    var p=c.stop();
+    syncCamState();
+    $("cam").classList.remove("live");
+    hideTorch();
+    return Promise.resolve(p).catch(function(){});
+  }catch(e){
+    scanning=false; starting=false;
+    try{ $("cam").classList.remove("live"); hideTorch(); }catch(e2){}
+    return Promise.resolve();
+  }
+}
+function pauseCam(){ try{ var c=ensureCam(); if(c) c.pause(); syncCamState(); $("cam").classList.remove("live"); hideTorch(); }catch(e){ scanning=false; } }
+function resumeCam(){ try{ if(!camUserOn){show($("out"),false);show($("scan"),true);showCamOffUi();return;} show($("out"),false); show($("scan"),true); setTyping(false); var c=ensureCam(); if(c) c.resume(); syncCamState(); }catch(e){} }
 function switchCam(){ var c=ensureCam(); if(c) c.switchCam(); }
 function toggleTorch(){ var c=ensureCam(); if(c) c.toggleTorch(); }
 function toggleZoom(){ var c=ensureCam(); if(c) c.toggleZoom(); }
@@ -3530,8 +3768,8 @@ function pkRenderSohSummary(){
     : packingSohSummaryFn(packItemList(b)||[], soh.map);
   if(!sum){el.classList.remove("show");return;}
   var scope=maps.counterWide
-    ?('<span style="color:#9a8670">(counter · ใบอื่น '+((PK_CTR_PACK.pkCount||0))+' + ใบนี้)</span>')
-    :('<span style="color:#9a8670">(ใบนี้)</span>');
+    ?('<span class="txt-muted">(counter · ใบอื่น '+((PK_CTR_PACK.pkCount||0))+' + ใบนี้)</span>')
+    :('<span class="txt-muted">(ใบนี้)</span>');
   var f=PK_SOH.lineFilter;
   el.innerHTML='<div class="row">POS '+sum.posPcs+' ชิ้น · แพ็คแล้ว '+sum.packedPcs+' · ครบ '+sum.doneSku+'/'+sum.sohSkuCount+' SKU · เกิน '+sum.overSku+' SKU · ไม่มีใน POS '+sum.missingSku+' '+scope+'</div>'+
     '<div class="acts">'+
@@ -4097,7 +4335,7 @@ function pkOpenCounterCheck(seedCounter){
     if(!state.check){host.innerHTML='<div class="pk-empty" style="padding:12px 4px">กด «ตรวจ» เพื่อรวมทุกใบ PK ของ counter นี้</div>';return;}
     var t=state.check.totals;
     var totalsHtml='SOH ณ <b>'+esc(state.asOf||"—")+'</b> · <b>'+t.sohSkuCount+'</b> SKU · <b>'+t.sohPcs+'</b> ชิ้น<br>'+
-      'PK <b>'+t.pkCount+'</b>'+(state.includedOpen?' <span style="color:#9a5b00">· รวมใบที่เปิดอยู่</span>':'')+' · แพ็คแล้ว <b>'+t.packedPcs+'</b> ชิ้น<br>'+
+      'PK <b>'+t.pkCount+'</b>'+(state.includedOpen?' <span class="chip warn" style="padding:0 6px">· รวมใบที่เปิดอยู่</span>':'')+' · แพ็คแล้ว <b>'+t.packedPcs+'</b> ชิ้น<br>'+
       'ครบ <b>'+t.doneSku+'</b> · ขาด <b>'+t.leftoverSku+'</b> / '+t.leftoverPcs+' ชิ้น · เกิน <b>'+t.overSku+'</b> / '+t.overPcs+' ชิ้น · No POS <b>'+t.missingSku+'</b>'+
       (t.swappedSku?' · สลับ <b>'+t.swappedSku+'</b>':'');
     ensureCtrResultShell(host, totalsHtml);
@@ -4595,19 +4833,24 @@ function setTab(t,noShow){
   closeSheet(false);
   if(MODE!=="pack"){pkHideSnackbar();pkUpdateBoxBanner();}
   if(MODE!=="count") scParkScan(false);
-  if(MODE==="info"){
-    pkHideAll();
-    $("q").placeholder="บาร์โค้ด / SKU / ชื่อสินค้า";
-    show($("out"),false); show($("scan"),true);
-    searchRenderTypeChips();
-    camWanted();
-  }else if(MODE==="count"){
-    show($("search-type-wrap"),false);
-    show($("out"),false);
-    if(!noShow) scShow(scCur()?"work":"home");
-  }else if(!noShow){
-    show($("out"),false);
-    pkShow(curBox()?"box":"home");
+  // Camera stop/start must never abort tab chrome — render pack/count/info regardless.
+  try{
+    if(MODE==="info"){
+      pkHideAll();
+      $("q").placeholder="บาร์โค้ด / SKU / ชื่อสินค้า";
+      show($("out"),false); show($("scan"),true);
+      searchRenderTypeChips();
+      try{ camWanted(); }catch(eCam){}
+    }else if(MODE==="count"){
+      show($("search-type-wrap"),false);
+      show($("out"),false);
+      if(!noShow) scShow(scCur()?"work":"home");
+    }else if(!noShow){
+      show($("out"),false);
+      pkShow(curBox()?"box":"home");
+    }
+  }catch(eTab){
+    try{ if(MODE==="pack"){ show($("out"),false); pkShow(curBox()?"box":"home"); } }catch(e2){}
   }
   // Hide a list-refresh thin bar when leaving Count (owners may still be held)
   if(typeof scRenderThinBar==="function") scRenderThinBar(null);
@@ -4646,7 +4889,7 @@ function pkShow(v){
   }else{
     pkStopPackPoll();
     show($("scan"),false);
-    stopCam();
+    try{ stopCam(); }catch(e){}
     pkUpdateBoxBanner();
     if(v!=="box"){ pkClearSohLast(); var sumEl=$("pk-soh-sum"); if(sumEl){sumEl.classList.remove("show");sumEl.innerHTML="";} }
     show($("pk-"+(v==="label"?"label":v)),true);
@@ -5445,7 +5688,7 @@ function pkRenderView(){
     h+="</div>";
   }
   h+='<table class="vt"><thead><tr><th>#</th><th>SKU</th><th>Barcode</th><th>Description</th><th class="q">Qty</th></tr></thead><tbody>';
-  if(!items.length) h+='<tr><td colspan="5" style="text-align:center;color:#9a8670">ไม่มีรายการในกล่องนี้</td></tr>';
+  if(!items.length) h+='<tr><td colspan="5" class="txt-muted" style="text-align:center">ไม่มีรายการในกล่องนี้</td></tr>';
   items.forEach(function(l,i){
     var sku=(l.flag==="NOT IN MASTER"||!String(l.sku||"").trim())?"-":l.sku;
     var ean=l.ean||"";
@@ -6532,8 +6775,8 @@ function scShow(v){
   show($("sc-home"),SC.view==="home");
   show($("sc-form"),SC.view==="form");
   show($("sc-work"),SC.view==="work");
-  if(SC.view==="home"){scParkScan(false);show($("scan"),false);scRenderDeadQueueBanner();scRefreshList($("sc-q")?$("sc-q").value.trim():"");}
-  else if(SC.view==="form"){scParkScan(false);show($("scan"),false);scHideBusyRetry();}
+  if(SC.view==="home"){scParkScan(false);show($("scan"),false);try{stopCam();}catch(e){}scRenderDeadQueueBanner();scRefreshList($("sc-q")?$("sc-q").value.trim():"");}
+  else if(SC.view==="form"){scParkScan(false);show($("scan"),false);try{stopCam();}catch(e){}scHideBusyRetry();}
   else {scHideBusyRetry();scWork(SC.work||"count");}
 }
 function scWork(w){
@@ -8795,6 +9038,8 @@ function scExport(kind){
 
 function pkInit(){
   pkLoad(); pkDot();
+  if($("theme-tog")) $("theme-tog").onclick=function(e){e.preventDefault();piToggleTheme();};
+  paintThemeTog();
   $("tab-info").onclick=function(){if(MODE!=="info") setTab("info");};
   $("tab-pack").onclick=function(){if(MODE!=="pack") setTab("pack"); else if(PKVIEW!=="box"&&PKVIEW!=="home") pkShow(curBox()?"box":"home");};
   if($("tab-count")) $("tab-count").onclick=function(){if(MODE!=="count") setTab("count"); else scShow(scCur()?"work":"home");};
