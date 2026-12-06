@@ -297,6 +297,8 @@ table.sc-over-br tbody tr:active{background:#f8efe3}
 .sc-log-acts .pk-ib{padding:5px 8px;font-size:12px}
 body.typing .tabbar{display:none}
 .pk-h{margin:14px 18px 0;background:#fffdf9;border:1px solid #e3cfae;border-radius:18px;padding:12px 14px}
+.pk-back{display:inline-flex;align-items:center;gap:4px;margin:0 0 10px;padding:0;border:0;background:none;color:#8b0f14;font:500 13.5px Prompt;cursor:pointer;text-align:left;line-height:1.3}
+.pk-back:active{opacity:.7}
 .pk-h .row1{display:flex;align-items:center;gap:8px}
 .pk-no{flex:1;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:19px;font-weight:700;color:#8b0f14;letter-spacing:.3px;word-break:break-all}
 .pk-no.tmp{font:400 13.5px Prompt;color:#9a5b00}
@@ -726,9 +728,38 @@ html[data-theme="dark"] .badge{background:#c0262d;color:#fff}
 html[data-theme="dark"] .pk-box-banner{background:#a3161c;color:#fff}
 html[data-theme="dark"] .sc-log-badge.void{background:#6a5c50;color:#fff}
 html[data-theme="dark"] .sc-thin-bar,html[data-theme="dark"] #sc-thin-bar{background:#3d342f;color:#cbb9a8}
+/* Packing detail (kv2 / vt) + other light surfaces left on cream/white */
+html[data-theme="dark"] .kv2,html[data-theme="dark"] .vt{
+  background:#2a2320;border-color:#4a3f38;color:#f3ebe4
+}
+html[data-theme="dark"] .kv2 .r{border-bottom-color:#3d342f}
+html[data-theme="dark"] .kv2 .k{color:#cbb9a8}
+html[data-theme="dark"] .kv2 .v{color:#f3ebe4}
+html[data-theme="dark"] .vt th{background:#3d342f;color:#f3ebe4}
+html[data-theme="dark"] .vt td{border-top-color:#3d342f;color:#f3ebe4}
+html[data-theme="dark"] .pk-back{color:#f0a8a8}
+html[data-theme="dark"] .pk,html[data-theme="dark"] .pk-body,html[data-theme="dark"] .pk-lbl{color:#f3ebe4}
+html[data-theme="dark"] .fl span,html[data-theme="dark"] .fl2 i{color:#cbb9a8}
+html[data-theme="dark"] .sc-stage,html[data-theme="dark"] .sc-busy-note{
+  background:#2a2320;border-color:#4a3f38;color:#cbb9a8
+}
+html[data-theme="dark"] .sc-pad button,html[data-theme="dark"] .sc-more,html[data-theme="dark"] .sc-brands{
+  background:#2a2320;border-color:#4a3f38;color:#f3ebe4
+}
+html[data-theme="dark"] .sc-more{color:#f0a8a8}
+html[data-theme="dark"] .pk-sum-item,html[data-theme="dark"] .pk-sum-big{
+  background:#32281c;border-color:#8a6a30;color:#f3ebe4
+}
+html[data-theme="dark"] .ln-mv{background:#2a2320;border-color:#5a4c44;color:#cbb9a8}
+html[data-theme="dark"] .chip.gray{color:#ddd0c4}
+/* On-screen label sheet stays paper-white (print also forced light below) */
+html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff;color:#111}
 /* Force light print (labels stay black-on-white regardless of data-theme) */
 @media print{
   html[data-theme="dark"],html[data-theme="dark"] body{background:#fff!important;color:#000!important}
+  html[data-theme="dark"] .kv2,html[data-theme="dark"] .vt,html[data-theme="dark"] .vt th,html[data-theme="dark"] .vt td{
+    background:#fff!important;color:#000!important;border-color:#ccc!important
+  }
 }
 @media print{
   html,body{background:#fff!important;min-height:0!important;padding:0!important;margin:0!important;width:auto!important}
@@ -753,6 +784,7 @@ html[data-theme="dark"] .sc-thin-bar,html[data-theme="dark"] #sc-thin-bar{backgr
 </div>
 
 <div class="pk-h hidden" id="pk-head">
+  <button type="button" class="pk-back" id="h-back" aria-label="Back to packing list">← กลับหน้าหลัก · Back</button>
   <div class="row1">
     <div class="pk-no" id="h-no"></div>
     <button type="button" class="pk-ib" id="h-edit" aria-label="Edit box info">✎ แก้ไข</button>
@@ -1083,13 +1115,13 @@ html[data-theme="dark"] .sc-thin-bar,html[data-theme="dark"] #sc-thin-bar{backgr
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261206d"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261206d"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261206d"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261206d"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261206d"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261206e"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261206e"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261206e"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261206e"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261206e"></script>
 <script>
-var APP_VER="20261206d";
+var APP_VER="20261206e";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -4863,6 +4895,25 @@ function camWanted(){
   startCam();
 }
 function pkHideAll(){["pk-head","pk-body","pk-home","pk-form","pk-view","pk-label","pk-soh","sc-root"].forEach(function(id){if($(id)) show($(id),false);});}
+/** Leave packing editor → list; keep draft (no confirm). Safe camera stop. */
+function pkBackToMain(opts){
+  opts=opts||{};
+  if(MODE!=="pack"||PKVIEW!=="box") return false;
+  var b=curBox();
+  if(b){ try{ pkPersist(); }catch(e){} }
+  try{ stopCam(); }catch(e){}
+  if(!opts.fromPop){
+    try{ if(history.state&&history.state.piPack==="box") history.replaceState({piPack:"home"},"",location.href); }catch(e){}
+  }
+  pkShow("home");
+  return true;
+}
+function pkEnterBoxHist(){
+  try{
+    if(!(history.state&&history.state.piPack==="box"))
+      history.pushState({piPack:"box"},"",location.href);
+  }catch(e){}
+}
 function pkShow(v){
   PKVIEW=v;
   pkHideAll();
@@ -4886,6 +4937,7 @@ function pkShow(v){
     }
     // Laptop + USB scanner: ready for continuous scans without an extra click
     if(keepScanFocusPreferred()) setTimeout(refocusPackScanInput, 60);
+    pkEnterBoxHist();
   }else{
     pkStopPackPoll();
     show($("scan"),false);
@@ -9073,7 +9125,11 @@ function pkInit(){
   $("f-ok").onclick=pkFormSubmit;
   $("f-cancel").onclick=function(){pkShow(pkFormEdit&&curBox()?"box":"home");};
   $("h-edit").onclick=function(){pkNewForm(true);};
-  $("h-list").onclick=function(){pkShow("home");};
+  if($("h-back")) $("h-back").onclick=function(){pkBackToMain();};
+  $("h-list").onclick=function(){pkBackToMain();};
+  window.addEventListener("popstate",function(){
+    if(MODE==="pack"&&PKVIEW==="box") pkBackToMain({fromPop:true});
+  });
   $("pk-lines").addEventListener("click",pkLineEvent);
   $("pk-lines").addEventListener("change",pkLineEvent);
   $("b-save").onclick=pkSaveBox;
@@ -9112,7 +9168,7 @@ function pkInit(){
   });
 }
 
-window.__pk={PK:function(){return PK;},state:function(){return {MODE:MODE,PKVIEW:PKVIEW,SCVIEW:SC.view,SCWORK:SC.work,scanning:scanning,camOk:camOk,camUserOn:camUserOn,sheet:pkSheetOpen,cur:curBox(),sc:scCur()};},setTab:setTab,pkShow:pkShow,pkScan:pkScan,pkAdd:pkAdd,openBoxNo:openBoxNo,pkShowLabel:pkShowLabel,boxNoOf:boxNoOf,parsePackScan:parsePackScan,packQrText:packQrText,makePackQr:makePackQr,displayBoxOf:displayBoxOf,boxCountOf:boxCountOf,activeBoxOf:activeBoxOf,pkAddBox:pkAddBox,labelBoxView:labelBoxView,setCamUserOn:setCamUserOn,camOn:function(){return camUserOn;},apiGet:apiGet,apiPost:apiPost,onScan:onScan,applyDecoded:applyDecoded,fillPlaceLists:fillPlaceLists,counters:function(){return pkCounters;},parsePosSoh:parsePosSoh,parsePosInventoryAoa:parsePosInventoryAoaFn,pkSohForFrom:pkSohForFrom,parseScScan:parseScScan,scScanCode:scScanCode,scResolve:scResolve,scIsDup:scIsDup,scMarkAccepted:scMarkAccepted,scOpen:scOpen,scScan:scScan,scShow:scShow,scExport:scExport,scReconcile:scReconcile,scBucket:scBucket,catalogRowBucket:catalogRowBucket,parsePkSearchQty:parsePkSearchQty,scCur:scCur,SC:function(){return SC;}};
+window.__pk={PK:function(){return PK;},state:function(){return {MODE:MODE,PKVIEW:PKVIEW,SCVIEW:SC.view,SCWORK:SC.work,scanning:scanning,camOk:camOk,camUserOn:camUserOn,sheet:pkSheetOpen,cur:curBox(),sc:scCur()};},setTab:setTab,pkShow:pkShow,pkBackToMain:pkBackToMain,pkScan:pkScan,pkAdd:pkAdd,openBoxNo:openBoxNo,pkShowLabel:pkShowLabel,boxNoOf:boxNoOf,parsePackScan:parsePackScan,packQrText:packQrText,makePackQr:makePackQr,displayBoxOf:displayBoxOf,boxCountOf:boxCountOf,activeBoxOf:activeBoxOf,pkAddBox:pkAddBox,labelBoxView:labelBoxView,setCamUserOn:setCamUserOn,camOn:function(){return camUserOn;},apiGet:apiGet,apiPost:apiPost,onScan:onScan,applyDecoded:applyDecoded,fillPlaceLists:fillPlaceLists,counters:function(){return pkCounters;},parsePosSoh:parsePosSoh,parsePosInventoryAoa:parsePosInventoryAoaFn,pkSohForFrom:pkSohForFrom,parseScScan:parseScScan,scScanCode:scScanCode,scResolve:scResolve,scIsDup:scIsDup,scMarkAccepted:scMarkAccepted,scOpen:scOpen,scScan:scScan,scShow:scShow,scExport:scExport,scReconcile:scReconcile,scBucket:scBucket,catalogRowBucket:catalogRowBucket,parsePkSearchQty:parsePkSearchQty,scCur:scCur,SC:function(){return SC;}};
 window.__pc={lookup:lookup,showHits:showHits,candidates:candidates,findExact:findExact,buildIndex:buildIndex,CAT:function(){return CATALOG;},showResult:showResult,showNotFound:showNotFound,startCam:startCam,reloadCatalog:reloadCatalog,decodeImage:decodeImage,openCapture:openCapture,showPhotoUi:showPhotoUi,suggest:suggest,runSuggest:runSuggest,hideSug:hideSug,onCat:onCat};
 pkInit();
 loadCatalog();
