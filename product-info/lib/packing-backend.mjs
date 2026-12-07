@@ -3,7 +3,7 @@
  * Rollback default: set PACK_BACKEND_DEFAULT back to "appscript" (one line).
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261206f";
+export var VERSION = "20261207a";
 
 /** One-line rollback target — change to "appscript" to undo the cutover. */
 export var PACK_BACKEND_DEFAULT = "supabase";
