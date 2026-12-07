@@ -4,29 +4,15 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261206f`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
+Client version string: **`20261207b`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
 
-## Packing backend flag (`PACK_BACKEND`)
+## Packing backend (`PACK_BACKEND`)
 
-Packing API calls can run against either backend:
+Packing API calls are **locked to Supabase** (RPCs + Realtime). The old `?backend=appscript` / `localStorage pk_backend` Sheet override is ignored; on load the client always `removeItem('pk_backend')` so phones previously stuck in Sheet mode self-heal. The **`DB: Sheet (fallback)`** badge never shows.
 
-| mode | meaning |
-|---|---|
-| `supabase` (**default**) | Supabase RPCs + Realtime |
-| `appscript` | Live Apps Script (emergency per-phone Sheet fallback) |
+Non-packing features (Info catalog, Stock Count, POS SOH / `possohlist`, etc.) still use the Apps Script endpoint.
 
-Default is **`supabase`** (`PACK_BACKEND_DEFAULT` in `index.html` and `lib/packing-backend.mjs`). **One-line rollback:** set `PACK_BACKEND_DEFAULT = "appscript"`.
-
-The Apps Script server (`app/live/Code.gs`) is not changed by this cutover. POS SOH / Stock Count / catalog stay on Apps Script.
-
-### Per-device override
-
-1. Normal open (no param, no stored value) → **supabase** (no badge).
-2. Phones that stored `pk_backend=supabase` during the pilot → still **supabase** (keep working).
-3. **Emergency Sheet fallback on one phone:** open with `?backend=appscript` once. Persists in `localStorage` (`pk_backend`). Badge **`DB: Sheet (fallback)`** shows while that override is active.
-4. **Clear fallback / return to default:** `?backend=supabase` or `?backend=default` (removes `pk_backend`). Badge disappears.
-
-### Mapped packing calls (supabase mode)
+### Mapped packing calls (supabase)
 
 | Client call | Supabase |
 |---|---|
@@ -49,9 +35,9 @@ Config (public publishable key only — never a `service_role` / secret key):
 
 - Project URL: `https://jvuelhfekapjvjroxeby.supabase.co`
 - Key: publishable `sb_publishable_…` in `lib/packing-backend.mjs`
-- `supabase-js` v2.49.1 loaded from CDN **only** when supabase mode is active
+- `supabase-js` v2.49.1 loaded from CDN when packing runs
 
-Offline queue / retry / `STALE_VERSION` / `save_id` replay / `opId` idempotency behave the same in both modes.
+Offline queue / retry / `STALE_VERSION` / `save_id` replay / `opId` idempotency behave the same as before.
 
 ## Theme (light / dark)
 
@@ -62,10 +48,3 @@ Default is **light**. Tap the moon/sun control (top-left of the Prestige header)
 ```bash
 cd product-info && node --test test/*.test.mjs
 ```
-
-## Cutover / rollback
-
-1. After merge, open Packing with no param — no badge; packing uses Supabase.
-2. If one phone needs the Sheet: `?backend=appscript` → badge **DB: Sheet (fallback)**.
-3. Clear that phone: `?backend=default` (or `?backend=supabase`).
-4. Global rollback (all devices): set `PACK_BACKEND_DEFAULT = "appscript"` and ship a client bump (or use the per-phone override until then).

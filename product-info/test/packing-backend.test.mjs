@@ -29,7 +29,7 @@ import {
 
 test("packing-backend: defaults and public config", () => {
   assert.equal(PACK_BACKEND_DEFAULT, "supabase");
-  assert.equal(VERSION, "20261206f");
+  assert.equal(VERSION, "20261207b");
   assert.equal(PACKING_SUPABASE_FALLBACK_POLL_MS, 60000);
   assert.equal(PACKING_TOTALS_DEBOUNCE_MS, 500);
   assert.equal(SUPABASE_URL, "https://jvuelhfekapjvjroxeby.supabase.co");
@@ -38,16 +38,16 @@ test("packing-backend: defaults and public config", () => {
   assert.match(SUPABASE_JS_CDN, /@supabase\/supabase-js@2\.49\.1/);
 });
 
-test("normalizePackBackend + badge (only non-default)", () => {
+test("normalizePackBackend + badge (Sheet fallback retired)", () => {
   assert.equal(normalizePackBackend("supabase"), "supabase");
   assert.equal(normalizePackBackend("AppScript"), "appscript");
   assert.equal(normalizePackBackend("nope"), null);
-  // Default is supabase → no badge on supabase; Sheet fallback shows badge
+  // Packing locked to supabase — badge never shows (even if mode were appscript)
   assert.equal(packingBackendBadgeText("supabase"), "");
-  assert.equal(packingBackendBadgeText("appscript"), "DB: Sheet (fallback)");
+  assert.equal(packingBackendBadgeText("appscript"), "");
 });
 
-test("resolvePackBackend: default supabase + appscript fallback persist / clear", () => {
+test("resolvePackBackend: locked to supabase; ignores ?backend=appscript and stored pk_backend", () => {
   var store = Object.create(null);
   var mem = {
     getItem: (k) => (k in store ? store[k] : null),
@@ -59,40 +59,37 @@ test("resolvePackBackend: default supabase + appscript fallback persist / clear"
     },
   };
 
-  // No stored value → PACK_BACKEND_DEFAULT (supabase)
+  // No stored value → supabase
   var d = resolvePackBackend({ search: "", ...mem });
   assert.equal(d.mode, "supabase");
   assert.equal(d.persisted, false);
 
-  // Pilot phones that stored supabase still work
+  // Stored appscript is cleared and ignored → supabase
+  store[PACK_BACKEND_LS_KEY] = "appscript";
+  var stuck = resolvePackBackend({ search: "", ...mem });
+  assert.equal(stuck.mode, "supabase");
+  assert.equal(stuck.persisted, false);
+  assert.equal(store[PACK_BACKEND_LS_KEY], undefined);
+
+  // ?backend=appscript is ignored (does not persist) → supabase
+  store[PACK_BACKEND_LS_KEY] = "appscript";
+  var sheetUrl = resolvePackBackend({ search: "?backend=appscript&v=1", ...mem });
+  assert.equal(sheetUrl.mode, "supabase");
+  assert.equal(sheetUrl.fromUrl, false);
+  assert.equal(sheetUrl.persisted, false);
+  assert.equal(store[PACK_BACKEND_LS_KEY], undefined);
+
+  // Stored supabase also cleared (self-heal) → still supabase
   store[PACK_BACKEND_LS_KEY] = "supabase";
   var pilot = resolvePackBackend({ search: "", ...mem });
   assert.equal(pilot.mode, "supabase");
-  assert.equal(pilot.persisted, true);
-
-  // Emergency Sheet fallback persists
-  var sheet = resolvePackBackend({ search: "?backend=appscript&v=1", ...mem });
-  assert.equal(sheet.mode, "appscript");
-  assert.equal(sheet.fromUrl, true);
-  assert.equal(store[PACK_BACKEND_LS_KEY], "appscript");
-
-  var again = resolvePackBackend({ search: "", ...mem });
-  assert.equal(again.mode, "appscript");
-  assert.equal(again.fromUrl, false);
-  assert.equal(again.persisted, true);
-
-  // ?backend=supabase clears override → default
-  var clearSb = resolvePackBackend({ search: "backend=supabase", ...mem });
-  assert.equal(clearSb.mode, "supabase");
   assert.equal(store[PACK_BACKEND_LS_KEY], undefined);
 
+  // ?backend=default / supabase still resolve to supabase
   store[PACK_BACKEND_LS_KEY] = "appscript";
   var clearDef = resolvePackBackend({ search: "?backend=default", ...mem });
   assert.equal(clearDef.mode, "supabase");
   assert.equal(store[PACK_BACKEND_LS_KEY], undefined);
-
-  var afterClear = resolvePackBackend({ search: "", ...mem });
-  assert.equal(afterClear.mode, "supabase");
 });
 
 test("isPackingGetApi / isPackingPostAction", () => {

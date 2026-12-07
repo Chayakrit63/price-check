@@ -1,11 +1,10 @@
 /**
- * Packing backend adapter: Apps Script | Supabase RPCs + Realtime.
- * Rollback default: set PACK_BACKEND_DEFAULT back to "appscript" (one line).
+ * Packing backend adapter: Supabase RPCs + Realtime (locked; Sheet override retired).
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261206f";
+export var VERSION = "20261207b";
 
-/** One-line rollback target — change to "appscript" to undo the cutover. */
+/** Packing is always supabase. Kept for API compatibility with older callers. */
 export var PACK_BACKEND_DEFAULT = "supabase";
 export var PACK_BACKEND_LS_KEY = "pk_backend";
 export var PACK_BACKEND_URL_PARAM = "backend";
@@ -97,10 +96,8 @@ export function normalizePackBackend(raw) {
 }
 
 /**
- * Resolve backend from URL + localStorage.
- * ?backend=appscript → persist emergency Sheet fallback
- * ?backend=supabase | ?backend=default → clear override (use PACK_BACKEND_DEFAULT)
- * else → localStorage override if set, else PACK_BACKEND_DEFAULT
+ * Resolve packing backend. Locked to supabase: ignore ?backend= and stored pk_backend,
+ * always removeItem(pk_backend) so phones stuck in Sheet mode self-heal.
  *
  * @param {{
  *   search?: string,
@@ -108,52 +105,20 @@ export function normalizePackBackend(raw) {
  *   setItem?: (k:string,v:string)=>void,
  *   removeItem?: (k:string)=>void,
  * }} [opts]
- * @returns {{ mode: "appscript"|"supabase", fromUrl: boolean, persisted: boolean }}
+ * @returns {{ mode: "supabase", fromUrl: boolean, persisted: boolean }}
  */
 export function resolvePackBackend(opts) {
   opts = opts || {};
-  var search = opts.search != null ? String(opts.search) : "";
-  if (search.charAt(0) === "?") search = search.slice(1);
-  var params = new URLSearchParams(search);
-  var fromUrlRaw = params.get(PACK_BACKEND_URL_PARAM);
-  var rawLower = String(fromUrlRaw == null ? "" : fromUrlRaw)
-    .trim()
-    .toLowerCase();
-  var fromUrl = normalizePackBackend(fromUrlRaw);
-
-  var getItem = opts.getItem || function () { return null; };
-  var setItem = opts.setItem || function () {};
   var removeItem = opts.removeItem || function () {};
-
-  // Emergency per-phone Sheet fallback
-  if (fromUrl === "appscript") {
-    try { setItem(PACK_BACKEND_LS_KEY, "appscript"); } catch (e) {}
-    return { mode: "appscript", fromUrl: true, persisted: true };
-  }
-  // Clear override → follow PACK_BACKEND_DEFAULT (pilot supabase keys also clear)
-  if (fromUrl === "supabase" || rawLower === "default") {
-    try { removeItem(PACK_BACKEND_LS_KEY); } catch (e) {}
-    return { mode: PACK_BACKEND_DEFAULT, fromUrl: true, persisted: false };
-  }
-
-  var stored = null;
-  try { stored = normalizePackBackend(getItem(PACK_BACKEND_LS_KEY)); } catch (e) {}
-  if (stored) {
-    return { mode: stored, fromUrl: false, persisted: true };
-  }
-  return { mode: PACK_BACKEND_DEFAULT, fromUrl: false, persisted: false };
+  try { removeItem(PACK_BACKEND_LS_KEY); } catch (e) {}
+  // Ignore URL + stored override — packing is supabase-only.
+  return { mode: "supabase", fromUrl: false, persisted: false };
 }
 
 /**
- * Badge only when a device is NOT on PACK_BACKEND_DEFAULT.
- * Default supabase → appscript shows "DB: Sheet (fallback)"; default appscript → supabase shows "DB: Supabase".
+ * Packing is locked to supabase — Sheet fallback badge never shows.
  */
 export function packingBackendBadgeText(mode) {
-  var m = normalizePackBackend(mode);
-  if (!m) m = PACK_BACKEND_DEFAULT;
-  if (m === PACK_BACKEND_DEFAULT) return "";
-  if (m === "appscript") return "DB: Sheet (fallback)";
-  if (m === "supabase") return "DB: Supabase";
   return "";
 }
 

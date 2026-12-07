@@ -1115,13 +1115,13 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261206f"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261206f"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261206f"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261206f"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261206f"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261207b"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261207b"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261207b"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261207b"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261207b"></script>
 <script>
-var APP_VER="20261206f";
+var APP_VER="20261207b";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -1159,9 +1159,9 @@ function pkStaleCoreHtml(btnId){
   return '<div class="ctr-check-err">แอปเป็นเวอร์ชันเก่า — แตะเพื่อโหลดใหม่<br><button type="button" class="btn" id="'+(btnId||"pk-core-reload")+'">โหลดใหม่ · Reload</button></div>';
 }
 var API="https://script.google.com/macros/s/AKfycbwk305ikcfnVjLh4JbCRdgKUZI2W5FDYt0rxt1aQqF0IhrQgtLKO_3Ggg5gXePFEg/exec";
-/* Packing backend cutover: default supabase. One-line rollback → set PACK_BACKEND_DEFAULT="appscript".
-   ?backend=appscript persists Sheet fallback; ?backend=supabase|default clears override.
-   Resolved inline (module PackingBackend loads deferred) — keep in sync with lib/packing-backend.mjs. */
+/* Packing backend locked to Supabase. Ignore ?backend= and stored pk_backend (self-heal).
+   Keep in sync with lib/packing-backend.mjs resolvePackBackend. Apps Script still used for
+   non-packing features (Info / SOH / Stock Count / possohlist). */
 var PACK_BACKEND_DEFAULT="supabase";
 var PACK_BACKEND=PACK_BACKEND_DEFAULT;
 var pkSbClient=null;
@@ -1172,41 +1172,20 @@ var pkSbPeersBoxNo="";
 var pkSbSyncDirty=false;
 (function pkInitBackendFlag(){
   var KEY="pk_backend";
-  function norm(raw){
-    var s=String(raw==null?"":raw).trim().toLowerCase();
-    if(s==="supabase") return "supabase";
-    if(s==="appscript"||s==="appsscript"||s==="gas") return "appscript";
-    return null;
-  }
-  var raw=(new URLSearchParams(location.search).get("backend")||"").trim().toLowerCase();
-  var fromUrl=norm(raw);
-  if(fromUrl==="appscript"){
-    try{localStorage.setItem(KEY,"appscript");}catch(e){}
-    PACK_BACKEND="appscript";
-  }else if(fromUrl==="supabase"||raw==="default"){
-    try{localStorage.removeItem(KEY);}catch(e){}
-    PACK_BACKEND=PACK_BACKEND_DEFAULT;
-  }else{
-    var stored=null;
-    try{stored=norm(localStorage.getItem(KEY));}catch(e){}
-    PACK_BACKEND=stored||PACK_BACKEND_DEFAULT;
-  }
+  // Always clear any stored override so phones stuck in Sheet mode self-heal.
+  try{localStorage.removeItem(KEY);}catch(e){}
+  // Ignore ?backend=appscript and any previous localStorage value — packing is supabase-only.
+  PACK_BACKEND="supabase";
   function paintBadge(){
     var el=$("pk-backend-badge"); if(!el) return;
-    // Badge only in NON-default mode (Sheet emergency fallback) — takes ver slot in header
-    if(PACK_BACKEND!==PACK_BACKEND_DEFAULT&&PACK_BACKEND==="appscript"){
-      el.textContent="DB: Sheet (fallback)";el.classList.add("show");
-    }else{
-      el.textContent="";el.classList.remove("show");
-    }
+    // Sheet fallback badge retired — packing never leaves supabase.
+    el.textContent="";el.classList.remove("show");
     var meta=$("top-meta");
-    if(meta) meta.classList.toggle("has-badge", el.classList.contains("show"));
+    if(meta) meta.classList.toggle("has-badge", false);
   }
   function paintVerLabel(){
     var el=$("app-ver-label"); if(!el) return;
-    // Reuse PACK_BACKEND (same as PackingBackend / pk_backend) — do not re-resolve
-    var be=PACK_BACKEND==="appscript"?"Sheet":"Supabase";
-    el.textContent="v"+APP_VER+" · "+be;
+    el.textContent="v"+APP_VER+" · Supabase";
   }
   function paintChrome(){paintBadge();paintVerLabel();paintThemeTog();}
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",paintChrome);
@@ -2455,7 +2434,7 @@ function onCat(data){
   $("shot").disabled=false;
   // Smart index is lazy (built on first Check search) — catalog load must not pay for it
   if(SC.smartIndex) SC.smartIndex=null;
-  if(data&&data.counters&&data.counters.length){pkCounters=data.counters;if(typeof fillPlaceLists==="function") fillPlaceLists();}
+  if(data&&data.counters&&data.counters.length){pkExtractPinStatus(data.counters);pkCounters=pkFilterHiddenCounters(data.counters);if(typeof fillPlaceLists==="function") fillPlaceLists();}
   var prev=(/preview=([a-z]+)/.exec(location.search||"")||[])[1];
   if(prev==="result"){
     var hs=lookup("3360374507206")||[unpack(SAMPLE.rows[0])];
@@ -2605,14 +2584,34 @@ var pkResumeAt=0, pkTouched="", pkSheetOpen=false, pkViewBox=null, pkLabelBox=nu
 var PK_BIG_QTY=(window.CatalogCore&&CatalogCore.PK_BIG_QTY)||20;
 var pkUndo=null, pkLastAddSku="", pkLastAddAt=0, pkSaveFail=false;
 var SHIP_PRESETS=["Pullback to Warehouse","Pullback to Office"];
-/** Always-first Packing From / Import SOH / Counter check sources (not on Counters sheet). */
+/** Offline fallback: pinned Packing From names (used when Supabase columns missing). */
 var PK_PINNED_FROM=[
   "MM HOLIDAY Animation at Fashion Hall Siam Paragon : 060 28 Nov - 6 Dec 2026",
   "Kilian Paris Cocktail & Festive Pop-up : 054 at Thara Hall, ICONSIAM (4-11 Dec 26)",
   "PRESTIGE PRODUCTS : 001"
 ];
-/** Closed counters — hide from every pick list (drafts that already use them stay as-is). */
+/** Offline fallback: closed/hidden counters (used when Supabase columns missing). */
 var PK_CLOSED_FROM=["FM x GD POPUP at Fashion Hall, Siam Paragon 12-22 NOV 2026"];
+/** Supabase-sourced pinned/hidden (populated by loadCounters when columns present). null = not loaded yet. */
+var pkTablePinned=null, pkTableHidden=null;
+/** Effective pinned names from Supabase table (preferred) or hardcoded fallback. */
+function pkEffectivePinned(){ return pkTablePinned!==null?pkTablePinned:PK_PINNED_FROM; }
+/** Effective hidden/closed names from Supabase table (preferred) or hardcoded fallback. */
+function pkEffectiveHidden(){ return pkTableHidden!==null?pkTableHidden:PK_CLOSED_FROM; }
+/** Extract pinned/hidden lists from loaded counters rows. */
+function pkExtractPinStatus(counters){
+  if(!counters||!counters.length) return;
+  var hasCols=counters.some(function(c){return c.pinned!==undefined||c.hidden!==undefined;});
+  if(!hasCols){ pkTablePinned=null; pkTableHidden=null; return; }
+  var pinned=counters.filter(function(c){return !!c.pinned;}).sort(function(a,b){
+    var pa=a.pin_order!=null?a.pin_order:999999, pb=b.pin_order!=null?b.pin_order:999999;
+    if(pa!==pb) return pa-pb;
+    return String(a.name||"").localeCompare(String(b.name||""));
+  }).map(function(c){return String(c.name||"").trim();}).filter(Boolean);
+  var hidden=counters.filter(function(c){return !!c.hidden;}).map(function(c){return String(c.name||"").trim();}).filter(Boolean);
+  pkTablePinned=pinned;
+  pkTableHidden=hidden;
+}
 var PKSOHMAP="productInfo.posSoh.reportMap", PKSOHLOCAL="productInfo.posSoh.local";
 var PK_SOH={backendOk:null, list:[], cache:{}, local:{}, imp:null, loading:false, last:null, lineFilter:null};
 /** Counter-wide packed qty (other PKs), refreshed via api=packtotals. */
@@ -3509,9 +3508,9 @@ function fillDatalist(id, items){
 }
 function pkFilterClosedFrom(names){
   if(window.CatalogCore&&CatalogCore.filterClosedPlaceNames)
-    return CatalogCore.filterClosedPlaceNames(names, PK_CLOSED_FROM);
+    return CatalogCore.filterClosedPlaceNames(names, pkEffectiveHidden());
   var hide={};
-  (PK_CLOSED_FROM||[]).forEach(function(s){var k=String(s||"").trim().toLowerCase(); if(k) hide[k]=1;});
+  (pkEffectiveHidden()||[]).forEach(function(s){var k=String(s||"").trim().toLowerCase(); if(k) hide[k]=1;});
   return (names||[]).filter(function(raw){
     var s=String(raw||"").trim(); if(!s) return false;
     if(hide[s.toLowerCase()]) return false;
@@ -3523,10 +3522,10 @@ function pkFilterClosedFrom(names){
 }
 function pkIsClosedFrom(name){
   if(window.CatalogCore&&CatalogCore.isClosedPlaceName)
-    return CatalogCore.isClosedPlaceName(name, PK_CLOSED_FROM);
+    return CatalogCore.isClosedPlaceName(name, pkEffectiveHidden());
   var k=String(name||"").trim().toLowerCase();
   if(!k) return false;
-  return (PK_CLOSED_FROM||[]).some(function(s){return String(s||"").trim().toLowerCase()===k;});
+  return (pkEffectiveHidden()||[]).some(function(s){return String(s||"").trim().toLowerCase()===k;});
 }
 function fillPlaceLists(){
   if($("sc-ctr-list")) fillDatalist($("sc-ctr-list"), pkFilterClosedFrom((pkCounters||[]).map(function(c){return (c.code?c.code+" · ":"")+c.name;})));
@@ -3544,7 +3543,7 @@ function fillPlaceLists(){
       function add(s){s=String(s||"").trim();if(!s)return;var k=s.toLowerCase();if(seen[k])return;seen[k]=1;out.push(s);}
       (pinned||[]).forEach(add);(rest||[]).forEach(add);return out;
     };
-  fillDatalist("from-list", pkFilterClosedFrom(merge(PK_PINNED_FROM, names.concat(fromHist))));
+  fillDatalist("from-list", pkFilterClosedFrom(merge(pkEffectivePinned(), names.concat(fromHist))));
 }
 function counterNamesDedupedFallback(counters){
   var seen={},out=[];
@@ -3564,8 +3563,16 @@ function stripPlaceListLabelFallback(s){
 }
 function loadCounters(){
   apiGet({api:"counters"}).then(function(res){
-    if(res&&res.ok&&res.counters&&res.counters.length){pkCounters=res.counters; fillPlaceLists(); fillSohCtrList();}
+    if(res&&res.ok&&res.counters&&res.counters.length){
+      pkExtractPinStatus(res.counters);
+      pkCounters=pkFilterHiddenCounters(res.counters);
+      fillPlaceLists(); fillSohCtrList();
+    }
   }).catch(function(){});
+}
+function pkFilterHiddenCounters(counters){
+  if(!counters) return [];
+  return counters.filter(function(c){ return !c.hidden; });
 }
 
 /* ---------- POS SOH (packing pullback) ---------- */
@@ -4208,7 +4215,7 @@ function pkOpenCounterCheck(seedCounter){
       Object.keys(PK_SOH.local||{}).forEach(function(k){var c=PK_SOH.local[k]; if(c&&c.counter) fromSoh.push(c.counter);});
       (PK_SOH.list||[]).forEach(function(c){if(c&&c.counter) fromSoh.push(c.counter);});
     }catch(e){}
-    return pkFilterClosedFrom(merge(PK_PINNED_FROM, names.concat(fromSoh)));
+    return pkFilterClosedFrom(merge(pkEffectivePinned(), names.concat(fromSoh)));
   }
   function paintShell(){
     var choices=counterChoices();
@@ -4554,7 +4561,7 @@ function pkRenderSohUi(){
 function fillSohCtrList(){
   var names=window.CatalogCore&&CatalogCore.counterNamesDeduped?CatalogCore.counterNamesDeduped(pkCounters||[]):counterNamesDedupedFallback(pkCounters||[]);
   var merge=window.CatalogCore&&CatalogCore.mergePinnedPlaceNames?CatalogCore.mergePinnedPlaceNames:function(p,r){return (p||[]).concat(r||[]);};
-  fillDatalist("soh-ctr-list", pkFilterClosedFrom(merge(PK_PINNED_FROM, names)));
+  fillDatalist("soh-ctr-list", pkFilterClosedFrom(merge(pkEffectivePinned(), names)));
 }
 function pkSohNormEntry(entry, counter){
   if(!entry) return null;
@@ -4726,7 +4733,7 @@ function pkSohRenderImport(){
   if(!pre&&(r.reportName||r.title)){
     var names=window.CatalogCore&&CatalogCore.counterNamesDeduped?CatalogCore.counterNamesDeduped(pkCounters||[]):counterNamesDedupedFallback(pkCounters||[]);
     var merge=window.CatalogCore&&CatalogCore.mergePinnedPlaceNames?CatalogCore.mergePinnedPlaceNames:function(p,rest){return (p||[]).concat(rest||[]);};
-    var choices=pkFilterClosedFrom(merge(PK_PINNED_FROM, names));
+    var choices=pkFilterClosedFrom(merge(pkEffectivePinned(), names));
     if(window.CatalogCore&&CatalogCore.suggestCounterFromReportName){
       pre=CatalogCore.suggestCounterFromReportName(r.reportName||r.title, choices)||"";
     }
@@ -9103,9 +9110,9 @@ function pkInit(){
     var from=curBox()&&curBox().from;
     var names=window.CatalogCore&&CatalogCore.counterNamesDeduped?CatalogCore.counterNamesDeduped(pkCounters||[]):counterNamesDedupedFallback(pkCounters||[]);
     var merge=window.CatalogCore&&CatalogCore.mergePinnedPlaceNames?CatalogCore.mergePinnedPlaceNames:function(p,r){return (p||[]).concat(r||[]);};
-    var available=pkFilterClosedFrom(merge(PK_PINNED_FROM, names));
+    var available=pkFilterClosedFrom(merge(pkEffectivePinned(), names));
     var seed=window.CatalogCore&&CatalogCore.pickOpenPlaceSeed
-      ?CatalogCore.pickOpenPlaceSeed(from, PK_CLOSED_FROM, available)
+      ?CatalogCore.pickOpenPlaceSeed(from, pkEffectiveHidden(), available)
       :(from&&!pkIsClosedFrom(from)?String(from).trim():(available[0]||""));
     pkOpenCounterCheck(seed);
   };
@@ -9169,7 +9176,7 @@ function pkInit(){
   });
 }
 
-window.__pk={PK:function(){return PK;},state:function(){return {MODE:MODE,PKVIEW:PKVIEW,SCVIEW:SC.view,SCWORK:SC.work,scanning:scanning,camOk:camOk,camUserOn:camUserOn,sheet:pkSheetOpen,cur:curBox(),sc:scCur()};},setTab:setTab,pkShow:pkShow,pkBackToMain:pkBackToMain,pkScan:pkScan,pkAdd:pkAdd,openBoxNo:openBoxNo,pkShowLabel:pkShowLabel,boxNoOf:boxNoOf,parsePackScan:parsePackScan,packQrText:packQrText,makePackQr:makePackQr,displayBoxOf:displayBoxOf,boxCountOf:boxCountOf,activeBoxOf:activeBoxOf,pkAddBox:pkAddBox,labelBoxView:labelBoxView,setCamUserOn:setCamUserOn,camOn:function(){return camUserOn;},apiGet:apiGet,apiPost:apiPost,onScan:onScan,applyDecoded:applyDecoded,fillPlaceLists:fillPlaceLists,counters:function(){return pkCounters;},parsePosSoh:parsePosSoh,parsePosInventoryAoa:parsePosInventoryAoaFn,pkSohForFrom:pkSohForFrom,parseScScan:parseScScan,scScanCode:scScanCode,scResolve:scResolve,scIsDup:scIsDup,scMarkAccepted:scMarkAccepted,scOpen:scOpen,scScan:scScan,scShow:scShow,scExport:scExport,scReconcile:scReconcile,scBucket:scBucket,catalogRowBucket:catalogRowBucket,parsePkSearchQty:parsePkSearchQty,scCur:scCur,SC:function(){return SC;}};
+window.__pk={PK:function(){return PK;},state:function(){return {MODE:MODE,PKVIEW:PKVIEW,SCVIEW:SC.view,SCWORK:SC.work,scanning:scanning,camOk:camOk,camUserOn:camUserOn,sheet:pkSheetOpen,cur:curBox(),sc:scCur()};},setTab:setTab,pkShow:pkShow,pkBackToMain:pkBackToMain,pkScan:pkScan,pkAdd:pkAdd,openBoxNo:openBoxNo,pkShowLabel:pkShowLabel,boxNoOf:boxNoOf,parsePackScan:parsePackScan,packQrText:packQrText,makePackQr:makePackQr,displayBoxOf:displayBoxOf,boxCountOf:boxCountOf,activeBoxOf:activeBoxOf,pkAddBox:pkAddBox,labelBoxView:labelBoxView,setCamUserOn:setCamUserOn,camOn:function(){return camUserOn;},apiGet:apiGet,apiPost:apiPost,onScan:onScan,applyDecoded:applyDecoded,fillPlaceLists:fillPlaceLists,pkEffectivePinned:pkEffectivePinned,pkEffectiveHidden:pkEffectiveHidden,pkExtractPinStatus:pkExtractPinStatus,pkFilterHiddenCounters:pkFilterHiddenCounters,counters:function(){return pkCounters;},parsePosSoh:parsePosSoh,parsePosInventoryAoa:parsePosInventoryAoaFn,pkSohForFrom:pkSohForFrom,parseScScan:parseScScan,scScanCode:scScanCode,scResolve:scResolve,scIsDup:scIsDup,scMarkAccepted:scMarkAccepted,scOpen:scOpen,scScan:scScan,scShow:scShow,scExport:scExport,scReconcile:scReconcile,scBucket:scBucket,catalogRowBucket:catalogRowBucket,parsePkSearchQty:parsePkSearchQty,scCur:scCur,SC:function(){return SC;}};
 window.__pc={lookup:lookup,showHits:showHits,candidates:candidates,findExact:findExact,buildIndex:buildIndex,CAT:function(){return CATALOG;},showResult:showResult,showNotFound:showNotFound,startCam:startCam,reloadCatalog:reloadCatalog,decodeImage:decodeImage,openCapture:openCapture,showPhotoUi:showPhotoUi,suggest:suggest,runSuggest:runSuggest,hideSug:hideSug,onCat:onCat};
 pkInit();
 loadCatalog();
