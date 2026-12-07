@@ -1115,13 +1115,13 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261207a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261207a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261207a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261207a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261207a"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261207b"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261207b"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261207b"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261207b"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261207b"></script>
 <script>
-var APP_VER="20261207a";
+var APP_VER="20261207b";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -1159,9 +1159,9 @@ function pkStaleCoreHtml(btnId){
   return '<div class="ctr-check-err">แอปเป็นเวอร์ชันเก่า — แตะเพื่อโหลดใหม่<br><button type="button" class="btn" id="'+(btnId||"pk-core-reload")+'">โหลดใหม่ · Reload</button></div>';
 }
 var API="https://script.google.com/macros/s/AKfycbwk305ikcfnVjLh4JbCRdgKUZI2W5FDYt0rxt1aQqF0IhrQgtLKO_3Ggg5gXePFEg/exec";
-/* Packing backend cutover: default supabase. One-line rollback → set PACK_BACKEND_DEFAULT="appscript".
-   ?backend=appscript persists Sheet fallback; ?backend=supabase|default clears override.
-   Resolved inline (module PackingBackend loads deferred) — keep in sync with lib/packing-backend.mjs. */
+/* Packing backend locked to Supabase. Ignore ?backend= and stored pk_backend (self-heal).
+   Keep in sync with lib/packing-backend.mjs resolvePackBackend. Apps Script still used for
+   non-packing features (Info / SOH / Stock Count / possohlist). */
 var PACK_BACKEND_DEFAULT="supabase";
 var PACK_BACKEND=PACK_BACKEND_DEFAULT;
 var pkSbClient=null;
@@ -1172,41 +1172,20 @@ var pkSbPeersBoxNo="";
 var pkSbSyncDirty=false;
 (function pkInitBackendFlag(){
   var KEY="pk_backend";
-  function norm(raw){
-    var s=String(raw==null?"":raw).trim().toLowerCase();
-    if(s==="supabase") return "supabase";
-    if(s==="appscript"||s==="appsscript"||s==="gas") return "appscript";
-    return null;
-  }
-  var raw=(new URLSearchParams(location.search).get("backend")||"").trim().toLowerCase();
-  var fromUrl=norm(raw);
-  if(fromUrl==="appscript"){
-    try{localStorage.setItem(KEY,"appscript");}catch(e){}
-    PACK_BACKEND="appscript";
-  }else if(fromUrl==="supabase"||raw==="default"){
-    try{localStorage.removeItem(KEY);}catch(e){}
-    PACK_BACKEND=PACK_BACKEND_DEFAULT;
-  }else{
-    var stored=null;
-    try{stored=norm(localStorage.getItem(KEY));}catch(e){}
-    PACK_BACKEND=stored||PACK_BACKEND_DEFAULT;
-  }
+  // Always clear any stored override so phones stuck in Sheet mode self-heal.
+  try{localStorage.removeItem(KEY);}catch(e){}
+  // Ignore ?backend=appscript and any previous localStorage value — packing is supabase-only.
+  PACK_BACKEND="supabase";
   function paintBadge(){
     var el=$("pk-backend-badge"); if(!el) return;
-    // Badge only in NON-default mode (Sheet emergency fallback) — takes ver slot in header
-    if(PACK_BACKEND!==PACK_BACKEND_DEFAULT&&PACK_BACKEND==="appscript"){
-      el.textContent="DB: Sheet (fallback)";el.classList.add("show");
-    }else{
-      el.textContent="";el.classList.remove("show");
-    }
+    // Sheet fallback badge retired — packing never leaves supabase.
+    el.textContent="";el.classList.remove("show");
     var meta=$("top-meta");
-    if(meta) meta.classList.toggle("has-badge", el.classList.contains("show"));
+    if(meta) meta.classList.toggle("has-badge", false);
   }
   function paintVerLabel(){
     var el=$("app-ver-label"); if(!el) return;
-    // Reuse PACK_BACKEND (same as PackingBackend / pk_backend) — do not re-resolve
-    var be=PACK_BACKEND==="appscript"?"Sheet":"Supabase";
-    el.textContent="v"+APP_VER+" · "+be;
+    el.textContent="v"+APP_VER+" · Supabase";
   }
   function paintChrome(){paintBadge();paintVerLabel();paintThemeTog();}
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",paintChrome);

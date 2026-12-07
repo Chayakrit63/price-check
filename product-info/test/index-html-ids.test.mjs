@@ -50,22 +50,23 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /packingPresenceShouldSend|pkMaybeSendPresence/);
   assert.match(HTML, /PACKING_FLUSH_DEBOUNCE_MS|pkFlushDebounceMs/);
   assert.doesNotMatch(HTML, /setInterval\(function\(\)\{\s*if\(!pkPackBoxActive/);
-  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261207a/);
+  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261207b/);
   assert.match(HTML, /PACK_BACKEND_DEFAULT="supabase"/);
   assert.match(HTML, /var PACK_BACKEND=PACK_BACKEND_DEFAULT/);
   assert.match(HTML, /pk-backend-badge/);
-  assert.match(HTML, /DB: Sheet \(fallback\)/);
-  assert.doesNotMatch(HTML, /DB: Supabase/);
+  // Packing locked to supabase: ignore URL/storage override; self-heal removeItem
+  assert.match(HTML, /function pkInitBackendFlag\(\)\{[\s\S]*?localStorage\.removeItem\(KEY\)/);
+  assert.match(HTML, /PACK_BACKEND="supabase"/);
+  assert.doesNotMatch(HTML, /localStorage\.setItem\(KEY,"appscript"\)/);
+  assert.doesNotMatch(HTML, /DB: Sheet \(fallback\)/);
   assert.match(HTML, /pkEnsureSupabase|pkIsSupabaseBackend/);
   assert.match(HTML, /PACKING_SUPABASE_FALLBACK_POLL_MS/);
-  assert.match(HTML, /fromUrl==="supabase"\|\|raw==="default"/);
   // Version label in red header (not fixed over scrolling cards)
   assert.match(HTML, /id="app-ver-label"/);
   assert.match(HTML, /class="top-meta"/);
   assert.match(HTML, /top-meta[\s\S]*?app-ver-label/);
   assert.doesNotMatch(HTML, /\.app-ver-label\{[^}]*position:\s*fixed/);
-  assert.match(HTML, /"v"\+APP_VER\+" · "/);
-  assert.match(HTML, /PACK_BACKEND==="appscript"\?"Sheet":"Supabase"/);
+  assert.match(HTML, /"v"\+APP_VER\+" · Supabase"/);
   assert.match(HTML, /top-meta\.has-badge \.app-ver-label/);
   assert.match(HTML, /\.bx-no\{[^}]*white-space:\s*nowrap/);
   assert.match(HTML, /\.bx-t\{[^}]*flex-wrap:\s*wrap/);
@@ -75,7 +76,7 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /function stopCam\(\)\{[\s\S]*?catch\(e\)/);
   assert.match(HTML, /function setTab\(t,noShow\)\{[\s\S]*?try\{[\s\S]*?camWanted/);
   assert.match(HTML, /SC\.view==="home"[\s\S]*?stopCam\(\)/);
-  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261207a/);
+  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261207b/);
   // Packing editor: back to main keeps draft; dark detail cards
   assert.match(HTML, /id="h-back"/);
   assert.match(HTML, /กลับหน้าหลัก · Back/);
@@ -243,7 +244,7 @@ test("index.html: pinned/hidden from Supabase table with hardcoded fallback", ()
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261207a"/);
+  assert.match(HTML, /APP_VER="20261207b"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
