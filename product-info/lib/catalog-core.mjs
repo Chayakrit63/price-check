@@ -1935,6 +1935,41 @@ export function isUrlLikeScan(raw) {
 }
 
 /**
+ * Root Price Check result pricing mode after the sale ends (RSP may equal Discounted).
+ * - ask: both RSP and Discounted are 0/blank → "ask supervisor"
+ * - regular: no real discount → show RSP as the big price only
+ * - sale: Discounted < RSP and > 0 (and PctOff > 0 when provided)
+ * @param {{rsp?:number,disc?:number,pct?:number}|null|undefined} row
+ * @returns {"ask"|"regular"|"sale"}
+ */
+export function priceCheckPriceMode(row) {
+  var rsp = Number(row && row.rsp);
+  var disc = Number(row && row.disc);
+  if (!(rsp > 0) && !(disc > 0)) return "ask";
+  // No real discount: disc empty/0 with RSP, or disc >= RSP, or PctOff <= 0
+  if (!(disc > 0) || !(rsp > 0) || !(disc < rsp)) return "regular";
+  var pct = row && row.pct;
+  if (pct !== "" && pct != null && typeof pct !== "undefined") {
+    var p = Number(pct);
+    if (isFinite(p)) {
+      if (p > 1) p = p / 100;
+      if (p <= 0) return "regular";
+    }
+  }
+  return "sale";
+}
+
+/** Amount to show as the big price (฿). 0 when ask. */
+export function priceCheckPrimaryAmount(row) {
+  var mode = priceCheckPriceMode(row);
+  var rsp = Number(row && row.rsp) || 0;
+  var disc = Number(row && row.disc) || 0;
+  if (mode === "sale") return disc;
+  if (mode === "regular") return rsp > 0 ? rsp : disc;
+  return 0;
+}
+
+/**
  * Close matches for not-found: SKU prefix + barcode edit-distance
  * (≤1, or ≤2 when query digits length ≥12). Returns unique rows, max `limit` (default 5).
  */
@@ -6119,6 +6154,8 @@ if (typeof window !== "undefined") {
     hasProductCodeCandidate: hasProductCodeCandidate,
     isUrlLikeScan: isUrlLikeScan,
     priceCheckCloseMatches: priceCheckCloseMatches,
+    priceCheckPriceMode: priceCheckPriceMode,
+    priceCheckPrimaryAmount: priceCheckPrimaryAmount,
     unpackItemMasterRow: unpackItemMasterRow,
     buildItemMasterIndex: buildItemMasterIndex,
     findInItemMasterIndex: findInItemMasterIndex,

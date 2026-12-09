@@ -95,7 +95,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .nf-sug .t{font-family:"Bodoni Moda",serif;color:#8b0f14;font-size:12px;letter-spacing:1px}
 .nf-sug .n{margin-top:2px;line-height:1.35}
 .nf-sug .m{margin-top:3px;font-size:11.5px;color:#9a8670;font-weight:300;word-break:break-all}
-.sz.hidden,.badge.hidden,.save.hidden,.type-badge.hidden,.master-note.hidden,.nf-sugs.hidden{display:none}
+.sz.hidden,.badge.hidden,.save.hidden,.old.hidden,.type-badge.hidden,.master-note.hidden,.nf-sugs.hidden{display:none}
 .badge{display:inline-block;margin-top:22px;background:#c0262d;color:#fff;font-family:"Bodoni Moda",serif;font-size:30px;font-weight:600;padding:6px 22px;border-radius:40px}
 .old{margin-top:18px;color:#9a8670;font-size:15px}
 .old s{color:#9a8670}
@@ -177,7 +177,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
     <div id="r-price">
       <div><div class="badge" id="r-badge"></div></div>
       <div class="old" id="r-old">ราคาปกติ <s id="r-rsp"></s></div>
-      <div class="lbl">SALE PRICE · ราคาพิเศษ</div>
+      <div class="lbl" id="r-lbl">SALE PRICE · ราคาพิเศษ</div>
       <div class="new"><small>฿</small><span id="r-disc"></span></div>
       <div class="save" id="r-save"></div>
     </div>
@@ -198,10 +198,10 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<script type="module" src="product-info/lib/catalog-core.mjs?v=20261204d"></script>
-<script type="module" src="product-info/lib/cam-scan.mjs?v=20261204d"></script>
+<script type="module" src="product-info/lib/catalog-core.mjs?v=20261209e"></script>
+<script type="module" src="product-info/lib/cam-scan.mjs?v=20261209e"></script>
 <script>
-var APP_VER="20261204d";
+var APP_VER="20261209e";
 var SAMPLE = {updated:"16/11/2026",count:603,rows:[
   ["L3720002","CACHAREL ANAIS ANAIS EDT 50ML","ANAIS ANAIS EDT","CACHAREL","50 ML",2500,800,0.68,"3360374507206","3360374507206"],
   ["S0960303","RALPH LAUREN RALPH EDT 100ML FEMALE","RALPH EDT","RALPH LAUREN","100 ML",3550,1200,0.6619718309859155,"NOT FOUND",""]
@@ -285,6 +285,24 @@ function pctOf(row){
   if(!isFinite(p)) return 0;
   if(p>1) return p/100;
   return p;
+}
+/** ask | regular | sale — prefers CatalogCore when loaded. */
+function priceModeOf(row){
+  if(window.CatalogCore&&CatalogCore.priceCheckPriceMode) return CatalogCore.priceCheckPriceMode(row);
+  var rsp=Number(row&&row.rsp), disc=Number(row&&row.disc);
+  if(!(rsp>0)&&!(disc>0)) return "ask";
+  if(!(disc>0)||!(rsp>0)||!(disc<rsp)) return "regular";
+  var p=pctOf(row);
+  if(!(p>0)) return "regular";
+  return "sale";
+}
+function primaryPriceOf(row){
+  if(window.CatalogCore&&CatalogCore.priceCheckPrimaryAmount) return CatalogCore.priceCheckPrimaryAmount(row);
+  var mode=priceModeOf(row);
+  var rsp=Number(row&&row.rsp)||0, disc=Number(row&&row.disc)||0;
+  if(mode==="sale") return disc;
+  if(mode==="regular") return rsp>0?rsp:disc;
+  return 0;
 }
 function unpack(a){
   return {sku:a[0]||"",desc:a[1]||"",name:a[2]||a[1]||"",brand:a[3]||"",size:a[4]||"",rsp:Number(a[5])||0,disc:Number(a[6])||0,pct:a[7],barcode:a[8]||"",all:a[9]||""};
@@ -906,21 +924,33 @@ function showResult(row, scanned){
   }else show(typeEl,false);
   var note=$("r-master-note");
   show(note, fromMaster);
-  var noPrice=fromMaster||!(Number(row.rsp)>0)||!(Number(row.disc)>0);
-  show($("r-price"),!noPrice&&!fromMaster);
-  show($("r-ask"),noPrice&&!fromMaster);
-  if(!noPrice&&!fromMaster){
-    var p=pctOf(row);
-    var pctShow=Math.round(p*100);
-    if(row.disc<row.rsp&&pctShow>0){
-      $("r-badge").textContent="−"+pctShow+"%";
-      show($("r-badge"),true);
-    }else show($("r-badge"),false);
-    $("r-rsp").textContent="฿"+money(row.rsp);
-    $("r-disc").textContent=money(row.disc);
-    var saved=row.rsp-row.disc;
-    if(saved>0){$("r-save").textContent="ประหยัด ฿"+money(saved);show($("r-save"),true);}
-    else show($("r-save"),false);
+  var mode=fromMaster?"ask":priceModeOf(row);
+  var showPrice=!fromMaster&&mode!=="ask";
+  show($("r-price"),showPrice);
+  show($("r-ask"),!fromMaster&&mode==="ask");
+  if(showPrice){
+    if(mode==="sale"){
+      var p=pctOf(row);
+      var pctShow=Math.round(p*100);
+      if(pctShow>0){
+        $("r-badge").textContent="−"+pctShow+"%";
+        show($("r-badge"),true);
+      }else show($("r-badge"),false);
+      if($("r-lbl")) $("r-lbl").textContent="SALE PRICE · ราคาพิเศษ";
+      show($("r-old"),true);
+      $("r-rsp").textContent="฿"+money(row.rsp);
+      $("r-disc").textContent=money(row.disc);
+      var saved=row.rsp-row.disc;
+      if(saved>0){$("r-save").textContent="ประหยัด ฿"+money(saved);show($("r-save"),true);}
+      else show($("r-save"),false);
+    }else{
+      // No real discount — regular price only (no strike / sale / savings / %)
+      show($("r-badge"),false);
+      show($("r-old"),false);
+      if($("r-lbl")) $("r-lbl").textContent="ราคาปกติ · REGULAR PRICE";
+      $("r-disc").textContent=money(primaryPriceOf(row));
+      show($("r-save"),false);
+    }
   }
   var bc=row.barcode&&String(row.barcode).toUpperCase()!=="NOT FOUND"?row.barcode:"—";
   $("r-meta").textContent="SKU "+(row.sku||"—")+" · Barcode "+bc;
@@ -1105,8 +1135,9 @@ function renderSug(q){
       btn.type="button";
       btn.className="sug-item"+(i===sugIndex?" on":"");
       btn.setAttribute("role","option");
-      var noPrice=!(Number(row.rsp)>0)||!(Number(row.disc)>0);
-      var price=noPrice?"สอบถาม":("฿"+money(row.disc));
+      var mode=priceModeOf(row);
+      var noPrice=mode==="ask";
+      var price=noPrice?"สอบถาม":("฿"+money(primaryPriceOf(row)));
       var bc=row.barcode&&String(row.barcode).toUpperCase()!=="NOT FOUND"?row.barcode:"—";
       var size=row.size?(' <span class="sug-size">'+highlight(row.size,q)+"</span>"):"";
       btn.innerHTML='<div class="sug-top"><div class="sug-copy"><div class="sug-brand">'+highlight(row.brand||"",q)+'</div><div class="sug-name">'+highlight(row.name||row.desc||"",q)+size+"</div></div>"+
