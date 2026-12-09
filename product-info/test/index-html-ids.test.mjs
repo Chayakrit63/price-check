@@ -66,7 +66,7 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /packingPresenceShouldSend|pkMaybeSendPresence/);
   assert.match(HTML, /PACKING_FLUSH_DEBOUNCE_MS|pkFlushDebounceMs/);
   assert.doesNotMatch(HTML, /setInterval\(function\(\)\{\s*if\(!pkPackBoxActive/);
-  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261209c/);
+  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261209d/);
   assert.match(HTML, /PACK_BACKEND_DEFAULT="supabase"/);
   assert.match(HTML, /var PACK_BACKEND=PACK_BACKEND_DEFAULT/);
   assert.match(HTML, /pk-backend-badge/);
@@ -85,14 +85,15 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /"v"\+APP_VER\+" · Supabase"/);
   assert.match(HTML, /top-meta\.has-badge \.app-ver-label/);
   assert.match(HTML, /\.bx-no\{[^}]*white-space:\s*nowrap/);
-  assert.match(HTML, /\.bx-t\{[^}]*flex-wrap:\s*wrap/);
+  assert.match(HTML, /\.bx-t\{[^}]*flex-wrap:\s*nowrap/);
+  assert.match(HTML, /\.bx-s\{[^}]*text-overflow:\s*ellipsis/);
   assert.match(HTML, /refresh\.busy/);
   assert.match(HTML, /@media print\{[^}]*\.app-ver-label/);
   // Camera stop must never blank Packing/Count on tab switch (pending start race)
   assert.match(HTML, /function stopCam\(\)\{[\s\S]*?catch\(e\)/);
   assert.match(HTML, /function setTab\(t,noShow\)\{[\s\S]*?try\{[\s\S]*?camWanted/);
   assert.match(HTML, /SC\.view==="home"[\s\S]*?stopCam\(\)/);
-  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261209c/);
+  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261209d/);
   // Packing editor: back to main keeps draft; dark detail cards
   assert.match(HTML, /id="h-back"/);
   assert.match(HTML, /กลับหน้าหลัก · Back/);
@@ -255,7 +256,7 @@ test("index.html: pinned/hidden from Supabase table with hardcoded fallback", ()
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261209c"/);
+  assert.match(HTML, /APP_VER="20261209d"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
@@ -371,7 +372,16 @@ test("index.html: Price Check result card shows SOH from SC session snap", () =>
 test("index.html: recent-boxes filters + custom Ship/From combobox", () => {
   assert.match(HTML, /id="pk-filters"/);
   assert.match(HTML, /id="pk-filters-tog"/);
-  assert.match(HTML, /ตัวกรอง · Filters/);
+  assert.match(HTML, /id="pk-filter-btn"/);
+  assert.match(HTML, /id="pk-filter-sheet"/);
+  assert.match(HTML, /id="pk-active-chips"/);
+  assert.match(HTML, /id="pk-home-more"/);
+  assert.match(HTML, /id="pk-select-tog"/);
+  assert.match(HTML, /id="pk-sel-actions"/);
+  assert.match(HTML, /id="pk-del-sel"/);
+  assert.match(HTML, /pkEnterSelectMode|pkSelMode/);
+  assert.match(HTML, /packingShortFrom/);
+  assert.match(HTML, /ตัวกรอง · Filter/);
   assert.match(HTML, /data-date="today"/);
   assert.match(HTML, /data-date="yesterday"/);
   assert.match(HTML, /data-date="last7"/);
@@ -381,7 +391,7 @@ test("index.html: recent-boxes filters + custom Ship/From combobox", () => {
   assert.match(HTML, /id="pk-f-ship"/);
   assert.match(HTML, /id="pk-f-by"/);
   assert.match(HTML, /data-status="open"/);
-  assert.match(HTML, /ล้างตัวกรอง · Clear filters/);
+  assert.match(HTML, /ล้าง · Clear|ล้างทั้งหมด · Clear all/);
   assert.match(HTML, /PK_FILTERS_KEY="productInfo\.pack\.recentFilters"/);
   assert.match(HTML, /sessionStorage\.setItem\(PK_FILTERS_KEY/);
   assert.match(HTML, /filterPackingRecentBoxes/);
@@ -389,7 +399,7 @@ test("index.html: recent-boxes filters + custom Ship/From combobox", () => {
   assert.match(HTML, /limit:pkRecentListLimit\(\)/);
   assert.match(HTML, /Select all must select only|currently visible \(filtered\)|filteredBoxes\(\)/);
   assert.doesNotMatch(HTML, /filteredBoxes\(\)\.slice\(0,\s*150\)/);
-  assert.match(HTML, /of "\+total\+" boxes/);
+  assert.match(HTML, /boxes · |" \+ total \+ " ใบ|\/ "\+total\+" boxes/);
   // Custom combobox replaces native datalist on packing form
   assert.match(HTML, /id="f-ship"[^>]*autocomplete="off"/);
   assert.match(HTML, /id="f-from"[^>]*autocomplete="off"/);

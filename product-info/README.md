@@ -4,15 +4,15 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261209c`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
+Client version string: **`20261209d`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
 
 ## Camera scan (iOS)
 
 Android/Chrome keeps native `BarcodeDetector`. On iOS (no detector), `CamScan` still uses html5-qrcode for the stream and decodes with **zxing-wasm** in a module Worker (`lib/cam-zxing-worker.mjs`, CDN reader + ~0.90 MiB wasm, loaded only on fallback). Full-res center ROI, optional 90° pass, digital CSS zoom when hardware zoom is missing, Back Camera preference, and a bilingual “move back 20–25 cm, then use zoom” hint.
 
-## Packing recent-boxes filters
+## Packing home (Clean list)
 
-On Packing home (กล่องล่าสุด), a filter bar sits between search and Select all: Date (Today / Yesterday / Last 7 / All / custom Bangkok dates), Counter, Destination, Packer, Status. Filters AND with text search, remember in `sessionStorage` (`productInfo.pack.recentFilters`), and Select all / Export selected apply only to the filtered set. The list loads up to **1000** boxes (`PACKING_RECENT_LIST_LIMIT`) so filters cover more than a 150-row page slice.
+Mobile packing home is a dense two-line list: search + Filter button (badge = active filter count), active-filter chips, long-press / **เลือก** selection mode (Export / ลบ sticky bar). Import SOH and Counter check live in the ⋯ menu. Phone filters open in a bottom sheet (`visualViewport`-aware); ≥900px keeps filters inline. Filter state still uses `sessionStorage` (`productInfo.pack.recentFilters`); list load limit **1000** (`PACKING_RECENT_LIST_LIMIT`).
 
 All place pickers (Ship To / From, Counter check, Import SOH counter, Stock Count counter + location, recent-box filters) use a custom dark combobox — no native `<datalist>`. The panel is `position:fixed` on `document.body` so sheet overflow and the mobile keyboard cannot hide it.
 

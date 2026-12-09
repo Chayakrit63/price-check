@@ -14,11 +14,64 @@ import {
   packingRecentFilterFacets,
   packingComboboxFilter,
   packingPlaceComboItems,
+  packingShortFrom,
+  packingActiveFilterCount,
+  packingActiveFilterChips,
+  packingClearFilterKey,
+  packingListRowWhen,
 } from "../lib/catalog-core.mjs";
 
 test("packing recent filters: APP_VER lockstep + list limit", () => {
-  assert.equal(VERSION, "20261209c");
+  assert.equal(VERSION, "20261209d");
   assert.equal(PACKING_RECENT_LIST_LIMIT, 1000);
+});
+
+test("packingShortFrom: code + trimmed brand/place", () => {
+  assert.equal(
+    packingShortFrom(
+      "MM HOLIDAY Animation at Fashion Hall Siam Paragon : 060 28 Nov - 6 Dec 2026"
+    ),
+    "060 MM HOLIDAY Siam Paragon"
+  );
+  assert.equal(packingShortFrom("PRESTIGE PRODUCTS : 001"), "001 PRESTIGE PRODUCTS");
+  assert.equal(packingShortFrom(""), "");
+});
+
+test("packingActiveFilterCount + chips + clear key", () => {
+  assert.equal(packingActiveFilterCount({ datePreset: "all", status: "all" }), 0);
+  assert.equal(
+    packingActiveFilterCount({
+      datePreset: "today",
+      counter: "PRESTIGE PRODUCTS : 001",
+      status: "open",
+    }),
+    3
+  );
+  var chips = packingActiveFilterChips({
+    datePreset: "today",
+    shipTo: "Pullback to Warehouse",
+    status: "closed",
+  });
+  assert.equal(chips.length, 3);
+  assert.equal(chips[0].key, "date");
+  assert.equal(chips[1].key, "shipTo");
+  assert.equal(chips[2].key, "status");
+  var cleared = packingClearFilterKey(
+    { datePreset: "today", shipTo: "X", status: "open", counter: "C" },
+    "date"
+  );
+  assert.equal(cleared.datePreset, "all");
+  assert.equal(cleared.fromYmd, "");
+  assert.equal(cleared.shipTo, "X");
+  assert.equal(packingClearFilterKey(cleared, "shipTo").shipTo, "");
+  assert.equal(packingClearFilterKey({ status: "open" }, "status").status, "all");
+});
+
+test("packingListRowWhen formats dd/MM HH:mm Bangkok", () => {
+  assert.equal(
+    packingListRowWhen({ createdTs: Date.parse("2026-12-09T14:05:00+07:00") }),
+    "09/12 14:05"
+  );
 });
 
 test("Bangkok day bounds and ymd helpers", () => {

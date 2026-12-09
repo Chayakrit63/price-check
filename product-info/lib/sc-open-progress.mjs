@@ -2,7 +2,7 @@
  * Stock Count open progress — staged estimator + optional streaming download.
  * Bump VERSION with APP_VER / CatalogCore / CamScan / sc-cache.
  */
-export var VERSION = "20261209c";
+export var VERSION = "20261209d";
 
 export var SC_OPEN_DUR_KEY = "productInfo.sc.openDur.v1";
 export var SC_OPEN_DUR_DEFAULT_MS = 11000;

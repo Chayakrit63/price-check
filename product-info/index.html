@@ -335,29 +335,62 @@ body.typing .tabbar{display:none}
 .btn2.danger{color:#a3161c;border-color:#efc4c4}
 .pk .btn,.pk-body .btn,.pk-lbl .btn{margin:0;width:100%}
 .btn:disabled,.btn2:disabled{opacity:.5;cursor:default}
-.pk{margin:16px 18px 24px}
+.pk{margin:16px 18px 24px;position:relative}
+#pk-home{padding-bottom:8px}
 .pk h3{font-family:"Bodoni Moda",serif;color:#8b0f14;font-size:19px;margin:6px 0 14px;font-weight:600;letter-spacing:.5px}
-.pk-sec{display:flex;align-items:center;justify-content:space-between;margin:22px 2px 8px;color:#8b0f14;font-size:14px;font-weight:500}
-.pk-sec button{background:none;border:0;color:#8b0f14;font:300 13px Prompt;cursor:pointer}
-.bx{display:flex;align-items:flex-start;gap:8px;width:100%;text-align:left;background:#fffdf9;border:1px solid #e3cfae;border-radius:14px;padding:11px 10px 11px 11px;margin-bottom:8px;font:400 14px Prompt;color:#2a1a17;box-sizing:border-box}
-.bx.draft{border-color:#e9b25b;background:#fffaf0}
-.bx-main{flex:1;min-width:0;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer;font:inherit;color:inherit}
-.bx-check{flex:none;width:22px;height:22px;margin:3px 0 0;accent-color:#8b0f14}
+.pk-sec{display:flex;align-items:center;justify-content:space-between;margin:14px 2px 6px;color:#8b0f14;font-size:14px;font-weight:500}
+.pk-sec button{background:none;border:0;color:#8b0f14;font:300 13px Prompt;cursor:pointer;min-height:36px;min-width:36px;padding:4px 6px}
+.pk-sec-actions{display:flex;align-items:center;gap:2px}
+.pk-new-compact{padding:11px 14px;font-size:15px;margin:0}
+.pk-more-btn{font-size:20px!important;font-weight:600!important;letter-spacing:.5px;line-height:1}
+.pk-more-pop{position:absolute;right:18px;z-index:40;min-width:220px;background:#2a1a17;color:#f1e3cf;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.28);padding:6px 0;margin-top:-2px}
+.pk-more-pop.hidden{display:none}
+.pk-more-pop button{display:block;width:100%;text-align:left;border:0;background:transparent;color:#f1e3cf;font:500 13.5px Prompt;padding:12px 14px;min-height:44px;cursor:pointer}
+.pk-more-pop button:hover,.pk-more-pop button:focus{background:#3d2a24}
+.pk-search-row{display:flex;align-items:stretch;gap:8px;margin:4px 0 6px}
+.pk-search-in{flex:1;min-width:0;margin:0}
+.pk-search-in input{width:100%;box-sizing:border-box}
+.pk-filter-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #d8c29c;background:#fffdf9;color:#8b0f14;border-radius:12px;padding:0 12px;font:500 13px Prompt;cursor:pointer;min-height:44px;white-space:nowrap}
+.pk-filter-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#8b0f14;color:#fff;font:600 11px Prompt;line-height:1}
+.pk-filter-badge.hidden{display:none}
+.pk-active-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 6px}
+.pk-active-chips.hidden{display:none}
+.pk-achip{display:inline-flex;align-items:center;gap:4px;max-width:100%;border:1px solid #e3cfae;background:#fffdf9;color:#5a3a30;border-radius:999px;padding:5px 8px 5px 10px;font:500 12px Prompt;line-height:1.2}
+.pk-achip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
+.pk-achip button{border:0;background:none;color:#8b0f14;font:600 14px Prompt;cursor:pointer;padding:0 2px;min-width:24px;min-height:24px;line-height:1}
+.pk-achip-clear{border:0;background:none;color:#8b0f14;font:500 12px Prompt;cursor:pointer;padding:6px 4px;min-height:32px}
+.pk-cnt-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 2px 8px}
+.pk-cnt-row .cnt{margin:0;font:400 12px Prompt;color:#9a8670}
+.pk-select-tog{border:0;background:none;color:#8b0f14;font:500 12.5px Prompt;cursor:pointer;padding:6px 4px;min-height:36px}
+#pk-home.pk-selecting .pk-select-tog{display:none}
+.bx{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid #e8d9c0;border-radius:0;padding:8px 2px;margin:0;font:400 14px Prompt;color:#2a1a17;box-sizing:border-box;min-height:48px}
+.bx.draft{border-color:#e9b25b;background:#fffaf0;border-radius:12px;border:1px solid #e9b25b;padding:10px;margin-bottom:8px}
+.pk-list-dense .bx:last-child{border-bottom:0}
+.bx-main{flex:1;min-width:0;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer;font:inherit;color:inherit;min-height:44px;display:flex;flex-direction:column;justify-content:center}
+.bx-check{display:none;flex:none;width:22px;height:22px;margin:0;accent-color:#8b0f14}
+#pk-home.pk-selecting .bx-check{display:block}
 .bx-del{flex:none;background:#fff;border:1px solid #efc4c4;color:#a3161c;border-radius:10px;padding:6px 9px;font:400 12.5px Prompt;cursor:pointer;white-space:nowrap;min-height:34px;min-width:44px}
-.bx-t{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
-.bx-no{flex:1 1 100%;min-width:0;max-width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:#8b0f14;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal}
-.bx-t .chip,.bx-of{flex:0 0 auto}
-.bx-s{margin-top:3px;font-size:13.5px;word-break:break-word}
+.pk-list-dense .bx:not(.draft) .bx-del{display:none}
+.bx-t{display:flex;flex-wrap:nowrap;align-items:center;gap:6px 8px;min-width:0}
+.bx-no{flex:1 1 auto;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:#8b0f14;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal}
+.bx-t .chip{flex:0 0 auto;font-size:11px;padding:2px 7px}
+.bx-pcs{flex:0 0 auto;font:600 12px Prompt;color:#5a3a30;white-space:nowrap}
+.bx-of{flex:0 0 auto;font:600 11px Prompt;color:#8b0f14;white-space:nowrap}
+.bx-s{margin-top:2px;font-size:12px;color:#9a8670;font-weight:300;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bx-m{margin-top:2px;font-size:11.5px;color:#9a8670;font-weight:300}
-.pk-sel{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 10px;flex-wrap:wrap}
+.pk-sel{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px;flex-wrap:nowrap}
 .pk-sel.hidden{display:none}
-.pk-sel label{display:flex;align-items:center;gap:8px;font:400 13.5px Prompt;color:#5a3a30;cursor:pointer}
+.pk-sel label{display:flex;align-items:center;gap:8px;font:400 13px Prompt;color:#5a3a30;cursor:pointer;min-width:0}
 .pk-sel label input{width:20px;height:20px;accent-color:#8b0f14;flex:none}
-.pk-sel .btn2{width:auto;flex:1;min-width:180px;padding:11px 14px;margin:0}
-.pk-filters{margin:6px 0 10px}
-.pk-filters-tog{display:none;width:100%;border:1px solid #d8c29c;background:#fffdf9;color:#8b0f14;border-radius:12px;padding:10px 12px;font:500 13.5px Prompt;cursor:pointer;text-align:left}
+.pk-sel-cancel{border:0;background:none;color:#8b0f14;font:500 13px Prompt;cursor:pointer;padding:8px;min-height:40px;flex:none;white-space:nowrap}
+.pk-sel-actions{position:sticky;bottom:64px;z-index:25;display:flex;gap:8px;padding:10px 0 10px;background:linear-gradient(180deg,rgba(247,241,232,0),#f7f1e8 28%);margin-top:4px}
+#pk-home.pk-selecting{padding-bottom:96px}
+.pk-sel-actions.hidden{display:none}
+.pk-sel-actions .btn2{flex:1;margin:0;padding:12px;font-size:14px}
+.pk-filters{margin:0 0 8px}
+.pk-filters-tog{display:none}
 .pk-filters-tog .pk-filters-sum{display:block;font:300 12px Prompt;color:#9a8670;margin-top:2px}
-.pk-filters-panel{display:flex;flex-direction:column;gap:8px}
+.pk-filters-panel{display:none;flex-direction:column;gap:8px}
 .pk-filters-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .pk-filters-row .lbl{flex:0 0 auto;font:400 12px Prompt;color:#9a8670;min-width:4.5em}
 .pk-chip{border:1px solid #d8c29c;background:#fffdf9;color:#5a3a30;border-radius:999px;padding:6px 11px;font:500 12.5px Prompt;cursor:pointer;line-height:1.2;min-height:34px}
@@ -367,9 +400,17 @@ body.typing .tabbar{display:none}
 .pk-filters-custom input[type="date"]{flex:1;min-width:120px;border:1px solid #d8c29c;border-radius:10px;padding:8px 10px;font:400 13px Prompt;background:#fff;color:#2a1a17}
 .pk-filters-field{flex:1;min-width:140px;position:relative}
 .pk-filters-field input{width:100%;box-sizing:border-box;border:1px solid #d8c29c;border-radius:10px;padding:9px 10px;font:400 13.5px Prompt;background:#fff;color:#2a1a17}
-.pk-filters-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:2px}
-.pk-filters-meta .cnt{margin:0;font:400 12.5px Prompt;color:#9a8670}
-.pk-filters-clear{border:0;background:none;color:#8b0f14;font:500 12.5px Prompt;cursor:pointer;padding:6px 4px;min-height:34px}
+.pk-filters-meta{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:4px}
+.pk-filters-meta .cnt{margin:0 auto 0 0;font:400 12.5px Prompt;color:#9a8670}
+.pk-filters-clear,.pk-filters-done{border:0;background:none;color:#8b0f14;font:500 13px Prompt;cursor:pointer;padding:8px 6px;min-height:40px}
+.pk-filters-done{background:#8b0f14;color:#fff;border-radius:10px;padding:8px 14px}
+.pk-filter-sheet{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center}
+.pk-filter-sheet.hidden{display:none}
+.pk-filter-backdrop{position:absolute;inset:0;border:0;padding:0;margin:0;background:rgba(20,12,10,.45);cursor:pointer}
+.pk-filter-sheet-card{position:relative;z-index:1;width:min(100%,520px);max-height:min(78vh,640px);overflow:auto;-webkit-overflow-scrolling:touch;background:#f7f1e8;border-radius:18px 18px 0 0;padding:8px 14px 16px;box-sizing:border-box;box-shadow:0 -8px 28px rgba(0,0,0,.18)}
+.pk-filter-sheet-grab{width:36px;height:4px;border-radius:999px;background:#d8c29c;margin:4px auto 10px}
+.pk-filter-sheet-title{font:600 15px Prompt;color:#8b0f14;margin:0 0 10px}
+.pk-filter-sheet .pk-filters-panel{display:flex}
 .pk-combo-wrap{position:relative}
 /* Panel is position:fixed on body (JS) so sheets/overflow can't clip it and it stays above the keyboard */
 .pk-combo-panel{display:none;position:fixed;z-index:120;max-height:min(60vh,420px);overflow:auto;-webkit-overflow-scrolling:touch;background:#1f1f1f;color:#fff;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.35);padding:6px 0;box-sizing:border-box}
@@ -378,10 +419,16 @@ body.typing .tabbar{display:none}
 .pk-combo-item:hover,.pk-combo-item.on{background:#333}
 .pk-combo-item .sub{display:block;font:300 11.5px Prompt;color:#bdbdbd;margin-top:2px}
 .pk-combo-empty{padding:12px 14px;font:400 13px Prompt;color:#bdbdbd}
-@media (max-width:520px){
-  .pk-filters-tog{display:block}
-  .pk-filters-panel{display:none;margin-top:8px;padding:10px;border:1px solid #e3cfae;border-radius:14px;background:#fffdf9}
-  .pk-filters.open .pk-filters-panel{display:flex}
+/* Phone: filters only via sheet. Wide: inline panel always visible. */
+@media (max-width:899px){
+  .pk-filters-inline > .pk-filters-panel{display:none!important}
+  .pk-filters-tog{display:none!important}
+}
+@media (min-width:900px){
+  .pk-filter-btn{display:none}
+  .pk-filters-inline .pk-filters-panel{display:flex;margin-top:4px;padding:10px;border:1px solid #e3cfae;border-radius:14px;background:#fffdf9}
+  .pk-filters-done{display:none}
+  .pk-filter-sheet{display:none!important}
 }
 .bx-grp{margin:0 0 12px;border:1px solid #e3cfae;border-radius:16px;background:#fffdf9;overflow:hidden}
 .bx-grp-h{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#f1e3cf;flex-wrap:wrap}
@@ -767,6 +814,21 @@ html[data-theme="dark"] .kv2 .v{color:#f3ebe4}
 html[data-theme="dark"] .vt th{background:#3d342f;color:#f3ebe4}
 html[data-theme="dark"] .vt td{border-top-color:#3d342f;color:#f3ebe4}
 html[data-theme="dark"] .pk-back{color:#f0a8a8}
+html[data-theme="dark"] .pk-filter-btn,html[data-theme="dark"] .pk-achip{background:#2a2320;border-color:#5a4c44;color:#f0a8a8}
+html[data-theme="dark"] .pk-filter-badge{background:#c45a5a;color:#1a1412}
+html[data-theme="dark"] .pk-achip button,html[data-theme="dark"] .pk-achip-clear,html[data-theme="dark"] .pk-select-tog,html[data-theme="dark"] .pk-sel-cancel{color:#f0a8a8}
+html[data-theme="dark"] .pk-cnt-row .cnt{color:#cbb9a8}
+html[data-theme="dark"] .bx{border-bottom-color:#3d342f;background:transparent;color:#f1e3cf}
+html[data-theme="dark"] .bx.draft{background:#2a2320;border-color:#8a6a3a}
+html[data-theme="dark"] .bx-pcs{color:#e8d9c0}
+html[data-theme="dark"] .bx-s{color:#cbb9a8}
+html[data-theme="dark"] .pk-more-pop{background:#1f1a17;color:#f1e3cf;border:1px solid #5a4c44}
+html[data-theme="dark"] .pk-more-pop button:hover,html[data-theme="dark"] .pk-more-pop button:focus{background:#3d342f}
+html[data-theme="dark"] .pk-sel-actions{background:linear-gradient(180deg,rgba(26,20,18,0),#1a1412 28%)}
+html[data-theme="dark"] .pk-filter-sheet-card{background:#1a1412;color:#f1e3cf}
+html[data-theme="dark"] .pk-filter-sheet-grab{background:#5a4c44}
+html[data-theme="dark"] .pk-filter-sheet-title{color:#f0a8a8}
+html[data-theme="dark"] .pk-filters-done{background:#8b0f14;color:#fff}
 html[data-theme="dark"] .pk-filters-tog,html[data-theme="dark"] .pk-chip,html[data-theme="dark"] .pk-filters-field input,html[data-theme="dark"] .pk-filters-custom input[type="date"]{
   background:#2a2320;color:#f3ebe4;border-color:#5a4c44
 }
@@ -775,6 +837,9 @@ html[data-theme="dark"] .pk-filters-tog .pk-filters-sum,html[data-theme="dark"] 
 html[data-theme="dark"] .pk-filters-clear{color:#f0a8a8}
 @media (max-width:520px){
   html[data-theme="dark"] .pk-filters-panel{background:#2a2320;border-color:#5a4c44}
+}
+@media (min-width:900px){
+  html[data-theme="dark"] .pk-filters-inline .pk-filters-panel{background:#2a2320;border-color:#5a4c44}
 }
 html[data-theme="dark"] .pk,html[data-theme="dark"] .pk-body,html[data-theme="dark"] .pk-lbl{color:#f3ebe4}
 html[data-theme="dark"] .fl span,html[data-theme="dark"] .fl2 i{color:#cbb9a8}
@@ -933,20 +998,39 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
 </div>
 
 <div class="pk hidden" id="pk-home">
-  <button type="button" class="btn" id="pk-new">＋ เปิดใบแพ็คใหม่ · New packing list</button>
-  <button type="button" class="btn2" id="pk-soh-open" style="margin-top:8px">📥 Import SOH (POS) · นำเข้าสต็อกเคาน์เตอร์</button>
-  <button type="button" class="btn2" id="pk-ctr-check-open" style="margin-top:8px">🔎 ตรวจภาพรวม counter · Counter check</button>
+  <button type="button" class="btn pk-new-compact" id="pk-new">＋ เปิดใบแพ็คใหม่ · New list</button>
+  <!-- Kept in DOM for existing handlers; opened from ⋯ menu -->
+  <button type="button" class="btn2 hidden" id="pk-soh-open" tabindex="-1" aria-hidden="true">Import SOH (POS)</button>
+  <button type="button" class="btn2 hidden" id="pk-ctr-check-open" tabindex="-1" aria-hidden="true">Counter check</button>
   <div id="pk-drafts"></div>
-  <div class="pk-sec"><span>กล่องล่าสุด · Recent boxes</span><button type="button" id="pk-reload">⟳ รีเฟรช</button></div>
-  <div class="in"><input id="pk-q" type="search" autocomplete="off" placeholder="ค้นหาเลขกล่อง / ปลายทาง / Ref" enterkeyhint="search"></div>
-  <div class="pk-filters" id="pk-filters">
+  <div class="pk-sec pk-sec-recent">
+    <span>กล่องล่าสุด · Recent</span>
+    <div class="pk-sec-actions">
+      <button type="button" id="pk-reload" aria-label="Refresh">⟳</button>
+      <button type="button" class="pk-more-btn" id="pk-home-more" aria-haspopup="menu" aria-expanded="false" aria-controls="pk-home-more-pop" aria-label="More">⋯</button>
+    </div>
+  </div>
+  <div class="pk-more-pop hidden" id="pk-home-more-pop" role="menu">
+    <button type="button" role="menuitem" id="pk-more-soh">📥 Import SOH (POS)</button>
+    <button type="button" role="menuitem" id="pk-more-ctr">🔎 ตรวจภาพรวม · Counter check</button>
+    <button type="button" role="menuitem" id="pk-csv-all">⬇ Export CSV ทุกกล่อง · All</button>
+  </div>
+  <div class="pk-search-row">
+    <div class="in pk-search-in"><input id="pk-q" type="search" autocomplete="off" placeholder="ค้นหาเลขกล่อง / ปลายทาง / Ref" enterkeyhint="search"></div>
+    <button type="button" class="pk-filter-btn" id="pk-filter-btn" aria-haspopup="dialog" aria-expanded="false">
+      ตัวกรอง · Filter<span class="pk-filter-badge hidden" id="pk-filter-badge">0</span>
+    </button>
+  </div>
+  <div class="pk-active-chips hidden" id="pk-active-chips"></div>
+  <!-- Wide screens: inline filters. Phone: same panel lives in bottom sheet. -->
+  <div class="pk-filters pk-filters-inline" id="pk-filters">
     <button type="button" class="pk-filters-tog" id="pk-filters-tog" aria-expanded="false">ตัวกรอง · Filters<span class="pk-filters-sum" id="pk-filters-sum"></span></button>
     <div class="pk-filters-panel" id="pk-filters-panel">
       <div class="pk-filters-row" id="pk-f-date-row">
         <span class="lbl">วันที่ · Date</span>
         <button type="button" class="pk-chip on" data-date="today">วันนี้ · Today</button>
         <button type="button" class="pk-chip" data-date="yesterday">เมื่อวาน · Yesterday</button>
-        <button type="button" class="pk-chip" data-date="last7">7 วัน · Last 7 days</button>
+        <button type="button" class="pk-chip" data-date="last7">7 วัน · Last 7</button>
         <button type="button" class="pk-chip" data-date="all">ทั้งหมด · All</button>
         <button type="button" class="pk-chip" data-date="custom">กำหนดเอง · Custom</button>
       </div>
@@ -976,17 +1060,32 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
       </div>
       <div class="pk-filters-meta">
         <span class="cnt" id="pk-filter-cnt"></span>
-        <button type="button" class="pk-filters-clear" id="pk-filters-clear">ล้างตัวกรอง · Clear filters</button>
+        <button type="button" class="pk-filters-clear" id="pk-filters-clear">ล้าง · Clear</button>
+        <button type="button" class="pk-filters-done" id="pk-filters-done">เสร็จ · Done</button>
       </div>
     </div>
   </div>
-  <div class="cnt" id="pk-cnt" style="margin:8px 2px"></div>
-  <div class="pk-sel hidden" id="pk-sel">
-    <label><input type="checkbox" id="pk-all"> เลือกทั้งหมด · Select all</label>
-    <button type="button" class="btn2" id="pk-csv-sel" disabled>⬇ Export selected (0)</button>
+  <div class="pk-cnt-row">
+    <div class="cnt" id="pk-cnt"></div>
+    <button type="button" class="pk-select-tog" id="pk-select-tog">เลือก · Select</button>
   </div>
-  <div id="pk-list"></div>
-  <div class="pk-act"><button type="button" class="btn2" id="pk-csv-all">⬇ Export CSV ทุกกล่อง · All boxes</button></div>
+  <div class="pk-sel hidden" id="pk-sel">
+    <label><input type="checkbox" id="pk-all"> เลือกทั้งหมด (กรองแล้ว) · Select all</label>
+    <button type="button" class="pk-sel-cancel" id="pk-sel-cancel">ยกเลิก · Cancel</button>
+  </div>
+  <div id="pk-list" class="pk-list-dense"></div>
+  <div class="pk-sel-actions hidden" id="pk-sel-actions">
+    <button type="button" class="btn2" id="pk-csv-sel" disabled>⬇ Export (0)</button>
+    <button type="button" class="btn2 danger" id="pk-del-sel" disabled>ลบ (0)</button>
+  </div>
+</div>
+<div class="pk-filter-sheet hidden" id="pk-filter-sheet" aria-hidden="true">
+  <button type="button" class="pk-filter-backdrop" id="pk-filter-backdrop" aria-label="Close filters"></button>
+  <div class="pk-filter-sheet-card" id="pk-filter-sheet-card" role="dialog" aria-modal="true" aria-label="Filters">
+    <div class="pk-filter-sheet-grab"></div>
+    <div class="pk-filter-sheet-title">ตัวกรอง · Filters</div>
+    <div class="pk-filter-sheet-body" id="pk-filter-sheet-body"></div>
+  </div>
 </div>
 
 <div class="pk hidden" id="pk-soh">
@@ -1191,13 +1290,13 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261209c"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261209c"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261209c"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261209c"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261209c"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261209d"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261209d"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261209d"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261209d"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261209d"></script>
 <script>
-var APP_VER="20261209c";
+var APP_VER="20261209d";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -2663,7 +2762,7 @@ var MODE="info", PKVIEW="home";
 var PKKEY="productInfo.pack.v1", PKNAME="productInfo.pack.name", PKSHIP="productInfo.pack.shipTos", PKFROM="productInfo.pack.from", PKFROMS="productInfo.pack.froms", PKLIST="productInfo.pack.list", TABKEY="productInfo.tab", PKTYPEKEY="productInfo.pack.typeCat", PKRECENTKEY="productInfo.pack.recent", INFOTYPEKEY="productInfo.info.typeCat", INFORECENTKEY="productInfo.info.recent", PKSOHTYPEKEY="productInfo.sohLeft.typeCat";
 var INFO={typeCat:"ALL"};
 var PK={drafts:{},cur:""};
-var pkResumeAt=0, pkTouched="", pkSheetOpen=false, pkViewBox=null, pkLabelBox=null, pkBoxes=[], pkServerShip=[], pkFormEdit=false, pkSaving=false, pkSaveAttempt=0, pkSaveAttemptMax=0, pkListQ="", pkSel={}, pkCounters=[];
+var pkResumeAt=0, pkTouched="", pkSheetOpen=false, pkViewBox=null, pkLabelBox=null, pkBoxes=[], pkServerShip=[], pkFormEdit=false, pkSaving=false, pkSaveAttempt=0, pkSaveAttemptMax=0, pkListQ="", pkSel={}, pkSelMode=false, pkCounters=[];
 var PK_BIG_QTY=(window.CatalogCore&&CatalogCore.PK_BIG_QTY)||20;
 var pkUndo=null, pkLastAddSku="", pkLastAddAt=0, pkSaveFail=false;
 var SHIP_PRESETS=["Pullback to Warehouse","Pullback to Office"];
@@ -3869,6 +3968,8 @@ function pkRefreshFilterCombos(){
 }
 function pkInitRecentFilters(){
   pkLoadFilters();
+  // Phone uses sheet; don't restore open panel as a blocking sheet on load
+  if(pkIsPhoneFilters()) PK_FILTERS.open=false;
   pkSyncFilterChrome();
   pkEnsureFormCombos();
   pkEnsureSohCtrCombo();
@@ -3876,20 +3977,33 @@ function pkInitRecentFilters(){
   pkRefreshFilterCombos();
   var host=$("pk-filters"); if(!host) return;
   if($("pk-filters-tog")) $("pk-filters-tog").onclick=function(){
-    PK_FILTERS.open=!PK_FILTERS.open; pkSaveFilters(); pkSyncFilterChrome();
+    if(pkIsPhoneFilters()) pkOpenFilterSheet();
+    else { PK_FILTERS.open=!PK_FILTERS.open; pkSaveFilters(); pkSyncFilterChrome(); }
   };
-  host.querySelectorAll("[data-date]").forEach(function(btn){
-    btn.onclick=function(){
-      PK_FILTERS.datePreset=btn.getAttribute("data-date")||"all";
-      pkSaveFilters(); pkRenderList();
-    };
-  });
-  host.querySelectorAll("[data-status]").forEach(function(btn){
-    btn.onclick=function(){
-      PK_FILTERS.status=btn.getAttribute("data-status")||"all";
-      pkSaveFilters(); pkRenderList();
-    };
-  });
+  if($("pk-filter-btn")) $("pk-filter-btn").onclick=function(){
+    if(pkIsPhoneFilters()){
+      if(!$("pk-filter-sheet")||$("pk-filter-sheet").classList.contains("hidden")) pkOpenFilterSheet();
+      else pkCloseFilterSheet();
+    }else{
+      PK_FILTERS.open=!PK_FILTERS.open; pkSaveFilters(); pkSyncFilterChrome();
+    }
+  };
+  function bindFilterClicks(root){
+    if(!root) return;
+    root.querySelectorAll("[data-date]").forEach(function(btn){
+      btn.onclick=function(){
+        PK_FILTERS.datePreset=btn.getAttribute("data-date")||"all";
+        pkSaveFilters(); pkRenderList();
+      };
+    });
+    root.querySelectorAll("[data-status]").forEach(function(btn){
+      btn.onclick=function(){
+        PK_FILTERS.status=btn.getAttribute("data-status")||"all";
+        pkSaveFilters(); pkRenderList();
+      };
+    });
+  }
+  bindFilterClicks(host);
   if($("pk-f-from")) $("pk-f-from").onchange=function(){
     PK_FILTERS.fromYmd=$("pk-f-from").value||""; PK_FILTERS.datePreset="custom";
     pkSaveFilters(); pkRenderList();
@@ -3900,10 +4014,18 @@ function pkInitRecentFilters(){
   };
   if($("pk-filters-clear")) $("pk-filters-clear").onclick=function(){
     PK_FILTERS={datePreset:"all",fromYmd:"",toYmd:"",counter:"",shipTo:"",packedBy:"",status:"all",open:PK_FILTERS.open};
-    if($("pk-q")) $("pk-q").value="";
-    pkListQ="";
     pkSaveFilters(); pkRenderList();
   };
+  if($("pk-filters-done")) $("pk-filters-done").onclick=function(){ pkCloseFilterSheet(); };
+  if($("pk-filter-backdrop")) $("pk-filter-backdrop").onclick=function(){ pkCloseFilterSheet(); };
+  function repoSheet(){ pkPositionFilterSheet(); }
+  window.addEventListener("resize", repoSheet);
+  try{
+    if(window.visualViewport){
+      window.visualViewport.addEventListener("resize", repoSheet);
+      window.visualViewport.addEventListener("scroll", repoSheet);
+    }
+  }catch(e){}
   document.addEventListener("click", function(ev){
     if(!pkComboActive) return;
     var t=ev.target;
@@ -3912,7 +4034,11 @@ function pkInitRecentFilters(){
     pkComboCloseAll();
   });
   document.addEventListener("keydown", function(ev){
-    if(ev.key==="Escape") pkComboCloseAll();
+    if(ev.key==="Escape"){
+      pkComboCloseAll();
+      if($("pk-filter-sheet")&&!$("pk-filter-sheet").classList.contains("hidden")) pkCloseFilterSheet();
+      var pop=$("pk-home-more-pop"); if(pop&&!pop.classList.contains("hidden")) pkCloseHomeMore();
+    }
   });
 }
 function counterNamesDedupedFallback(counters){
@@ -5403,10 +5529,90 @@ function pruneSel(){
   pkSel=live;
 }
 function pkFiltersActive(){
+  if(window.CatalogCore&&CatalogCore.packingActiveFilterCount)
+    return CatalogCore.packingActiveFilterCount(PK_FILTERS)>0;
   return !!(PK_FILTERS.datePreset&&PK_FILTERS.datePreset!=="all")
     ||!!(PK_FILTERS.counter||PK_FILTERS.shipTo||PK_FILTERS.packedBy)
     ||!!(PK_FILTERS.status&&PK_FILTERS.status!=="all")
     ||!!(PK_FILTERS.datePreset==="custom"&&(PK_FILTERS.fromYmd||PK_FILTERS.toYmd));
+}
+function pkActiveFilterCount(){
+  if(window.CatalogCore&&CatalogCore.packingActiveFilterCount)
+    return CatalogCore.packingActiveFilterCount(PK_FILTERS);
+  return pkFiltersActive()?1:0;
+}
+function pkIsPhoneFilters(){
+  try{ return !!(window.matchMedia&&window.matchMedia("(max-width:899px)").matches); }
+  catch(e){ return true; }
+}
+function pkPositionFilterSheet(){
+  var sheet=$("pk-filter-sheet"), card=$("pk-filter-sheet-card");
+  if(!sheet||!card||sheet.classList.contains("hidden")) return;
+  var h=pkComboViewportH();
+  var topPad=0;
+  try{ if(window.visualViewport) topPad=window.visualViewport.offsetTop||0; }catch(e){}
+  sheet.style.top=topPad+"px";
+  sheet.style.height=h+"px";
+  sheet.style.bottom="auto";
+  card.style.maxHeight=Math.min(Math.floor(h*0.78), 640)+"px";
+}
+function pkOpenFilterSheet(){
+  PK_FILTERS.open=true; pkSaveFilters();
+  var sheet=$("pk-filter-sheet"), body=$("pk-filter-sheet-body"), panel=$("pk-filters-panel");
+  if(pkIsPhoneFilters()&&sheet&&body&&panel){
+    if(panel.parentNode!==body) body.appendChild(panel);
+    sheet.classList.remove("hidden");
+    sheet.setAttribute("aria-hidden","false");
+    pkPositionFilterSheet();
+  }
+  if($("pk-filter-btn")) $("pk-filter-btn").setAttribute("aria-expanded","true");
+  pkSyncFilterChrome();
+  pkRefreshFilterCombos();
+}
+function pkCloseFilterSheet(){
+  PK_FILTERS.open=false; pkSaveFilters();
+  var sheet=$("pk-filter-sheet"), host=$("pk-filters"), panel=$("pk-filters-panel");
+  if(host&&panel&&panel.parentNode!==host) host.appendChild(panel);
+  if(sheet){
+    sheet.classList.add("hidden");
+    sheet.setAttribute("aria-hidden","true");
+    sheet.style.top=""; sheet.style.height=""; sheet.style.bottom="";
+  }
+  if($("pk-filter-btn")) $("pk-filter-btn").setAttribute("aria-expanded","false");
+  pkComboCloseAll();
+  pkSyncFilterChrome();
+}
+function pkRenderActiveChips(){
+  var host=$("pk-active-chips"); if(!host) return;
+  var chips=window.CatalogCore&&CatalogCore.packingActiveFilterChips
+    ?CatalogCore.packingActiveFilterChips(PK_FILTERS):[];
+  if(!chips.length){
+    host.innerHTML="";
+    host.classList.add("hidden");
+    return;
+  }
+  host.classList.remove("hidden");
+  host.innerHTML=chips.map(function(c){
+    return '<span class="pk-achip" data-key="'+esc(c.key)+'"><span>'+esc(c.label)+'</span><button type="button" aria-label="Remove">✕</button></span>';
+  }).join("")+'<button type="button" class="pk-achip-clear" id="pk-chips-clear">ล้างทั้งหมด · Clear all</button>';
+  host.querySelectorAll(".pk-achip").forEach(function(el){
+    el.querySelector("button").onclick=function(ev){
+      ev.preventDefault();
+      var key=el.getAttribute("data-key");
+      if(window.CatalogCore&&CatalogCore.packingClearFilterKey){
+        var next=CatalogCore.packingClearFilterKey(PK_FILTERS, key);
+        PK_FILTERS.datePreset=next.datePreset; PK_FILTERS.fromYmd=next.fromYmd; PK_FILTERS.toYmd=next.toYmd;
+        PK_FILTERS.counter=next.counter; PK_FILTERS.shipTo=next.shipTo; PK_FILTERS.packedBy=next.packedBy;
+        PK_FILTERS.status=next.status;
+      }
+      pkSaveFilters(); pkRenderList();
+    };
+  });
+  if($("pk-chips-clear")) $("pk-chips-clear").onclick=function(){
+    PK_FILTERS.datePreset="all"; PK_FILTERS.fromYmd=""; PK_FILTERS.toYmd="";
+    PK_FILTERS.counter=""; PK_FILTERS.shipTo=""; PK_FILTERS.packedBy=""; PK_FILTERS.status="all";
+    pkSaveFilters(); pkRenderList();
+  };
 }
 function pkSyncFilterChrome(){
   var host=$("pk-filters"); if(!host) return;
@@ -5415,10 +5621,11 @@ function pkSyncFilterChrome(){
   if(tog) tog.setAttribute("aria-expanded", PK_FILTERS.open?"true":"false");
   var custom=$("pk-f-custom");
   if(custom) custom.classList.toggle("show", PK_FILTERS.datePreset==="custom");
-  Array.prototype.forEach.call(host.querySelectorAll("[data-date]"), function(btn){
+  var scope=document;
+  Array.prototype.forEach.call(scope.querySelectorAll("#pk-filters-panel [data-date], #pk-filter-sheet [data-date]"), function(btn){
     btn.classList.toggle("on", btn.getAttribute("data-date")===PK_FILTERS.datePreset);
   });
-  Array.prototype.forEach.call(host.querySelectorAll("[data-status]"), function(btn){
+  Array.prototype.forEach.call(scope.querySelectorAll("#pk-filters-panel [data-status], #pk-filter-sheet [data-status]"), function(btn){
     btn.classList.toggle("on", btn.getAttribute("data-status")===PK_FILTERS.status);
   });
   if($("pk-f-from")) $("pk-f-from").value=PK_FILTERS.fromYmd||"";
@@ -5428,19 +5635,42 @@ function pkSyncFilterChrome(){
   if($("pk-f-by")&&document.activeElement!==$("pk-f-by")) $("pk-f-by").value=PK_FILTERS.packedBy||"";
   var sum=$("pk-filters-sum");
   if(sum) sum.textContent=pkFiltersActive()?"มีตัวกรองใช้งาน · Filters on":"";
+  var n=pkActiveFilterCount();
+  var badge=$("pk-filter-badge");
+  if(badge){
+    if(n>0){ badge.textContent=String(n); badge.classList.remove("hidden"); }
+    else badge.classList.add("hidden");
+  }
+  pkRenderActiveChips();
+}
+function pkEnterSelectMode(seedNo){
+  pkSelMode=true;
+  if(seedNo) pkSel[seedNo]=1;
+  var home=$("pk-home"); if(home) home.classList.add("pk-selecting");
+  pkSyncSel(); pkRenderList();
+}
+function pkExitSelectMode(){
+  pkSelMode=false;
+  pkSel={};
+  var home=$("pk-home"); if(home) home.classList.remove("pk-selecting");
+  pkSyncSel(); pkRenderList();
 }
 function pkSyncSel(){
   var list=filteredBoxes();
   var nos=selectedNos();
   var n=nos.length;
-  var bar=$("pk-sel"), all=$("pk-all"), btn=$("pk-csv-sel");
-  if(bar) show(bar,list.length>0||n>0);
-  if(btn){btn.disabled=!n;btn.textContent="⬇ Export selected ("+n+")";}
+  var bar=$("pk-sel"), all=$("pk-all"), btn=$("pk-csv-sel"), del=$("pk-del-sel"), actions=$("pk-sel-actions");
+  if(bar) show(bar, !!pkSelMode);
+  if(actions) show(actions, !!pkSelMode);
+  if(btn){btn.disabled=!n;btn.textContent="⬇ Export ("+n+")";}
+  if(del){del.disabled=!n;del.textContent="ลบ ("+n+")";}
   if(all){
     var vis=list.filter(function(b){return pkSel[b.boxNo];}).length;
     all.checked=list.length>0&&vis===list.length;
     all.indeterminate=vis>0&&vis<list.length;
   }
+  var tog=$("pk-select-tog");
+  if(tog) tog.textContent=pkSelMode?"กำลังเลือก…":"เลือก · Select";
 }
 function dropLocalBox(no){
   Object.keys(PK.drafts).forEach(function(id){
@@ -5473,20 +5703,74 @@ function pkRenderHome(){
   }
   pkRenderList();
 }
+function statusChipDense(st){
+  var s=String(st||"");
+  var c=s==="Closed"||s==="Edited"?"ok":(s==="Cancelled"||s==="Deleted"?"red":(s==="Open"?"warn":"gray"));
+  var th=s==="Closed"?"ปิด":(s==="Edited"?"แก้":(s==="Open"?"เปิด":(s==="Cancelled"?"ยกเลิก":(s==="Deleted"?"ลบ":s))));
+  return '<span class="chip '+c+'">'+esc(th)+"</span>";
+}
+function pkShortFrom(from){
+  if(window.CatalogCore&&CatalogCore.packingShortFrom) return CatalogCore.packingShortFrom(from);
+  return String(from||"").trim();
+}
+function pkRowWhen(b){
+  if(window.CatalogCore&&CatalogCore.packingListRowWhen) return CatalogCore.packingListRowWhen(b);
+  return String((b&&(b.closed||b.created))||"").trim();
+}
+function pkBindRowGesture(mainEl, b){
+  var timer=0, sx=0, sy=0, moved=false, longFired=false;
+  function clear(){ if(timer){ clearTimeout(timer); timer=0; } }
+  function openOrToggle(){
+    if(pkSelMode){
+      if(pkSel[b.boxNo]) delete pkSel[b.boxNo]; else pkSel[b.boxNo]=1;
+      pkSyncSel();
+      var ck=mainEl.parentNode&&mainEl.parentNode.querySelector(".bx-check");
+      if(ck) ck.checked=!!pkSel[b.boxNo];
+      return;
+    }
+    pkOpenView(b.boxNo);
+  }
+  mainEl.addEventListener("pointerdown", function(ev){
+    if(ev.pointerType==="mouse"&&ev.button!==0) return;
+    moved=false; longFired=false; sx=ev.clientX; sy=ev.clientY;
+    clear();
+    timer=setTimeout(function(){
+      timer=0; longFired=true;
+      try{ if(navigator.vibrate) navigator.vibrate(12); }catch(e){}
+      if(!pkSelMode) pkEnterSelectMode(b.boxNo);
+      else openOrToggle();
+    }, 450);
+  });
+  mainEl.addEventListener("pointermove", function(ev){
+    if(Math.abs(ev.clientX-sx)>12||Math.abs(ev.clientY-sy)>12){ moved=true; clear(); }
+  });
+  mainEl.addEventListener("pointerup", function(){
+    var pending=!!timer; clear();
+    if(longFired||moved) return;
+    if(pending) openOrToggle();
+  });
+  mainEl.addEventListener("pointercancel", clear);
+  mainEl.addEventListener("pointerleave", function(){ if(timer) clear(); });
+}
 function pkBoxCard(b){
   var n=boxCountOf(b);
+  var qty=Number(b.totalQty)||0;
+  var shortFrom=pkShortFrom(b.from||"");
+  var when=pkRowWhen(b);
+  var line2="→ "+(b.shipTo||"—")+(shortFrom?" · "+shortFrom:"")+(b.packedBy?" · "+b.packedBy:"")+(when?" · "+when:"");
   var el=document.createElement("div");el.className="bx";el.setAttribute("data-no",b.boxNo);
   el.innerHTML='<input type="checkbox" class="bx-check" aria-label="Select '+esc(b.boxNo)+'"'+(pkSel[b.boxNo]?" checked":"")+">"+
-    '<button type="button" class="bx-main"><div class="bx-t"><span class="bx-no">'+esc(b.boxNo)+"</span>"+'<span class="bx-of">'+n+" กล่อง · "+n+" box"+(n>1?"es":"")+"</span>"+statusChip(b.status)+"</div>"+
-    '<div class="bx-s">→ '+esc(b.shipTo||"—")+(b.from?" · From "+esc(b.from):"")+(b.refNo?" · Ref/GRF "+esc(b.refNo):"")+"</div>"+
-    '<div class="bx-m">'+(b.lines||0)+" รายการ · "+(b.totalQty||0)+" ชิ้น · "+esc(b.packedBy||"")+" · "+esc(b.closed||b.created||"")+"</div></button>"+
-    '<button type="button" class="bx-del" aria-label="Delete '+esc(b.boxNo)+'">ลบ</button>';
+    '<button type="button" class="bx-main"><div class="bx-t"><span class="bx-no">'+esc(b.boxNo)+"</span>"+statusChipDense(b.status)+
+    (n>1?'<span class="bx-of">'+n+" กล่อง</span>":"")+
+    '<span class="bx-pcs">'+qty+" ชิ้น</span></div>"+
+    '<div class="bx-s">'+esc(line2)+"</div></button>";
   el.querySelector(".bx-check").addEventListener("change",function(){
     if(this.checked) pkSel[b.boxNo]=1; else delete pkSel[b.boxNo];
+    if(!pkSelMode&&this.checked) pkEnterSelectMode();
     pkSyncSel();
   });
-  el.querySelector(".bx-main").onclick=function(){pkOpenView(b.boxNo);};
-  el.querySelector(".bx-del").onclick=function(ev){ev.preventDefault();ev.stopPropagation();pkDeleteSaved(b);};
+  el.querySelector(".bx-check").addEventListener("click", function(ev){ ev.stopPropagation(); });
+  pkBindRowGesture(el.querySelector(".bx-main"), b);
   return el;
 }
 function pkRenderList(){
@@ -5494,11 +5778,12 @@ function pkRenderList(){
   var total=(pkBoxes||[]).filter(function(b){return b&&b.boxNo&&b.status!=="Deleted";}).length;
   var list=filteredBoxes();
   var msg;
-  if(pkRenderList.loading) msg="กำลังโหลด… / Loading…";
-  else if(!total) msg="ยังไม่มีใบแพ็ค · No packing lists";
-  else msg=list.length+" of "+total+" boxes · "+list.length+" จาก "+total+" ใบแพ็ค";
+  if(pkRenderList.loading) msg="กำลังโหลด…";
+  else if(!total) msg="ยังไม่มีใบแพ็ค";
+  else if(list.length===total) msg=total+" boxes · "+total+" ใบ";
+  else msg=list.length+" / "+total+" boxes";
   if($("pk-cnt")) $("pk-cnt").textContent=msg;
-  if($("pk-filter-cnt")) $("pk-filter-cnt").textContent=total?(list.length+" of "+total+" boxes"):"";
+  if($("pk-filter-cnt")) $("pk-filter-cnt").textContent=total?(list.length+" / "+total+" boxes"):"";
   pkSyncFilterChrome();
   list.forEach(function(b){box.appendChild(pkBoxCard(b));});
   pkSyncSel();
@@ -5511,6 +5796,42 @@ function pkToggleSelectAll(){
   // Select/deselect only currently visible (filtered) boxes
   list.forEach(function(b){if(on) pkSel[b.boxNo]=1; else delete pkSel[b.boxNo];});
   pkRenderList();
+}
+function pkOpenHomeMore(){
+  var pop=$("pk-home-more-pop"), btn=$("pk-home-more");
+  if(pop) pop.classList.remove("hidden");
+  if(btn) btn.setAttribute("aria-expanded","true");
+}
+function pkCloseHomeMore(){
+  var pop=$("pk-home-more-pop"), btn=$("pk-home-more");
+  if(pop) pop.classList.add("hidden");
+  if(btn) btn.setAttribute("aria-expanded","false");
+}
+function pkDeleteSelected(){
+  var nos=selectedNos();
+  if(!nos.length) return;
+  var msg="ลบ "+nos.length+" ใบแพ็คที่เลือก?\nDelete "+nos.length+" selected packing list(s)?\nข้อมูลยังอยู่ในชีต (สถานะ Deleted)";
+  if(!confirm(msg)) return;
+  var left=nos.slice();
+  var ok=0, fail=0;
+  function next(){
+    if(!left.length){
+      toast(fail?"ลบได้ "+ok+" · Failed "+fail:"ลบแล้ว · Deleted "+ok,"ok");
+      pkExitSelectMode();
+      if(PKVIEW==="home") pkRenderHome();
+      else pkShow("home");
+      return;
+    }
+    var no=left.shift();
+    apiPost({action:"deletebox",boxNo:no,deletedBy:packedByName()}).then(function(res){
+      if(!res||!res.ok) throw new Error((res&&res.error)||"delete failed");
+      dropLocalBox(no);
+      if(pkViewBox&&pkViewBox.boxNo===no) pkViewBox=null;
+      ok++;
+      next();
+    }).catch(function(){ fail++; next(); });
+  }
+  next();
 }
 function confirmDeleteBox(b){
   var no=(b&&b.boxNo)||"";
@@ -9587,9 +9908,26 @@ function pkInit(){
   $("pk-reload").onclick=function(){pkRefreshList($("pk-q").value.trim());};
   $("pk-q").addEventListener("input",function(){pkRenderList();clearTimeout(pkInit.qt);pkInit.qt=setTimeout(function(){pkRefreshList($("pk-q").value.trim());},600);});
   $("pk-q").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();var v=$("pk-q").value.trim();var pksc=parsePackScan(v);if(pksc){pkOpenView(pksc.boxNo,pksc.boxSeq||0);return;}pkRefreshList(v);}});
-  $("pk-csv-all").onclick=allCsv;
-  $("pk-csv-sel").onclick=selectedCsv;
-  $("pk-all").onchange=pkToggleSelectAll;
+  if($("pk-csv-all")) $("pk-csv-all").onclick=function(){ pkCloseHomeMore(); allCsv(); };
+  if($("pk-csv-sel")) $("pk-csv-sel").onclick=selectedCsv;
+  if($("pk-del-sel")) $("pk-del-sel").onclick=pkDeleteSelected;
+  if($("pk-all")) $("pk-all").onchange=pkToggleSelectAll;
+  if($("pk-sel-cancel")) $("pk-sel-cancel").onclick=function(){ pkExitSelectMode(); };
+  if($("pk-select-tog")) $("pk-select-tog").onclick=function(){
+    if(pkSelMode) pkExitSelectMode(); else pkEnterSelectMode();
+  };
+  if($("pk-home-more")) $("pk-home-more").onclick=function(ev){
+    ev.preventDefault(); ev.stopPropagation();
+    var pop=$("pk-home-more-pop"); if(!pop) return;
+    if(pop.classList.contains("hidden")) pkOpenHomeMore(); else pkCloseHomeMore();
+  };
+  if($("pk-more-soh")) $("pk-more-soh").onclick=function(){ pkCloseHomeMore(); if($("pk-soh-open")) $("pk-soh-open").click(); };
+  if($("pk-more-ctr")) $("pk-more-ctr").onclick=function(){ pkCloseHomeMore(); if($("pk-ctr-check-open")) $("pk-ctr-check-open").click(); };
+  document.addEventListener("click", function(ev){
+    var pop=$("pk-home-more-pop"); if(!pop||pop.classList.contains("hidden")) return;
+    if(pop.contains(ev.target)||($("pk-home-more")&&$("pk-home-more").contains(ev.target))) return;
+    pkCloseHomeMore();
+  });
   $("f-ok").onclick=pkFormSubmit;
   $("f-cancel").onclick=function(){pkShow(pkFormEdit&&curBox()?"box":"home");};
   $("h-edit").onclick=function(){pkNewForm(true);};
