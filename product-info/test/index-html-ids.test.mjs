@@ -306,8 +306,12 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
 
 test("root index.html: SOH from Stock Count sessions API + no duplicate ids", () => {
   const rootHtml = readFileSync(join(ROOT, "..", "index.html"), "utf8");
-  assert.match(rootHtml, /APP_VER="20261204d"/);
-  assert.match(rootHtml, /catalog-core\.mjs\?v=20261204d/);
+  assert.match(rootHtml, /APP_VER="20261209e"/);
+  assert.match(rootHtml, /catalog-core\.mjs\?v=20261209e/);
+  assert.match(rootHtml, /id="r-lbl"/);
+  assert.match(rootHtml, /ราคาปกติ · REGULAR PRICE/);
+  assert.match(rootHtml, /priceCheckPriceMode|priceModeOf/);
+  assert.match(rootHtml, /SALE PRICE · ราคาพิเศษ/);
   assert.match(rootHtml, /id="r-soh"/);
   assert.match(rootHtml, /SC_API=/);
   assert.match(rootHtml, /api:"sessions"/);

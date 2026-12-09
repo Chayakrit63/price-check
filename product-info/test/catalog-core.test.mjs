@@ -60,6 +60,8 @@ import {
   isUrlLikeScan,
   isProductCodeCandidate,
   priceCheckCloseMatches,
+  priceCheckPriceMode,
+  priceCheckPrimaryAmount,
   buildItemMasterIndex,
   findInItemMasterIndex,
   ROOT_SOH_CACHE_MAX_AGE_MS,
@@ -3456,4 +3458,21 @@ test("root lookup: zero-strip barcodes, 20-digit keys, URL QR, close matches", (
   assert.equal(imHit.fromMaster, true);
   assert.equal(imHit.type, "TESTER");
   assert.equal(findInItemMasterIndex(im, "00000000"), null);
+});
+
+test("priceCheckPriceMode: ask / regular / sale after sale ends", () => {
+  assert.equal(priceCheckPriceMode({ rsp: 0, disc: 0 }), "ask");
+  assert.equal(priceCheckPriceMode({ rsp: "", disc: null }), "ask");
+  // RSP with disc 0 / empty → regular (not ask)
+  assert.equal(priceCheckPriceMode({ rsp: 2500, disc: 0, pct: 0 }), "regular");
+  assert.equal(priceCheckPriceMode({ rsp: 2500, disc: 2500, pct: 0 }), "regular");
+  assert.equal(priceCheckPriceMode({ rsp: 2500, disc: 2600, pct: 0 }), "regular");
+  assert.equal(priceCheckPriceMode({ rsp: 2500, disc: 800, pct: 0 }), "regular");
+  // Real discount
+  assert.equal(priceCheckPriceMode({ rsp: 2500, disc: 800, pct: 0.68 }), "sale");
+  assert.equal(priceCheckPriceMode({ rsp: 2500, disc: 800, pct: 68 }), "sale");
+  assert.equal(priceCheckPrimaryAmount({ rsp: 2500, disc: 2500, pct: 0 }), 2500);
+  assert.equal(priceCheckPrimaryAmount({ rsp: 2500, disc: 0, pct: 0 }), 2500);
+  assert.equal(priceCheckPrimaryAmount({ rsp: 2500, disc: 800, pct: 0.68 }), 800);
+  assert.equal(priceCheckPrimaryAmount({ rsp: 0, disc: 0 }), 0);
 });
