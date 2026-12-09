@@ -371,7 +371,8 @@ body.typing .tabbar{display:none}
 .pk-filters-meta .cnt{margin:0;font:400 12.5px Prompt;color:#9a8670}
 .pk-filters-clear{border:0;background:none;color:#8b0f14;font:500 12.5px Prompt;cursor:pointer;padding:6px 4px;min-height:34px}
 .pk-combo-wrap{position:relative}
-.pk-combo-panel{display:none;position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:80;max-height:min(60vh,420px);overflow:auto;-webkit-overflow-scrolling:touch;background:#1f1f1f;color:#fff;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.35);padding:6px 0}
+/* Panel is position:fixed on body (JS) so sheets/overflow can't clip it and it stays above the keyboard */
+.pk-combo-panel{display:none;position:fixed;z-index:120;max-height:min(60vh,420px);overflow:auto;-webkit-overflow-scrolling:touch;background:#1f1f1f;color:#fff;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.35);padding:6px 0;box-sizing:border-box}
 .pk-combo-panel.open{display:block}
 .pk-combo-item{display:block;width:100%;text-align:left;border:0;background:transparent;color:#fff;font:600 14px Prompt;padding:12px 14px;min-height:44px;cursor:pointer;box-sizing:border-box}
 .pk-combo-item:hover,.pk-combo-item.on{background:#333}
@@ -994,8 +995,7 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
   <div id="soh-backend-note" class="soh-note hidden">SOH backend not deployed yet · ใช้โหมดบนเครื่องได้ (ไม่อัปโหลด)</div>
   <input type="file" id="soh-file" accept=".xls,.xlsx,.csv,.txt,text/csv,application/vnd.ms-excel">
   <div id="soh-imap" class="hidden" style="margin-top:12px">
-    <label class="fl"><span>เคาน์เตอร์ · Counter *</span><input id="soh-ctr" list="soh-ctr-list" autocomplete="off" maxlength="120" placeholder="เลือกหรือพิมพ์ชื่อเคาน์เตอร์"></label>
-    <datalist id="soh-ctr-list"></datalist>
+    <label class="fl pk-combo-wrap"><span>เคาน์เตอร์ · Counter *</span><input id="soh-ctr" autocomplete="off" maxlength="120" placeholder="เลือกหรือพิมพ์ชื่อเคาน์เตอร์" aria-autocomplete="list"></label>
     <div id="soh-imp-info" class="meta txt-muted" style="margin:8px 0;font-size:13px"></div>
     <div style="overflow:auto"><table class="soh-preview" id="soh-prev"></table></div>
     <div class="pk-act" style="margin-top:12px">
@@ -1087,7 +1087,7 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
   </div>
   <div id="sc-form" class="hidden sc-form">
     <div class="pk-lh" style="margin:14px 18px 8px"><span id="sc-f-title">สร้างรอบนับ · New session</span></div>
-    <div class="row"><label>เคาน์เตอร์ · Counter</label><input id="sc-f-ctr" list="sc-ctr-list" placeholder="เลือกหรือพิมพ์ได้" autocomplete="off"><datalist id="sc-ctr-list"></datalist></div>
+    <div class="row pk-combo-wrap"><label>เคาน์เตอร์ · Counter</label><input id="sc-f-ctr" placeholder="เลือกหรือพิมพ์ได้" autocomplete="off" aria-autocomplete="list"></div>
     <div class="row"><label>วันที่นับ · Date</label><input id="sc-f-date" type="date"></div>
     <div class="row"><label>ผู้ตรวจนับ · Counted by</label><input id="sc-f-by" placeholder="ชื่อผู้ตรวจ" autocomplete="name"></div>
     <div class="sc-actions" style="margin:12px 18px 0"><button type="button" class="btn" id="sc-f-ok">บันทึก · Save</button><button type="button" class="btn2" id="sc-f-cancel">ยกเลิก</button></div>
@@ -1138,7 +1138,7 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
         <button type="button" data-m="check">เช็คสต๊อก</button>
       </div>
       <div id="sc-mode-banner" class="sc-mode-banner count" role="status">โหมดนับ · สแกนแล้ว +1</div>
-      <div class="sc-loc" id="sc-loc-wrap"><label>ที่เก็บ · Location</label><input id="sc-loc" list="sc-loc-list" placeholder="Shelf / Stock room / Tester หรือพิมพ์เอง"><datalist id="sc-loc-list"><option value="Shelf"><option value="Stock room"><option value="Tester"></datalist></div>
+      <div class="sc-loc pk-combo-wrap" id="sc-loc-wrap"><label>ที่เก็บ · Location</label><input id="sc-loc" autocomplete="off" placeholder="Shelf / Stock room / Tester หรือพิมพ์เอง" aria-autocomplete="list"></div>
       <div id="sc-check-panel" class="hidden">
         <div class="sc-check-search">
           <input id="sc-check-q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="ค้นหาฉลาด · SKU / บาร์โค้ด / ชื่อ / แบรนด์">
@@ -1191,13 +1191,13 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261209a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261209a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261209a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261209a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261209a"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261209b"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261209b"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261209b"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261209b"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261209b"></script>
 <script>
-var APP_VER="20261209a";
+var APP_VER="20261209b";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -3568,20 +3568,6 @@ function counterLabel(c){
   if(code&&name) return code+" · "+name;
   return name||code;
 }
-function fillDatalist(id, items){
-  var dl=$(id); if(!dl) return;
-  dl.innerHTML="";
-  var seen={};
-  (items||[]).forEach(function(s){
-    s=String(s||"").trim();
-    var k=s.toLowerCase();
-    if(!s||seen[k]) return;
-    seen[k]=1;
-    var o=document.createElement("option");
-    o.value=s;
-    dl.appendChild(o);
-  });
-}
 function pkFilterClosedFrom(names){
   if(window.CatalogCore&&CatalogCore.filterClosedPlaceNames)
     return CatalogCore.filterClosedPlaceNames(names, pkEffectiveHidden());
@@ -3604,9 +3590,10 @@ function pkIsClosedFrom(name){
   return (pkEffectiveHidden()||[]).some(function(s){return String(s||"").trim().toLowerCase()===k;});
 }
 function fillPlaceLists(){
-  if($("sc-ctr-list")) fillDatalist($("sc-ctr-list"), pkFilterClosedFrom((pkCounters||[]).map(function(c){return (c.code?c.code+" · ":"")+c.name;})));
-  // Ship To / From use custom combobox (no native datalist)
+  // All place pickers use custom combobox (no native datalist)
   pkEnsureFormCombos();
+  pkEnsureSohCtrCombo();
+  pkEnsureScCombos();
 }
 function pkFromComboItems(query){
   var names=window.CatalogCore&&CatalogCore.counterNamesDeduped?CatalogCore.counterNamesDeduped(pkCounters||[]):counterNamesDedupedFallback(pkCounters||[]);
@@ -3641,30 +3628,63 @@ function pkShipComboItems(query){
   });
   return out;
 }
-/* ---------- custom combobox (Chrome-like on all devices) ---------- */
+/* ---------- custom combobox (Chrome-like on all devices; no native datalist) ---------- */
 var pkComboActive=null;
+var pkComboVvBound=false;
+function pkComboViewportH(){
+  try{
+    if(window.visualViewport&&window.visualViewport.height)
+      return window.visualViewport.height;
+  }catch(e){}
+  return window.innerHeight||document.documentElement.clientHeight||600;
+}
 function pkComboCloseAll(){
-  document.querySelectorAll(".pk-combo-panel.open").forEach(function(p){p.classList.remove("open");p.innerHTML="";});
+  document.querySelectorAll(".pk-combo-panel.open").forEach(function(p){
+    p.classList.remove("open"); p.innerHTML=""; p.style.top=""; p.style.left=""; p.style.width=""; p.style.maxHeight="";
+  });
   pkComboActive=null;
 }
 function pkComboEnsurePanel(input){
-  var wrap=input.closest(".pk-combo-wrap")||input.parentElement;
-  if(!wrap) return null;
-  var panel=wrap.querySelector(".pk-combo-panel");
+  if(!input) return null;
+  var panel=input._pkComboPanel;
   if(!panel){
     panel=document.createElement("div");
     panel.className="pk-combo-panel";
     panel.setAttribute("role","listbox");
-    wrap.appendChild(panel);
+    document.body.appendChild(panel);
+    input._pkComboPanel=panel;
+  }else if(panel.parentNode!==document.body){
+    document.body.appendChild(panel);
   }
   return panel;
 }
 function pkComboScrollIntoView(input){
+  // Leave room below the input for the dropdown above the mobile keyboard
   try{
-    input.scrollIntoView({block:"center",inline:"nearest",behavior:"smooth"});
-  }catch(e){
-    try{input.scrollIntoView(true);}catch(e2){}
+    var h=pkComboViewportH();
+    var need=Math.min(Math.floor(h*0.42), 280);
+    var r=input.getBoundingClientRect();
+    if(r.bottom+need>h){
+      var delta=r.bottom+need-h+12;
+      try{window.scrollBy({top:delta,left:0,behavior:"smooth"});}catch(e){window.scrollBy(0,delta);}
+    }
+    try{input.scrollIntoView({block:"center",inline:"nearest",behavior:"smooth"});}catch(e2){input.scrollIntoView(true);}
+  }catch(e3){
+    try{input.scrollIntoView(true);}catch(e4){}
   }
+}
+function pkComboPositionPanel(input, panel){
+  if(!input||!panel) return;
+  var r=input.getBoundingClientRect();
+  var h=pkComboViewportH();
+  var topPad=0;
+  try{ if(window.visualViewport) topPad=window.visualViewport.offsetTop||0; }catch(e){}
+  var spaceBelow=Math.max(80, h-(r.bottom-topPad)-8);
+  var maxH=Math.min(Math.floor(h*0.6), 420, spaceBelow);
+  panel.style.left=Math.max(8, r.left)+"px";
+  panel.style.width=Math.max(160, r.width)+"px";
+  panel.style.top=(r.bottom+4)+"px";
+  panel.style.maxHeight=Math.max(100, maxH)+"px";
 }
 function pkComboPaint(input, items, highlight){
   var panel=pkComboEnsurePanel(input); if(!panel) return;
@@ -3674,11 +3694,11 @@ function pkComboPaint(input, items, highlight){
   }else{
     panel.innerHTML=items.map(function(it,i){
       var lab=esc(it.label||it.value||"");
-      var sub=it.code&&it.name&&String(it.label).indexOf(it.code)===0?"":"";
-      return '<button type="button" class="pk-combo-item'+(i===hi?" on":"")+'" role="option" data-i="'+i+'">'+lab+sub+"</button>";
+      return '<button type="button" class="pk-combo-item'+(i===hi?" on":"")+'" role="option" data-i="'+i+'">'+lab+"</button>";
     }).join("");
   }
   panel.classList.add("open");
+  pkComboPositionPanel(input, panel);
   pkComboActive={input:input, items:items||[], hi:hi, panel:panel};
   panel.onclick=function(ev){
     var btn=ev.target.closest(".pk-combo-item"); if(!btn||!panel.contains(btn)) return;
@@ -3690,18 +3710,40 @@ function pkComboPaint(input, items, highlight){
     pkComboCloseAll();
   };
 }
+function pkComboBindVv(){
+  if(pkComboVvBound) return;
+  pkComboVvBound=1;
+  function repo(){
+    if(!pkComboActive||!pkComboActive.input||!pkComboActive.panel) return;
+    pkComboPositionPanel(pkComboActive.input, pkComboActive.panel);
+  }
+  window.addEventListener("resize", repo);
+  window.addEventListener("scroll", repo, true);
+  try{
+    if(window.visualViewport){
+      window.visualViewport.addEventListener("resize", repo);
+      window.visualViewport.addEventListener("scroll", repo);
+    }
+  }catch(e){}
+}
 function pkComboBind(input, getItems, onPick){
   if(!input) return;
   input._pkComboGetItems=getItems;
   if(onPick) input._pkComboOnPick=onPick;
   if(input._pkComboBound) return;
   input._pkComboBound=1;
+  pkComboBindVv();
   input.setAttribute("autocomplete","off");
   input.removeAttribute("list");
   function itemsNow(){ return (input._pkComboGetItems||getItems)(input.value)||[]; }
   function openNow(){
-    pkComboPaint(input, itemsNow(), -1);
     pkComboScrollIntoView(input);
+    // Reposition after keyboard/scroll settles
+    setTimeout(function(){
+      if(document.activeElement!==input&&pkComboActive&&pkComboActive.input!==input) return;
+      pkComboPaint(input, itemsNow(), -1);
+    }, 50);
+    pkComboPaint(input, itemsNow(), -1);
   }
   input.addEventListener("focus", function(){ openNow(); });
   input.addEventListener("click", function(){ openNow(); });
@@ -3736,9 +3778,43 @@ function pkComboBind(input, getItems, onPick){
   });
   input.addEventListener("change", function(){ var cb=input._pkComboOnPick; if(cb) cb(input.value, true); });
 }
+function pkSohCtrComboItems(query){
+  return pkFromComboItems(query);
+}
+function pkScCtrComboItems(query){
+  // Prefer "code · name" labels (legacy Stock Count form values)
+  var items=[];
+  (pkCounters||[]).forEach(function(c){
+    var code=String((c&&c.code)||"").trim();
+    var name=String((c&&c.name)||"").trim();
+    if(!name&&!code) return;
+    if(pkIsClosedFrom(name)) return;
+    var label=code&&name?(code+" · "+name):(name||code);
+    items.push({value:label, label:label, name:name||label, code:code});
+  });
+  if(window.CatalogCore&&CatalogCore.packingComboboxFilter)
+    return CatalogCore.packingComboboxFilter(items, query, pkEffectivePinned());
+  var q=String(query||"").toLowerCase();
+  return items.filter(function(it){return !q||(it.label+" "+it.value).toLowerCase().indexOf(q)>=0;});
+}
+function pkLocComboItems(query){
+  var base=["Shelf","Stock room","Tester"];
+  if(window.CatalogCore&&CatalogCore.packingComboboxFilter)
+    return CatalogCore.packingComboboxFilter(base.map(function(s){return {value:s,label:s,name:s};}), query, []);
+  var q=String(query||"").toLowerCase();
+  return base.filter(function(s){return !q||s.toLowerCase().indexOf(q)>=0;})
+    .map(function(s){return {value:s,label:s};});
+}
 function pkEnsureFormCombos(){
   if($("f-ship")) pkComboBind($("f-ship"), pkShipComboItems);
   if($("f-from")) pkComboBind($("f-from"), pkFromComboItems);
+}
+function pkEnsureSohCtrCombo(){
+  if($("soh-ctr")) pkComboBind($("soh-ctr"), pkSohCtrComboItems);
+}
+function pkEnsureScCombos(){
+  if($("sc-f-ctr")) pkComboBind($("sc-f-ctr"), pkScCtrComboItems);
+  if($("sc-loc")) pkComboBind($("sc-loc"), pkLocComboItems);
 }
 function pkFilterFacets(){
   if(window.CatalogCore&&CatalogCore.packingRecentFilterFacets)
@@ -3788,6 +3864,8 @@ function pkInitRecentFilters(){
   pkLoadFilters();
   pkSyncFilterChrome();
   pkEnsureFormCombos();
+  pkEnsureSohCtrCombo();
+  pkEnsureScCombos();
   pkRefreshFilterCombos();
   var host=$("pk-filters"); if(!host) return;
   if($("pk-filters-tog")) $("pk-filters-tog").onclick=function(){
@@ -4504,16 +4582,22 @@ function pkOpenCounterCheck(seedCounter){
   }
   function paintShell(){
     var choices=counterChoices();
-    // datalist id must stay distinct from results #ctr-check-list (rows + tap handler)
-    var html='<label class="fl" style="margin:0 0 8px"><span>เคาน์เตอร์ · Counter</span><input id="ctr-check-ctr" list="ctr-check-ctr-opts" value="'+esc(state.counter)+'" autocomplete="off" placeholder="เลือกหรือพิมพ์ชื่อ"></label>';
-    html+='<datalist id="ctr-check-ctr-opts"></datalist>';
+    // Counter input uses custom combobox (not native datalist). Results stay in #ctr-check-list.
+    var html='<label class="fl pk-combo-wrap" style="margin:0 0 8px"><span>เคาน์เตอร์ · Counter</span><input id="ctr-check-ctr" value="'+esc(state.counter)+'" autocomplete="off" placeholder="เลือกหรือพิมพ์ชื่อ" aria-autocomplete="list"></label>';
     html+='<div class="pk-act" style="margin:0 0 10px"><button type="button" class="btn" id="ctr-check-run" style="margin:0">ตรวจ · Check</button>';
     html+='<button type="button" class="btn2" id="ctr-check-refresh" style="margin:0;width:auto" title="Refresh">⟳</button>';
     html+='<button type="button" class="btn2" id="ctr-check-copy" style="margin:0;width:auto" '+(state.check?"":"disabled")+'>Copy</button>';
     html+='<button type="button" class="btn2" id="ctr-check-xlsx" style="margin:0;width:auto" '+(state.check?"":"disabled")+'>⬇ Excel</button></div>';
     html+='<div id="ctr-check-body"></div>';
     body.innerHTML=html;
-    fillDatalist("ctr-check-ctr-opts", choices); // counter names only — never SKU rows
+    pkComboBind($("ctr-check-ctr"), function(q){
+      // counter names only — never SKU rows
+      if(window.CatalogCore&&CatalogCore.packingComboboxFilter)
+        return CatalogCore.packingComboboxFilter(choices.map(function(s){return {value:s,label:s,name:s};}), q, pkEffectivePinned());
+      var ql=String(q||"").toLowerCase();
+      return choices.filter(function(s){return !ql||String(s).toLowerCase().indexOf(ql)>=0;})
+        .map(function(s){return {value:s,label:s};});
+    });
     $("ctr-check-run").onclick=function(){state.counter=($("ctr-check-ctr").value||"").trim(); run(false);};
     $("ctr-check-refresh").onclick=function(){state.counter=($("ctr-check-ctr").value||"").trim(); run(true);};
     $("ctr-check-copy").onclick=function(){
@@ -4844,9 +4928,7 @@ function pkRenderSohUi(){
   pkRenderSohSummary();
 }
 function fillSohCtrList(){
-  var names=window.CatalogCore&&CatalogCore.counterNamesDeduped?CatalogCore.counterNamesDeduped(pkCounters||[]):counterNamesDedupedFallback(pkCounters||[]);
-  var merge=window.CatalogCore&&CatalogCore.mergePinnedPlaceNames?CatalogCore.mergePinnedPlaceNames:function(p,r){return (p||[]).concat(r||[]);};
-  fillDatalist("soh-ctr-list", pkFilterClosedFrom(merge(pkEffectivePinned(), names)));
+  pkEnsureSohCtrCombo();
 }
 function pkSohNormEntry(entry, counter){
   if(!entry) return null;
@@ -7140,7 +7222,7 @@ function scInit(){
   scLoadStore();
   scWarmPkSohSnap();
   if($("sc-loc")) $("sc-loc").value=SC.loc;
-  fillDatalist($("sc-ctr-list"), pkFilterClosedFrom((pkCounters||[]).map(function(c){return (c.code?c.code+" · ":"")+c.name;})));
+  pkEnsureScCombos();
   $("sc-new").onclick=function(){scForm();};
   $("sc-reload").onclick=function(){scRefreshList($("sc-q").value.trim(),{force:true});};
   $("sc-q").addEventListener("input",function(){
@@ -7243,7 +7325,7 @@ function scForm(){
   $("sc-f-date").value=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
   $("sc-f-by").value=scBy();
   $("sc-f-ctr").value="";
-  fillDatalist($("sc-ctr-list"), pkFilterClosedFrom((pkCounters||[]).map(function(c){return (c.code?c.code+" · ":"")+c.name;})));
+  pkEnsureScCombos();
   scShow("form");
 }
 function scParseCtr(v){
