@@ -172,6 +172,143 @@ export function barcodeFormatsForMode(mode) {
   return ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"];
 }
 
+/** Map logical keys → zxing-wasm format names. */
+export function zxingFormatsForKeys(keys) {
+  var map = {
+    ean_13: "EAN13",
+    ean_8: "EAN8",
+    upc_a: "UPCA",
+    upc_e: "UPCE",
+    code_128: "Code128",
+    qr_code: "QRCode",
+    data_matrix: "DataMatrix",
+  };
+  var out = [];
+  (keys || barcodeFormatsForMode("retail")).forEach(function (k) {
+    if (map[k]) out.push(map[k]);
+  });
+  return out.length ? out : ["EAN13", "EAN8", "UPCA", "UPCE", "Code128"];
+}
+
+/**
+ * Kinds that already passed GTIN checksum in normalizeBarcode — safe for 1-hit consensus
+ * on the ZXing/wasm fallback path.
+ */
+export function isChecksumValidRetailKind(kind) {
+  var k = String(kind || "").toLowerCase();
+  return (
+    k === "ean13" ||
+    k === "ean8" ||
+    k === "upca" ||
+    k === "upca-raw" ||
+    k === "upce" ||
+    k === "upce-upca" ||
+    k === "gtin14"
+  );
+}
+
+/**
+ * Consensus hits required before accepting a decode.
+ * Native BarcodeDetector → 1. Fallback ZXing/wasm → 1 for checksum-valid EAN/UPC, else 2.
+ * @param {string} src - "native" | "loop" | "lib" | "wasm" | …
+ * @param {string} [kind] - normalizeBarcode().kind
+ */
+export function consensusNeedForDecode(src, kind, opts) {
+  opts = opts || {};
+  if (String(src || "").toLowerCase() === "native") {
+    return Math.max(1, Number(opts.nativeNeed) || 1);
+  }
+  if (isChecksumValidRetailKind(kind)) {
+    return Math.max(1, Number(opts.retailNeed) || 1);
+  }
+  return Math.max(1, Number(opts.otherNeed) || 2);
+}
+
+/** Labels that are usually a bad iPhone lens for product barcodes. */
+export function camLabelIsBadLens(label) {
+  return /wide|ultra|tele|depth|macro|infrared|\bir\b|front|หน้า/i.test(label || "");
+}
+
+export function camLabelIsRear(label) {
+  return /back|rear|environment|หลัง|ท้าย|world/i.test(label || "");
+}
+
+export function camLabelLooksBackCamera(label) {
+  // Prefer the main "Back Camera" / "Camera 0" style — not ultra-wide.
+  return /^(back\s*camera|rear\s*camera|camera\s*0\b)/i.test(String(label || "").trim());
+}
+
+/**
+ * Pick a rear camera id: prefer saved if still a good rear lens; else Back Camera;
+ * avoid ultra-wide/tele. Returns null if none.
+ * @param {{id:string,label?:string}[]} cameras
+ * @param {string} [savedId]
+ */
+export function preferRearCameraId(cameras, savedId) {
+  var cams = cameras || [];
+  if (!cams.length) return null;
+  var rear = cams.filter(function (c) {
+    return camLabelIsRear(c.label);
+  });
+  if (!rear.length) rear = cams.length > 1 ? cams.slice(1) : cams.slice();
+  rear.sort(function (a, b) {
+    var ba = camLabelIsBadLens(a.label) ? 1 : 0;
+    var bb = camLabelIsBadLens(b.label) ? 1 : 0;
+    if (ba !== bb) return ba - bb;
+    var pa = camLabelLooksBackCamera(a.label) ? 0 : 1;
+    var pb = camLabelLooksBackCamera(b.label) ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    var na =
+      (/camera2?\s*(\d+)/i.exec(a.label || "") || /(\d+)/.exec(a.label || "") || [])[1];
+    var nb =
+      (/camera2?\s*(\d+)/i.exec(b.label || "") || /(\d+)/.exec(b.label || "") || [])[1];
+    return (na != null ? +na : 99) - (nb != null ? +nb : 99);
+  });
+  var saved = String(savedId || "");
+  if (saved) {
+    for (var i = 0; i < rear.length; i++) {
+      if (rear[i].id === saved && !camLabelIsBadLens(rear[i].label)) return saved;
+    }
+  }
+  return rear[0] ? rear[0].id : null;
+}
+
+/** Ordered rear cams (good lenses first) for switch-camera UI. */
+export function orderedRearCameras(cameras) {
+  var cams = cameras || [];
+  var rear = cams.filter(function (c) {
+    return camLabelIsRear(c.label);
+  });
+  if (!rear.length) rear = cams.length > 1 ? cams.slice(1) : cams.slice();
+  rear = rear.slice().sort(function (a, b) {
+    var ba = camLabelIsBadLens(a.label) ? 1 : 0;
+    var bb = camLabelIsBadLens(b.label) ? 1 : 0;
+    if (ba !== bb) return ba - bb;
+    var pa = camLabelLooksBackCamera(a.label) ? 0 : 1;
+    var pb = camLabelLooksBackCamera(b.label) ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    return 0;
+  });
+  return rear;
+}
+
+export var DIGITAL_ZOOM_STEPS = [1, 1.5, 2];
+
+/** Cycle digital zoom: 1 → 1.5 → 2 → 1 */
+export function nextDigitalZoom(cur, steps) {
+  var list = steps && steps.length ? steps : DIGITAL_ZOOM_STEPS;
+  var z = Number(cur) || 1;
+  var best = 0;
+  for (var i = 0; i < list.length; i++) {
+    if (Math.abs(list[i] - z) < 0.05) {
+      best = i;
+      break;
+    }
+    if (list[i] < z) best = i;
+  }
+  return list[(best + 1) % list.length];
+}
+
 export var CAM_BARCODE = {
   stripBarcodeRaw: stripBarcodeRaw,
   gtinChecksumOk: gtinChecksumOk,
@@ -179,4 +316,14 @@ export var CAM_BARCODE = {
   normalizeBarcode: normalizeBarcode,
   barcodeConsensusPush: barcodeConsensusPush,
   barcodeFormatsForMode: barcodeFormatsForMode,
+  zxingFormatsForKeys: zxingFormatsForKeys,
+  isChecksumValidRetailKind: isChecksumValidRetailKind,
+  consensusNeedForDecode: consensusNeedForDecode,
+  camLabelIsBadLens: camLabelIsBadLens,
+  camLabelIsRear: camLabelIsRear,
+  camLabelLooksBackCamera: camLabelLooksBackCamera,
+  preferRearCameraId: preferRearCameraId,
+  orderedRearCameras: orderedRearCameras,
+  DIGITAL_ZOOM_STEPS: DIGITAL_ZOOM_STEPS,
+  nextDigitalZoom: nextDigitalZoom,
 };

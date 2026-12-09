@@ -842,7 +842,7 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
     <div id="reader"></div>
     <div class="box" id="box"></div>
     <div class="line" id="line"></div>
-    <div class="hint" id="hint">ถือห่างประมาณ 15–20 ซม. · Hold 15–20 cm away<span class="sub">วางบาร์โค้ดในกรอบ · แตะจอเพื่อโฟกัส · Tap to focus</span></div>
+    <div class="hint" id="hint">ถือห่างประมาณ 15–20 ซม. · Hold 15–20 cm away<span class="sub" id="hint-sub">วางบาร์โค้ดในกรอบ · แตะจอเพื่อโฟกัส · Tap to focus</span></div>
     <div class="focus-ring" id="focus-ring"></div>
     <div class="camctl">
       <button type="button" class="cam-tog" id="cam-tog" aria-pressed="true">📷 ปิดกล้อง</button>
@@ -1191,13 +1191,13 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261209b"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261209b"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261209b"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261209b"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261209b"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261209c"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261209c"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261209c"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261209c"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261209c"></script>
 <script>
-var APP_VER="20261209b";
+var APP_VER="20261209c";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -1652,6 +1652,13 @@ function ensureCam(){
     onFocusRing:function(px,py){
       var ring=$("focus-ring");
       if(ring){ ring.style.left=px+"px"; ring.style.top=py+"px"; ring.classList.remove("on"); void ring.offsetWidth; ring.classList.add("on"); setTimeout(function(){ring.classList.remove("on");},700); }
+    },
+    onHint:function(text){
+      var h=$("hint"); if(!h||!text) return;
+      var sub=$("hint-sub");
+      // Keep first line; swap/replace sub line with iOS distance+zoom tip
+      if(sub) sub.textContent=text;
+      else h.textContent=text;
     }
   });
   return camCtl;

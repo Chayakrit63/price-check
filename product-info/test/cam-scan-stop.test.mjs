@@ -5,10 +5,17 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createCamController, CamScan } from "../lib/cam-scan.mjs";
+import { createCamController, CamScan, isIosLikeUa } from "../lib/cam-scan.mjs";
 
-test("CamScan VERSION stays 20261209b", () => {
-  assert.equal(CamScan.VERSION, "20261209b");
+test("CamScan VERSION stays 20261209c", () => {
+  assert.equal(CamScan.VERSION, "20261209c");
+});
+
+test("isIosLikeUa detects iPhone / iPadOS desktop UA", () => {
+  assert.equal(isIosLikeUa("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", "iPhone", 5), true);
+  assert.equal(isIosLikeUa("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "MacIntel", 5), true);
+  assert.equal(isIosLikeUa("Mozilla/5.0 (Linux; Android 14)", "Linux armv8l", 2), false);
+  assert.equal(isIosLikeUa("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "MacIntel", 0), false);
 });
 
 function installDom() {
