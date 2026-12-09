@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261209c";
+export var VERSION = "20261209d";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -625,6 +625,164 @@ export function mergePinnedPlaceNames(pinned, names) {
 export function placeNamePosId(name) {
   var m = /\s*:\s*([\w.-]+)/.exec(String(name || "").replace(/\s+/g, " ").trim());
   return m ? m[1] : "";
+}
+
+/**
+ * Compact "From" for packing recent-list line 2.
+ * e.g. "MM HOLIDAY Animation at Fashion Hall Siam Paragon : 060 28 Nov - 6 Dec 2026"
+ *   → "060 MM HOLIDAY Siam Paragon"
+ * "PRESTIGE PRODUCTS : 001" → "001 PRESTIGE PRODUCTS"
+ * @param {string} from
+ * @param {number} [maxLen]
+ */
+export function packingShortFrom(from, maxLen) {
+  var raw = String(from || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!raw) return "";
+  var code = placeNamePosId(raw);
+  var head = raw.split(/\s*:\s*/)[0].trim() || raw;
+  // Drop trailing event date ranges left in the head (rare)
+  head = head
+    .replace(/\b\d{1,2}\s+[A-Za-z]{3,9}\s*[-–]\s*\d{1,2}\s+[A-Za-z]{3,9}\s*\d{2,4}\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  var brand = head;
+  var place = "";
+  var atParts = head.split(/\s+at\s+/i);
+  if (atParts.length > 1) {
+    brand = atParts[0].trim();
+    place = atParts[atParts.length - 1].trim();
+    var pw = place.split(/\s+/).filter(Boolean);
+    if (pw.length > 2) place = pw.slice(-2).join(" ");
+  }
+  brand = brand
+    .replace(/\s+(Animation|Pop-?up|Cocktail|Festive|Exhibition|Event)\b.*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  var parts = [];
+  if (code) parts.push(code);
+  if (brand) parts.push(brand);
+  if (place && place.toLowerCase() !== brand.toLowerCase()) parts.push(place);
+  var out = parts.join(" ").trim() || raw;
+  var lim = maxLen == null ? 56 : Number(maxLen) || 56;
+  if (out.length > lim) out = out.slice(0, lim - 1).replace(/\s+\S*$/, "") + "…";
+  return out;
+}
+
+/**
+ * Count active packing-home filter dimensions (not including text search).
+ * @param {{datePreset?:string,fromYmd?:string,toYmd?:string,counter?:string,shipTo?:string,packedBy?:string,status?:string}} filters
+ */
+export function packingActiveFilterCount(filters) {
+  filters = filters || {};
+  var n = 0;
+  var preset = String(filters.datePreset || "all");
+  if (preset && preset !== "all") n++;
+  else if (filters.fromYmd || filters.toYmd) n++;
+  if (String(filters.counter || "").trim()) n++;
+  if (String(filters.shipTo || "").trim()) n++;
+  if (String(filters.packedBy || "").trim()) n++;
+  if (String(filters.status || "all") !== "all") n++;
+  return n;
+}
+
+/**
+ * Chips for the active-filter strip under search.
+ * @returns {{key:string,label:string}[]}
+ */
+export function packingActiveFilterChips(filters) {
+  filters = filters || {};
+  var chips = [];
+  var preset = String(filters.datePreset || "all");
+  if (preset === "today") chips.push({ key: "date", label: "วันนี้ · Today" });
+  else if (preset === "yesterday") chips.push({ key: "date", label: "เมื่อวาน · Yesterday" });
+  else if (preset === "last7") chips.push({ key: "date", label: "7 วัน · Last 7" });
+  else if (preset === "custom") {
+    var a = String(filters.fromYmd || "");
+    var b = String(filters.toYmd || "");
+    chips.push({
+      key: "date",
+      label: a || b ? (a || "…") + " → " + (b || "…") : "กำหนดเอง · Custom",
+    });
+  } else if (filters.fromYmd || filters.toYmd) {
+    chips.push({
+      key: "date",
+      label: String(filters.fromYmd || "…") + " → " + String(filters.toYmd || "…"),
+    });
+  }
+  if (String(filters.counter || "").trim()) {
+    chips.push({
+      key: "counter",
+      label: packingShortFrom(filters.counter) || String(filters.counter).trim(),
+    });
+  }
+  if (String(filters.shipTo || "").trim()) {
+    chips.push({ key: "shipTo", label: String(filters.shipTo).trim() });
+  }
+  if (String(filters.packedBy || "").trim()) {
+    chips.push({ key: "packedBy", label: String(filters.packedBy).trim() });
+  }
+  var st = String(filters.status || "all");
+  if (st === "open") chips.push({ key: "status", label: "เปิด · Open" });
+  else if (st === "closed") chips.push({ key: "status", label: "ปิด · Closed" });
+  return chips;
+}
+
+/**
+ * Clear one chip key from a filters object (immutable-ish copy).
+ * @param {object} filters
+ * @param {string} key - date|counter|shipTo|packedBy|status
+ */
+export function packingClearFilterKey(filters, key) {
+  var next = Object.assign({}, filters || {});
+  if (key === "date") {
+    next.datePreset = "all";
+    next.fromYmd = "";
+    next.toYmd = "";
+  } else if (key === "counter") next.counter = "";
+  else if (key === "shipTo") next.shipTo = "";
+  else if (key === "packedBy") next.packedBy = "";
+  else if (key === "status") next.status = "all";
+  return next;
+}
+
+/** Format box timestamp for dense list: dd/MM HH:mm (Bangkok when possible). */
+export function packingListRowWhen(box) {
+  var ms = packingBoxCreatedMs(box);
+  if (!ms && box) {
+    var raw = String(box.closed || box.created || "").trim();
+    if (raw) {
+      // Already display-ish: keep dd/MM and time if present
+      var m = /^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{1,2}):(\d{2})/.exec(raw);
+      if (m) return m[1] + "/" + m[2] + " " + String(m[4]).padStart(2, "0") + ":" + m[5];
+      return raw.slice(0, 16);
+    }
+    return "";
+  }
+  if (!ms) return "";
+  try {
+    var parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Bangkok",
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date(ms));
+    var get = function (t) {
+      for (var i = 0; i < parts.length; i++) if (parts[i].type === t) return parts[i].value;
+      return "";
+    };
+    return get("day") + "/" + get("month") + " " + get("hour") + ":" + get("minute");
+  } catch (e) {
+    var d = new Date(ms);
+    var dd = String(d.getDate()).padStart(2, "0");
+    var mm = String(d.getMonth() + 1).padStart(2, "0");
+    var hh = String(d.getHours()).padStart(2, "0");
+    var mi = String(d.getMinutes()).padStart(2, "0");
+    return dd + "/" + mm + " " + hh + ":" + mi;
+  }
 }
 
 /**
@@ -6084,6 +6242,11 @@ if (typeof window !== "undefined") {
     packingRecentFilterFacets: packingRecentFilterFacets,
     packingComboboxFilter: packingComboboxFilter,
     packingPlaceComboItems: packingPlaceComboItems,
+    packingShortFrom: packingShortFrom,
+    packingActiveFilterCount: packingActiveFilterCount,
+    packingActiveFilterChips: packingActiveFilterChips,
+    packingClearFilterKey: packingClearFilterKey,
+    packingListRowWhen: packingListRowWhen,
     packingBoxIsOpenStatus: packingBoxIsOpenStatus,
     packingPresenceShouldSend: packingPresenceShouldSend,
     packingPollNextIntervalMs: packingPollNextIntervalMs,
