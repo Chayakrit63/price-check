@@ -4,7 +4,11 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261209b`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
+Client version string: **`20261209c`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
+
+## Camera scan (iOS)
+
+Android/Chrome keeps native `BarcodeDetector`. On iOS (no detector), `CamScan` still uses html5-qrcode for the stream and decodes with **zxing-wasm** in a module Worker (`lib/cam-zxing-worker.mjs`, CDN reader + ~0.90 MiB wasm, loaded only on fallback). Full-res center ROI, optional 90° pass, digital CSS zoom when hardware zoom is missing, Back Camera preference, and a bilingual “move back 20–25 cm, then use zoom” hint.
 
 ## Packing recent-boxes filters
 

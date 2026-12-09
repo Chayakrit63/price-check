@@ -7,6 +7,15 @@ import {
   barcodeConsensusPush,
   barcodeFormatsForMode,
   stripBarcodeRaw,
+  zxingFormatsForKeys,
+  isChecksumValidRetailKind,
+  consensusNeedForDecode,
+  preferRearCameraId,
+  orderedRearCameras,
+  nextDigitalZoom,
+  DIGITAL_ZOOM_STEPS,
+  camLabelIsBadLens,
+  camLabelLooksBackCamera,
 } from "../lib/cam-barcode.mjs";
 
 test("gtinChecksumOk EAN-13 / EAN-8 / UPC-A", () => {
@@ -106,4 +115,79 @@ test("barcodeFormatsForMode: retail vs pack", () => {
   assert.deepEqual(barcodeFormatsForMode("info"), barcodeFormatsForMode("retail"));
   assert.ok(barcodeFormatsForMode("pack").includes("qr_code"));
   assert.ok(!barcodeFormatsForMode("count").includes("qr_code"));
+});
+
+test("zxingFormatsForKeys maps retail keys", () => {
+  assert.deepEqual(zxingFormatsForKeys(["ean_13", "ean_8", "upc_a", "upc_e", "code_128"]), [
+    "EAN13",
+    "EAN8",
+    "UPCA",
+    "UPCE",
+    "Code128",
+  ]);
+});
+
+test("isChecksumValidRetailKind + consensusNeedForDecode", () => {
+  assert.equal(isChecksumValidRetailKind("ean13"), true);
+  assert.equal(isChecksumValidRetailKind("ean8"), true);
+  assert.equal(isChecksumValidRetailKind("upca"), true);
+  assert.equal(isChecksumValidRetailKind("code128"), false);
+  assert.equal(isChecksumValidRetailKind("empty"), false);
+
+  assert.equal(consensusNeedForDecode("native", "ean13"), 1);
+  assert.equal(consensusNeedForDecode("wasm", "ean13"), 1);
+  assert.equal(consensusNeedForDecode("loop", "ean8"), 1);
+  assert.equal(consensusNeedForDecode("wasm", "upca"), 1);
+  assert.equal(consensusNeedForDecode("wasm", "code128"), 2);
+  assert.equal(consensusNeedForDecode("lib", "partial"), 2);
+  assert.equal(consensusNeedForDecode("wasm", "code128", { otherNeed: 3 }), 3);
+
+  // Integration: checksum-valid EAN-13 accepts on need:1 (wasm path)
+  var need = consensusNeedForDecode("wasm", normalizeBarcode("3360374507206").kind);
+  assert.equal(need, 1);
+  var one = barcodeConsensusPush({ text: "", times: [] }, "3360374507206", {
+    need: need,
+    now: 1_000_000,
+  });
+  assert.equal(one.accept, true);
+
+  // Code128 still needs 2 on wasm/fallback
+  var need128 = consensusNeedForDecode("wasm", normalizeBarcode("PK-261122-007").kind);
+  assert.equal(need128, 2);
+  var a = barcodeConsensusPush({ text: "", times: [] }, "PK-261122-007", {
+    need: need128,
+    now: 1_000_000,
+  });
+  assert.equal(a.accept, false);
+  var b = barcodeConsensusPush(a.state, "PK-261122-007", {
+    need: need128,
+    now: 1_000_050,
+  });
+  assert.equal(b.accept, true);
+});
+
+test("preferRearCameraId: Back Camera over ultra-wide; skip bad saved", () => {
+  var cams = [
+    { id: "uw", label: "Back Ultra Wide Camera" },
+    { id: "back", label: "Back Camera" },
+    { id: "tele", label: "Back Telephoto Camera" },
+    { id: "front", label: "Front Camera" },
+  ];
+  assert.equal(camLabelIsBadLens("Back Ultra Wide Camera"), true);
+  assert.equal(camLabelLooksBackCamera("Back Camera"), true);
+  assert.equal(preferRearCameraId(cams, null), "back");
+  assert.equal(preferRearCameraId(cams, "back"), "back");
+  // Saved ultra-wide is rejected → pick Back Camera
+  assert.equal(preferRearCameraId(cams, "uw"), "back");
+  var ordered = orderedRearCameras(cams);
+  assert.equal(ordered[0].id, "back");
+  assert.ok(ordered.every((c) => c.id !== "front"));
+});
+
+test("nextDigitalZoom cycles 1 → 1.5 → 2 → 1", () => {
+  assert.deepEqual(DIGITAL_ZOOM_STEPS, [1, 1.5, 2]);
+  assert.equal(nextDigitalZoom(1), 1.5);
+  assert.equal(nextDigitalZoom(1.5), 2);
+  assert.equal(nextDigitalZoom(2), 1);
+  assert.equal(nextDigitalZoom(1.2), 1.5);
 });

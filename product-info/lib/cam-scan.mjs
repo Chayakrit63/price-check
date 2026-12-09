@@ -2,8 +2,9 @@
  * Shared live camera barcode scanner for Price Check + Item Master.
  * Sets window.CamScan when loaded as a browser module.
  *
- * Uses html5-qrcode for camera stream (+ fallback decode) and prefers
- * native BarcodeDetector on video frames when available.
+ * Prefers native BarcodeDetector (Android/Chrome). When missing (iOS WebKit),
+ * keeps html5-qrcode for the camera stream and decodes via zxing-wasm in a
+ * Web Worker (full-res center ROI + optional 90° pass).
  */
 import {
   normalizeBarcode,
@@ -12,15 +13,109 @@ import {
   stripBarcodeRaw,
   gtinChecksumOk,
   expandUpce,
+  zxingFormatsForKeys,
+  consensusNeedForDecode,
+  preferRearCameraId,
+  orderedRearCameras,
+  DIGITAL_ZOOM_STEPS,
+  nextDigitalZoom,
   CAM_BARCODE,
 } from "./cam-barcode.mjs";
 
 var LIB_CDN = "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js";
 var LIB_FALLBACK = "https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js";
+var ZXING_WORKER_URL = new URL("./cam-zxing-worker.mjs", import.meta.url).href;
 
 var nativeTried = false;
 var nativeDet = null;
 var libPromise = null;
+var zxingWorker = null;
+var zxingWorkerReady = null;
+var zxingReqId = 0;
+
+export function isIosLikeUa(ua, platform, maxTouchPoints) {
+  ua = String(ua == null ? (typeof navigator !== "undefined" ? navigator.userAgent : "") : ua);
+  platform = String(
+    platform == null
+      ? typeof navigator !== "undefined"
+        ? navigator.platform || ""
+        : ""
+      : platform
+  );
+  var mtp =
+    maxTouchPoints != null
+      ? Number(maxTouchPoints)
+      : typeof navigator !== "undefined"
+        ? Number(navigator.maxTouchPoints) || 0
+        : 0;
+  if (/iPad|iPhone|iPod/i.test(ua)) return true;
+  // iPadOS desktop UA
+  if (platform === "MacIntel" && mtp > 1) return true;
+  return false;
+}
+
+function isIosLike() {
+  return isIosLikeUa();
+}
+
+function ensureZxingWorker() {
+  if (typeof Worker === "undefined") return Promise.resolve(null);
+  if (zxingWorker) return Promise.resolve(zxingWorker);
+  if (zxingWorkerReady) return zxingWorkerReady;
+  zxingWorkerReady = new Promise(function (resolve) {
+    try {
+      var w = new Worker(ZXING_WORKER_URL, { type: "module" });
+      w.onerror = function () {
+        zxingWorker = null;
+        zxingWorkerReady = null;
+        resolve(null);
+      };
+      zxingWorker = w;
+      resolve(w);
+    } catch (e) {
+      zxingWorker = null;
+      zxingWorkerReady = null;
+      resolve(null);
+    }
+  });
+  return zxingWorkerReady;
+}
+
+function decodeWithZxingWorker(imageData, formats, rotate90) {
+  return ensureZxingWorker().then(function (w) {
+    if (!w || !imageData) return "";
+    var id = ++zxingReqId;
+    return new Promise(function (resolve) {
+      function onMsg(ev) {
+        var d = ev.data || {};
+        if (d.id !== id) return;
+        w.removeEventListener("message", onMsg);
+        resolve(d.text || "");
+      }
+      w.addEventListener("message", onMsg);
+      try {
+        var buf = imageData.data.buffer.slice(
+          imageData.data.byteOffset,
+          imageData.data.byteOffset + imageData.data.byteLength
+        );
+        w.postMessage(
+          {
+            id: id,
+            width: imageData.width,
+            height: imageData.height,
+            buffer: buf,
+            formats: formats || zxingFormatsForKeys(barcodeFormatsForMode("retail")),
+            rotate90: !!rotate90,
+          },
+          [buf]
+        );
+      } catch (e) {
+        w.removeEventListener("message", onMsg);
+        resolve("");
+      }
+    });
+  });
+}
 
 function ensureLib() {
   if (typeof window !== "undefined" && window.Html5Qrcode) {
@@ -102,29 +197,8 @@ function getNativeDetector(formatKeys) {
   return Promise.resolve(mk(want));
 }
 
-function camBad(l) {
-  return /wide|ultra|tele|depth|macro|infrared|\bir\b/i.test(l || "");
-}
-function camRearLabel(l) {
-  return /back|rear|environment|หลัง|ท้าย|world/i.test(l || "");
-}
-function camNum(l) {
-  var m = /camera2?\s*(\d+)/i.exec(l || "") || /(\d+)/.exec(l || "");
-  return m ? parseInt(m[1], 10) : 99;
-}
 function rearList(cams) {
-  if (!cams || !cams.length) return [];
-  var r = cams.filter(function (c) {
-    return camRearLabel(c.label);
-  });
-  if (!r.length) r = cams.length > 1 ? cams.slice(1) : cams.slice();
-  r.sort(function (a, b) {
-    var ba = camBad(a.label) ? 1 : 0;
-    var bb = camBad(b.label) ? 1 : 0;
-    if (ba !== bb) return ba - bb;
-    return camNum(a.label) - camNum(b.label);
-  });
-  return r;
+  return orderedRearCameras(cams);
 }
 
 /**
@@ -161,17 +235,20 @@ export function createCamController(opts) {
   var zoomCaps = null;
   var zoomDefault = 1;
   var zoomCur = 1;
+  var digitalZoom = false; // CSS scale when hardware zoom missing (iOS)
   var focusTimer = 0;
   var loopHandle = 0;
   var loopBusy = false;
   var loopCanvas = null;
   var useRvfc = false;
   var consensusState = null;
-  var libScanMuted = false; // true when native path owns decode
+  var libScanMuted = false; // true when native or wasm worker owns decode
+  var usingWasmFallback = false;
   // Bumped on every public stop() and each new start() — cancels in-flight start.
   var startEpoch = 0;
   // Settles when the latest start() chain finishes (ok or fail); stop() awaits it.
   var startTail = null;
+  var iosLike = isIosLike();
 
   function mode() {
     return String(getMode() || "oneshot").toLowerCase();
@@ -188,10 +265,12 @@ export function createCamController(opts) {
   function hitIsContinuous() {
     return mode() === "count";
   }
-  function consensusNeed(src) {
-    // Native BarcodeDetector is reliable — 1 hit; ZXing/lib needs 2
-    if (src === "native") return Number(opts.nativeConsensus) || 1;
-    return Number(opts.zxingConsensus) || 2;
+  function consensusNeed(src, kind) {
+    return consensusNeedForDecode(src, kind, {
+      nativeNeed: opts.nativeConsensus,
+      retailNeed: opts.retailConsensus,
+      otherNeed: opts.zxingConsensus,
+    });
   }
   function enabled() {
     if (typeof opts.isEnabled === "function") return !!opts.isEnabled();
@@ -239,6 +318,12 @@ export function createCamController(opts) {
   function saveCam(id) {
     try {
       if (id) localStorage.setItem(camKey, id);
+      else localStorage.removeItem(camKey);
+    } catch (e) {}
+  }
+  function clearSavedCam() {
+    try {
+      localStorage.removeItem(camKey);
     } catch (e) {}
   }
   function pickRear(cams) {
@@ -248,15 +333,38 @@ export function createCamController(opts) {
     try {
       saved = localStorage.getItem(camKey) || "";
     } catch (e) {}
-    for (var i = 0; i < rearCams.length; i++) if (rearCams[i].id === saved) return saved;
-    return rearCams[0].id;
+    return preferRearCameraId(rearCams, saved) || preferRearCameraId(cams, saved);
   }
 
   function camVideo() {
     return document.querySelector("#" + readerId + " video");
   }
 
-  function bandCanvas(v) {
+  function applyDigitalZoomCss(z) {
+    var v = camVideo();
+    var holder = $(readerId);
+    if (holder) {
+      if (!holder.style) holder.style = {};
+      holder.style.overflow = "hidden";
+    }
+    if (!v) return;
+    if (!v.style) v.style = {};
+    z = Number(z) || 1;
+    if (z > 1.01) {
+      v.style.transform = "scale(" + z + ")";
+      v.style.transformOrigin = "center center";
+    } else {
+      v.style.transform = "";
+      v.style.transformOrigin = "";
+    }
+  }
+
+  /**
+   * Center ROI from the full video frame.
+   * Wasm fallback: no 1280 downscale. Digital zoom crops a tighter center region.
+   */
+  function bandCanvas(v, optsBand) {
+    optsBand = optsBand || {};
     var vw = v.videoWidth,
       vh = v.videoHeight,
       cw = v.clientWidth || vw,
@@ -274,12 +382,19 @@ export function createCamController(opts) {
       sw = visW * 0.94;
       sh = Math.min(vh, visH * 0.6);
     }
+    var digZ = digitalZoom ? Math.max(1, Number(zoomCur) || 1) : 1;
+    if (digZ > 1.01) {
+      sw = sw / digZ;
+      sh = sh / digZ;
+    }
     var sx = (vw - sw) / 2,
       sy = (vh - sh) / 2;
-    var k = Math.min(1, 1280 / sw);
+    // Native path may still downscale; wasm/fallback keeps full ROI resolution
+    var downscale = optsBand.downscale !== false && !usingWasmFallback && !!nativeDet;
+    var k = downscale ? Math.min(1, 1280 / sw) : 1;
     var c = loopCanvas || (loopCanvas = document.createElement("canvas"));
-    c.width = Math.round(sw * k);
-    c.height = Math.round(sh * k);
+    c.width = Math.max(1, Math.round(sw * k));
+    c.height = Math.max(1, Math.round(sh * k));
     var ctx = c.getContext("2d", { willReadFrequently: true });
     ctx.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
     return c;
@@ -298,7 +413,8 @@ export function createCamController(opts) {
 
   function considerText(raw, src) {
     if (!scanning || blocked()) return;
-    var need = consensusNeed(src);
+    var peek = normalizeBarcode(raw);
+    var need = consensusNeed(src, peek && peek.kind);
     var res = barcodeConsensusPush(consensusState, raw, {
       need: need,
       windowMs: Number(opts.consensusWindowMs) || 450,
@@ -322,7 +438,21 @@ export function createCamController(opts) {
   function scheduleLoop(ms) {
     if (!scanning) return;
     if (loopHandle) clearTimeout(loopHandle);
-    loopHandle = setTimeout(loopTick, ms == null ? 120 : ms);
+    loopHandle = setTimeout(loopTick, ms == null ? 100 : ms);
+  }
+
+  function decodeRoiWithWasm(v) {
+    var c = bandCanvas(v, { downscale: false });
+    if (!c) return Promise.resolve("");
+    var ctx = c.getContext("2d", { willReadFrequently: true });
+    var img = ctx.getImageData(0, 0, c.width, c.height);
+    var formats = zxingFormatsForKeys(formatKeys());
+    return decodeWithZxingWorker(img, formats, false).then(function (text) {
+      if (text) return text;
+      // Second pass: 90° CW rotation of the same ROI
+      var img2 = ctx.getImageData(0, 0, c.width, c.height);
+      return decodeWithZxingWorker(img2, formats, true);
+    });
   }
 
   function loopTick() {
@@ -330,12 +460,14 @@ export function createCamController(opts) {
     if (!scanning || !scanner) return;
     var v = camVideo();
     if (loopBusy || !v || v.readyState < 2) {
-      scheduleLoop(120);
+      scheduleLoop(100);
       return;
     }
     loopBusy = true;
     var p;
+    var srcTag = "loop";
     if (nativeDet) {
+      srcTag = "native";
       // Prefer full video frame; fall back to ROI canvas
       p = nativeDet.detect(v).then(function (r) {
         if (r && r.length) return r[0].rawValue;
@@ -346,6 +478,9 @@ export function createCamController(opts) {
             })
           : "";
       });
+    } else if (usingWasmFallback) {
+      srcTag = "wasm";
+      p = decodeRoiWithWasm(v);
     } else {
       var c = bandCanvas(v);
       p =
@@ -362,11 +497,11 @@ export function createCamController(opts) {
       .then(function (text) {
         loopBusy = false;
         if (text && scanning) {
-          considerText(text, nativeDet ? "native" : "loop");
-          if (scanning) scheduleLoop(nativeDet ? 80 : 200);
+          considerText(text, srcTag);
+          if (scanning) scheduleLoop(nativeDet ? 80 : 100);
           return;
         }
-        if (scanning) scheduleLoop(nativeDet ? 100 : 220);
+        if (scanning) scheduleLoop(nativeDet ? 100 : 100);
       });
   }
 
@@ -374,8 +509,16 @@ export function createCamController(opts) {
     stopLoop();
     consensusState = { text: "", times: [] };
     getNativeDetector(formatKeys()).then(function (det) {
-      libScanMuted = !!det;
       if (!scanning) return;
+      if (det) {
+        usingWasmFallback = false;
+        libScanMuted = true;
+      } else {
+        // iOS / no BarcodeDetector → mute html5-qrcode JS decode; use wasm worker
+        usingWasmFallback = true;
+        libScanMuted = true;
+        ensureZxingWorker();
+      }
       var v = camVideo();
       // Prefer requestVideoFrameCallback cadence when native path owns decode
       if (det && v && typeof v.requestVideoFrameCallback === "function") {
@@ -414,7 +557,7 @@ export function createCamController(opts) {
         };
         v.requestVideoFrameCallback(onFrame);
       } else {
-        scheduleLoop(nativeDet ? 80 : 160);
+        scheduleLoop(nativeDet ? 80 : 100);
       }
     });
   }
@@ -431,15 +574,26 @@ export function createCamController(opts) {
     zoomCaps = caps && caps.zoom && typeof caps.zoom.max === "number" ? caps.zoom : null;
     if (!zoomCaps || zoomCaps.max <= 1.05) {
       zoomCaps = null;
-      if (typeof opts.onZoomAvailable === "function") opts.onZoomAvailable(false, 1);
+      // Digital CSS zoom when hardware zoom is missing — always on iOS
+      digitalZoom = true;
+      zoomDefault = 1.5;
+      zoomCur = 1;
+      applyDigitalZoomCss(1);
+      if (typeof opts.onZoomAvailable === "function") opts.onZoomAvailable(true, zoomCur);
       return Promise.resolve();
     }
+    digitalZoom = false;
     var lo = Math.max(1, zoomCaps.min || 1);
     zoomDefault = Math.min(zoomCaps.max, Math.max(lo, 1.8));
     zoomCur = zoomDefault;
     if (typeof opts.onZoomAvailable === "function") opts.onZoomAvailable(true, zoomCur);
     return applyC({ zoom: zoomCur }).catch(function () {
-      zoomCur = trackSettings().zoom || 1;
+      // Hardware zoom failed → digital fallback (common on iOS)
+      zoomCaps = null;
+      digitalZoom = true;
+      zoomDefault = 1.5;
+      zoomCur = 1;
+      applyDigitalZoomCss(1);
       if (typeof opts.onZoomAvailable === "function") opts.onZoomAvailable(true, zoomCur);
     });
   }
@@ -457,16 +611,24 @@ export function createCamController(opts) {
       });
   }
 
-  function camConfig(id, low) {
+  /** @param {string|null} id @param {"hi"|"mid"|"lo"} [tier] */
+  function camConfig(id, tier) {
+    // Prefer 4K when available; fall back to 1920 then 1280
+    var t = tier === true ? "lo" : tier === false || !tier ? "hi" : tier;
+    var wIdeal = t === "lo" ? 1280 : t === "mid" ? 1920 : 3840;
+    var hIdeal = t === "lo" ? 720 : t === "mid" ? 1080 : 2160;
     var vc = {
-      width: { ideal: low ? 1280 : 1920 },
-      height: { ideal: low ? 720 : 1080 },
+      width: { ideal: wIdeal },
+      height: { ideal: hIdeal },
       frameRate: { ideal: nativeDet ? 24 : 15 },
     };
-    if (id) vc.deviceId = { exact: id };
-    else vc.facingMode = { ideal: "environment" };
+    if (id) {
+      vc.deviceId = { exact: id };
+    } else {
+      vc.facingMode = { ideal: "environment" };
+    }
     return {
-      fps: libScanMuted || nativeDet ? 2 : 12, // when native owns decode, starve lib fps
+      fps: libScanMuted || nativeDet || usingWasmFallback ? 2 : 12, // starve lib when we own decode
       qrbox: function (w, h) {
         if (isSquareRoi()) {
           var s = Math.max(180, Math.floor(Math.min(w, h) * 0.72));
@@ -477,8 +639,8 @@ export function createCamController(opts) {
           height: Math.max(90, Math.floor(h * 0.45)),
         };
       },
-      experimentalFeatures: { useBarCodeDetectorIfSupported: false }, // we drive native ourselves
-      rememberLastUsedCamera: true,
+      experimentalFeatures: { useBarCodeDetectorIfSupported: false }, // we drive native/wasm ourselves
+      rememberLastUsedCamera: false, // we manage saved cam + clear on fail
       videoConstraints: vc,
     };
   }
@@ -488,9 +650,19 @@ export function createCamController(opts) {
     considerText(text, "lib");
   }
 
+  function emitIosHint() {
+    if (!iosLike) return;
+    if (typeof opts.onHint === "function") {
+      opts.onHint(
+        "ถอยห่าง 20–25 ซม. แล้วใช้ซูม · Move back 20–25 cm, then use zoom"
+      );
+    }
+  }
+
   function camLive() {
     setupTorchUi();
     tuneCam();
+    emitIosHint();
     if (scanning) startLoop();
     if (typeof opts.onLive === "function") opts.onLive({ scanning: scanning, camOk: camOk });
   }
@@ -519,6 +691,10 @@ export function createCamController(opts) {
     stopLoop();
     camPaused = false;
     torchOn = false;
+    digitalZoom = false;
+    zoomCur = 1;
+    applyDigitalZoomCss(1);
+    usingWasmFallback = false;
     startEpoch++; // cancel any in-flight start()
     var epoch = startEpoch;
     scanning = false;
@@ -593,6 +769,8 @@ export function createCamController(opts) {
       .then(function (det) {
         if (myId !== startEpoch) return Promise.reject({ name: "CamCancelled" });
         libScanMuted = !!det;
+        usingWasmFallback = !det;
+        if (usingWasmFallback) ensureZxingWorker();
         // Clear previous instance without bumping startEpoch (would cancel ourselves).
         var prev = scanner;
         scanner = null;
@@ -615,14 +793,17 @@ export function createCamController(opts) {
           experimentalFeatures: { useBarCodeDetectorIfSupported: false },
         });
         scanner = inst;
-        function tryCfg(id, low) {
+        function tryCfg(id, tier) {
           curCamId = id || "";
           var src = id ? id : { facingMode: { ideal: "environment" } };
-          return inst.start(src, camConfig(id, low), onLibScan, function () {});
+          return inst.start(src, camConfig(id, tier), onLibScan, function () {});
         }
-        function tryAll(id) {
-          return tryCfg(id, false).catch(function () {
-            return tryCfg(id, true);
+        function tryResLadder(id) {
+          // 3840 → 1920 → 1280
+          return tryCfg(id, "hi").catch(function () {
+            return tryCfg(id, "mid").catch(function () {
+              return tryCfg(id, "lo");
+            });
           });
         }
         return Html5Qrcode.getCameras()
@@ -632,12 +813,15 @@ export function createCamController(opts) {
           .then(function (cams) {
             if (myId !== startEpoch) return Promise.reject({ name: "CamCancelled", inst: inst });
             var id = pickRear(cams);
-            if (!id) return tryAll(null);
-            return tryAll(id).catch(function () {
-              return tryAll(null);
+            if (!id) return tryResLadder(null);
+            return tryResLadder(id).catch(function () {
+              // Saved/preferred device failed — clear and retry facingMode environment
+              clearSavedCam();
+              return tryResLadder(null);
             });
           })
           .then(function () {
+            if (curCamId) saveCam(curCamId);
             return { inst: inst };
           });
       })
@@ -670,6 +854,7 @@ export function createCamController(opts) {
           return;
         }
         camOk = false;
+        clearSavedCam();
         var msg = String((err && (err.message || err.name)) || err || "");
         var low = msg.toLowerCase();
         var text =
@@ -703,7 +888,15 @@ export function createCamController(opts) {
   }
 
   function toggleZoom() {
-    if (!scanner || !scanning || !zoomCaps) return;
+    if (!scanner || !scanning) return;
+    if (digitalZoom || !zoomCaps) {
+      digitalZoom = true;
+      var nextD = nextDigitalZoom(zoomCur, DIGITAL_ZOOM_STEPS);
+      zoomCur = nextD;
+      applyDigitalZoomCss(zoomCur);
+      if (typeof opts.onZoom === "function") opts.onZoom(zoomCur);
+      return;
+    }
     var lo = Math.max(1, zoomCaps.min || 1);
     var next = zoomCur > lo + 0.05 ? lo : Math.min(zoomCaps.max, Math.max(zoomDefault, 2));
     applyC({ zoom: next })
@@ -712,7 +905,15 @@ export function createCamController(opts) {
         if (typeof opts.onZoom === "function") opts.onZoom(zoomCur);
         refocus();
       })
-      .catch(function () {});
+      .catch(function () {
+        // Fall back to digital zoom if hardware zoom rejects
+        digitalZoom = true;
+        zoomCaps = null;
+        zoomCur = nextDigitalZoom(1, DIGITAL_ZOOM_STEPS);
+        applyDigitalZoomCss(zoomCur);
+        if (typeof opts.onZoomAvailable === "function") opts.onZoomAvailable(true, zoomCur);
+        if (typeof opts.onZoom === "function") opts.onZoom(zoomCur);
+      });
   }
 
   function refocus(x, y) {
@@ -963,7 +1164,7 @@ export function warmUpCamScan() {
 }
 
 export var CamScan = {
-  VERSION: "20261209b",
+  VERSION: "20261209c",
   create: createCamController,
   warmUp: warmUpCamScan,
   ensureLib: ensureLib,
@@ -974,6 +1175,11 @@ export var CamScan = {
   stripBarcodeRaw: stripBarcodeRaw,
   gtinChecksumOk: gtinChecksumOk,
   expandUpce: expandUpce,
+  isIosLikeUa: isIosLikeUa,
+  consensusNeedForDecode: consensusNeedForDecode,
+  preferRearCameraId: preferRearCameraId,
+  DIGITAL_ZOOM_STEPS: DIGITAL_ZOOM_STEPS,
+  nextDigitalZoom: nextDigitalZoom,
 };
 
 if (typeof window !== "undefined") {
