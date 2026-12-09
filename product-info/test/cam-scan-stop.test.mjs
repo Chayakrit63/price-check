@@ -7,8 +7,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createCamController, CamScan } from "../lib/cam-scan.mjs";
 
-test("CamScan VERSION stays 20261209a", () => {
-  assert.equal(CamScan.VERSION, "20261209a");
+test("CamScan VERSION stays 20261209b", () => {
+  assert.equal(CamScan.VERSION, "20261209b");
 });
 
 function installDom() {

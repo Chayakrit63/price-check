@@ -18,19 +18,35 @@ function idCounts(src) {
   return counts;
 }
 
-test("Counter check: datalist id ≠ results list id (no duplicate ctr-check-list)", () => {
-  assert.match(HTML, /list="ctr-check-ctr-opts"/);
-  assert.match(HTML, /<datalist id="ctr-check-ctr-opts">/);
-  assert.match(HTML, /fillDatalist\("ctr-check-ctr-opts"/);
+test("Counter check: combobox input; results list id stays unique", () => {
+  assert.match(HTML, /id="ctr-check-ctr"/);
+  assert.doesNotMatch(HTML, /ctr-check-ctr-opts/);
+  assert.doesNotMatch(HTML, /fillDatalist\(/);
+  assert.match(HTML, /pkComboBind\(\$\("ctr-check-ctr"\)/);
   assert.match(HTML, /<div id="ctr-check-list"><\/div>/);
   assert.equal((HTML.match(/id="ctr-check-list"/g) || []).length, 1);
-  assert.equal((HTML.match(/id="ctr-check-ctr-opts"/g) || []).length, 1);
   // Tap handler + row paint must target the results node inside #ctr-check-body
   assert.match(HTML, /host\.querySelector\("#ctr-check-list"\)/);
   assert.equal((HTML.match(/host\.querySelector\("#ctr-check-list"\)/g) || []).length >= 2, true);
   // No silent row slice in Counter check list paint
   assert.match(HTML, /rows\.forEach\(function\(r\)\{\s*listHtml\+=ctrCheckItemHtml\(r\);\s*\}\)/);
   assert.doesNotMatch(HTML, /rows\.slice\(0,\s*\d+\).*ctrCheckItemHtml/);
+});
+
+test("index.html: no native datalist remains (all pickers use pkCombo)", () => {
+  assert.doesNotMatch(HTML, /<datalist\b/i);
+  assert.doesNotMatch(HTML, /\blist\s*=\s*["'][^"']+["']/);
+  assert.doesNotMatch(HTML, /function fillDatalist\(/);
+  assert.match(HTML, /function pkComboBind\(/);
+  assert.match(HTML, /function pkComboPositionPanel\(/);
+  assert.match(HTML, /visualViewport/);
+  assert.match(HTML, /pkEnsureSohCtrCombo|pkEnsureScCombos/);
+  assert.match(HTML, /id="soh-ctr"/);
+  assert.match(HTML, /id="sc-f-ctr"/);
+  assert.match(HTML, /id="sc-loc"/);
+  assert.match(HTML, /id="ctr-check-ctr"/);
+  // Stock Count / SOH / Counter check / form all use combo wrap
+  assert.match(HTML, /pk-combo-wrap[\s\S]*?id="soh-ctr"|id="soh-ctr"[\s\S]*?pk-combo-wrap/);
 });
 
 test("index.html: packing save retry + saveId + longer timeout wiring", () => {
@@ -50,7 +66,7 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /packingPresenceShouldSend|pkMaybeSendPresence/);
   assert.match(HTML, /PACKING_FLUSH_DEBOUNCE_MS|pkFlushDebounceMs/);
   assert.doesNotMatch(HTML, /setInterval\(function\(\)\{\s*if\(!pkPackBoxActive/);
-  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261209a/);
+  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261209b/);
   assert.match(HTML, /PACK_BACKEND_DEFAULT="supabase"/);
   assert.match(HTML, /var PACK_BACKEND=PACK_BACKEND_DEFAULT/);
   assert.match(HTML, /pk-backend-badge/);
@@ -76,7 +92,7 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /function stopCam\(\)\{[\s\S]*?catch\(e\)/);
   assert.match(HTML, /function setTab\(t,noShow\)\{[\s\S]*?try\{[\s\S]*?camWanted/);
   assert.match(HTML, /SC\.view==="home"[\s\S]*?stopCam\(\)/);
-  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261209a/);
+  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261209b/);
   // Packing editor: back to main keeps draft; dark detail cards
   assert.match(HTML, /id="h-back"/);
   assert.match(HTML, /กลับหน้าหลัก · Back/);
@@ -230,21 +246,16 @@ test("index.html: pinned/hidden from Supabase table with hardcoded fallback", ()
   // loadCounters extracts pin status
   assert.match(HTML, /pkExtractPinStatus\(res\.counters\)/);
   assert.match(HTML, /pkFilterHiddenCounters\(res\.counters\)/);
-  // Stock Count datalist stays counters-only (no PK_PINNED_FROM merge on sc-ctr-list)
-  assert.match(
-    HTML,
-    /fillDatalist\(\$?\(?["']?sc-ctr-list["']?\)?,\s*pkFilterClosedFrom\(\(pkCounters/
-  );
-  assert.doesNotMatch(
-    HTML,
-    /fillDatalist\([^)]*sc-ctr-list[^)]*PK_PINNED_FROM/
-  );
+  // Stock Count counter picker uses custom combobox (not native datalist)
+  assert.match(HTML, /function pkScCtrComboItems\(/);
+  assert.match(HTML, /pkEnsureScCombos/);
+  assert.doesNotMatch(HTML, /sc-ctr-list/);
   assert.match(HTML, /var SHIP_PRESETS=\["Pullback to Warehouse","Pullback to Office"\]/);
 });
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261209a"/);
+  assert.match(HTML, /APP_VER="20261209b"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);

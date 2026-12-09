@@ -4,13 +4,13 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261209a`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
+Client version string: **`20261209b`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
 
 ## Packing recent-boxes filters
 
 On Packing home (กล่องล่าสุด), a filter bar sits between search and Select all: Date (Today / Yesterday / Last 7 / All / custom Bangkok dates), Counter, Destination, Packer, Status. Filters AND with text search, remember in `sessionStorage` (`productInfo.pack.recentFilters`), and Select all / Export selected apply only to the filtered set. The list loads up to **1000** boxes (`PACKING_RECENT_LIST_LIMIT`) so filters cover more than a 150-row page slice.
 
-Ship To / From on the new-packing form use a custom dark combobox (not native `<datalist>`) with pinned counters first.
+All place pickers (Ship To / From, Counter check, Import SOH counter, Stock Count counter + location, recent-box filters) use a custom dark combobox — no native `<datalist>`. The panel is `position:fixed` on `document.body` so sheet overflow and the mobile keyboard cannot hide it.
 
 ## Packing backend (`PACK_BACKEND`)
 
