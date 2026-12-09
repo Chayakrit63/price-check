@@ -50,7 +50,7 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /packingPresenceShouldSend|pkMaybeSendPresence/);
   assert.match(HTML, /PACKING_FLUSH_DEBOUNCE_MS|pkFlushDebounceMs/);
   assert.doesNotMatch(HTML, /setInterval\(function\(\)\{\s*if\(!pkPackBoxActive/);
-  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261207b/);
+  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261209a/);
   assert.match(HTML, /PACK_BACKEND_DEFAULT="supabase"/);
   assert.match(HTML, /var PACK_BACKEND=PACK_BACKEND_DEFAULT/);
   assert.match(HTML, /pk-backend-badge/);
@@ -76,7 +76,7 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /function stopCam\(\)\{[\s\S]*?catch\(e\)/);
   assert.match(HTML, /function setTab\(t,noShow\)\{[\s\S]*?try\{[\s\S]*?camWanted/);
   assert.match(HTML, /SC\.view==="home"[\s\S]*?stopCam\(\)/);
-  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261207b/);
+  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261209a/);
   // Packing editor: back to main keeps draft; dark detail cards
   assert.match(HTML, /id="h-back"/);
   assert.match(HTML, /กลับหน้าหลัก · Back/);
@@ -244,7 +244,7 @@ test("index.html: pinned/hidden from Supabase table with hardcoded fallback", ()
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261207b"/);
+  assert.match(HTML, /APP_VER="20261209a"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
@@ -355,6 +355,43 @@ test("index.html: Price Check result card shows SOH from SC session snap", () =>
   assert.doesNotMatch(HTML, /cache\.get\(keys\[0\]\)/);
   assert.match(HTML, /SOH<span>คงเหลือ<\/span>/);
   assert.match(HTML, /soh-meta|soh-miss|soh-counted/);
+});
+
+test("index.html: recent-boxes filters + custom Ship/From combobox", () => {
+  assert.match(HTML, /id="pk-filters"/);
+  assert.match(HTML, /id="pk-filters-tog"/);
+  assert.match(HTML, /ตัวกรอง · Filters/);
+  assert.match(HTML, /data-date="today"/);
+  assert.match(HTML, /data-date="yesterday"/);
+  assert.match(HTML, /data-date="last7"/);
+  assert.match(HTML, /data-date="all"/);
+  assert.match(HTML, /data-date="custom"/);
+  assert.match(HTML, /id="pk-f-ctr"/);
+  assert.match(HTML, /id="pk-f-ship"/);
+  assert.match(HTML, /id="pk-f-by"/);
+  assert.match(HTML, /data-status="open"/);
+  assert.match(HTML, /ล้างตัวกรอง · Clear filters/);
+  assert.match(HTML, /PK_FILTERS_KEY="productInfo\.pack\.recentFilters"/);
+  assert.match(HTML, /sessionStorage\.setItem\(PK_FILTERS_KEY/);
+  assert.match(HTML, /filterPackingRecentBoxes/);
+  assert.match(HTML, /pkRecentListLimit\(\)/);
+  assert.match(HTML, /limit:pkRecentListLimit\(\)/);
+  assert.match(HTML, /Select all must select only|currently visible \(filtered\)|filteredBoxes\(\)/);
+  assert.doesNotMatch(HTML, /filteredBoxes\(\)\.slice\(0,\s*150\)/);
+  assert.match(HTML, /of "\+total\+" boxes/);
+  // Custom combobox replaces native datalist on packing form
+  assert.match(HTML, /id="f-ship"[^>]*autocomplete="off"/);
+  assert.match(HTML, /id="f-from"[^>]*autocomplete="off"/);
+  assert.doesNotMatch(HTML, /id="f-ship"[^>]*list=/);
+  assert.doesNotMatch(HTML, /id="f-from"[^>]*list=/);
+  assert.doesNotMatch(HTML, /<datalist id="ship-list">/);
+  assert.doesNotMatch(HTML, /<datalist id="from-list">/);
+  assert.match(HTML, /function pkComboBind\(/);
+  assert.match(HTML, /pk-combo-panel/);
+  assert.match(HTML, /pkEnsureFormCombos/);
+  assert.match(HTML, /pkInitRecentFilters/);
+  assert.match(HTML, /background:#1f1f1f/);
+  assert.match(HTML, /max-height:min\(60vh/);
 });
 
 test("pkExtractPinStatus: pinned order, hidden excluded, fallback when columns absent", () => {

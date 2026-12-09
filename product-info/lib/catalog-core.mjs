@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261207b";
+export var VERSION = "20261209a";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -5140,6 +5140,395 @@ export var PACKING_POLL_SLOW_MS = 10000;
 /** Debounce appendpackops after last scan (also flushed before save). */
 export var PACKING_FLUSH_DEBOUNCE_MS = 3000;
 
+/** Default load window for Packing recent-boxes list (filters need the full set). */
+export var PACKING_RECENT_LIST_LIMIT = 1000;
+
+/**
+ * YYYY-MM-DD in Asia/Bangkok (no DST — fixed +07:00).
+ * @param {number|Date} [ms]
+ */
+export function packingBangkokYmd(ms) {
+  var d = ms instanceof Date ? ms : new Date(ms == null ? Date.now() : ms);
+  if (isNaN(d.getTime())) d = new Date();
+  try {
+    var parts = {};
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Bangkok",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+      .formatToParts(d)
+      .forEach(function (p) {
+        if (p.type !== "literal") parts[p.type] = p.value;
+      });
+    if (parts.year && parts.month && parts.day)
+      return parts.year + "-" + parts.month + "-" + parts.day;
+  } catch (e) {}
+  var pad = function (n) {
+    return n < 10 ? "0" + n : String(n);
+  };
+  // Fallback: treat local as Bangkok when Intl missing
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+}
+
+/** Add whole days to a YYYY-MM-DD string (calendar math, no TZ). */
+export function packingYmdAddDays(ymd, days) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || "").trim());
+  if (!m) return "";
+  var dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + (Number(days) || 0)));
+  var pad = function (n) {
+    return n < 10 ? "0" + n : String(n);
+  };
+  return dt.getUTCFullYear() + "-" + pad(dt.getUTCMonth() + 1) + "-" + pad(dt.getUTCDate());
+}
+
+/** Start/end ms for a Bangkok calendar day (inclusive end = next midnight − 1ms). */
+export function packingBangkokDayBounds(ymd) {
+  var s = String(ymd || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return { startMs: null, endMs: null };
+  var start = Date.parse(s + "T00:00:00+07:00");
+  if (!isFinite(start)) return { startMs: null, endMs: null };
+  return { startMs: start, endMs: start + 86400000 - 1 };
+}
+
+/**
+ * Parse Packing display dates ("DD/MM/YYYY HH:MM" / "DD/MM/YYYY") as Bangkok wall time.
+ * @returns {number} epoch ms or 0
+ */
+export function packingParseDisplayDateMs(raw) {
+  var s = String(raw == null ? "" : raw).trim();
+  if (!s) return 0;
+  var m =
+    /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
+  if (!m) {
+    var t = Date.parse(s);
+    return isFinite(t) ? t : 0;
+  }
+  var pad = function (n) {
+    return n < 10 ? "0" + n : String(n);
+  };
+  var ymd = m[3] + "-" + pad(+m[2]) + "-" + pad(+m[1]);
+  var hh = pad(m[4] != null ? +m[4] : 0);
+  var mm = pad(m[5] != null ? +m[5] : 0);
+  var ss = pad(m[6] != null ? +m[6] : 0);
+  var ms = Date.parse(ymd + "T" + hh + ":" + mm + ":" + ss + "+07:00");
+  return isFinite(ms) ? ms : 0;
+}
+
+/** Created/packed instant for a box (createdTs preferred). */
+export function packingBoxCreatedMs(box) {
+  if (!box) return 0;
+  var ts = Number(box.createdTs);
+  if (ts > 0 && isFinite(ts)) return ts;
+  return packingParseDisplayDateMs(box.created) || packingParseDisplayDateMs(box.closed);
+}
+
+/**
+ * Date range for recent-boxes filter.
+ * @param {"today"|"yesterday"|"last7"|"all"|"custom"|string} preset
+ * @param {{ nowMs?: number, fromYmd?: string, toYmd?: string }} [opts]
+ */
+export function packingListDateBounds(preset, opts) {
+  opts = opts || {};
+  var now = opts.nowMs != null ? Number(opts.nowMs) : Date.now();
+  if (!isFinite(now)) now = Date.now();
+  var p = String(preset || "all").trim().toLowerCase();
+  if (p === "all" || !p) return { startMs: null, endMs: null, preset: "all" };
+  var today = packingBangkokYmd(now);
+  if (p === "today") {
+    var t = packingBangkokDayBounds(today);
+    return { startMs: t.startMs, endMs: t.endMs, preset: "today" };
+  }
+  if (p === "yesterday") {
+    var y = packingBangkokDayBounds(packingYmdAddDays(today, -1));
+    return { startMs: y.startMs, endMs: y.endMs, preset: "yesterday" };
+  }
+  if (p === "last7" || p === "7d" || p === "last7days") {
+    var from7 = packingBangkokDayBounds(packingYmdAddDays(today, -6));
+    var to7 = packingBangkokDayBounds(today);
+    return { startMs: from7.startMs, endMs: to7.endMs, preset: "last7" };
+  }
+  if (p === "custom") {
+    var a = String(opts.fromYmd || "").trim();
+    var b = String(opts.toYmd || "").trim();
+    if (!a && !b) return { startMs: null, endMs: null, preset: "custom" };
+    if (a && b && a > b) {
+      var tmp = a;
+      a = b;
+      b = tmp;
+    }
+    var start = a ? packingBangkokDayBounds(a).startMs : null;
+    var end = b ? packingBangkokDayBounds(b).endMs : null;
+    return { startMs: start, endMs: end, preset: "custom" };
+  }
+  return { startMs: null, endMs: null, preset: "all" };
+}
+
+/**
+ * Normalize Open/Closed status filter.
+ * Open = not Closed/Cancelled/Deleted (Draft/Open/Edited count as open).
+ */
+export function packingRecentStatusMatch(status, want) {
+  var w = String(want || "all").trim().toLowerCase();
+  if (!w || w === "all") return true;
+  var st = String(status == null ? "" : status).trim().toLowerCase();
+  var closed = st === "closed";
+  if (w === "closed") return closed;
+  if (w === "open") return !closed && st !== "deleted" && st !== "cancelled" && st !== "canceled";
+  return true;
+}
+
+/**
+ * Filter Packing recent boxes (AND). Always drops Deleted.
+ * @param {object[]} boxes
+ * @param {{
+ *   q?: string, datePreset?: string, fromYmd?: string, toYmd?: string, nowMs?: number,
+ *   counter?: string, shipTo?: string, packedBy?: string, status?: string
+ * }} [filters]
+ */
+export function filterPackingRecentBoxes(boxes, filters) {
+  filters = filters || {};
+  var q = String(filters.q || "")
+    .trim()
+    .toLowerCase();
+  var bounds = packingListDateBounds(filters.datePreset || "all", {
+    nowMs: filters.nowMs,
+    fromYmd: filters.fromYmd,
+    toYmd: filters.toYmd,
+  });
+  var counter = String(filters.counter || "")
+    .trim()
+    .toLowerCase();
+  var shipTo = String(filters.shipTo || "")
+    .trim()
+    .toLowerCase();
+  var packedBy = String(filters.packedBy || "")
+    .trim()
+    .toLowerCase();
+  var status = filters.status || "all";
+  return (boxes || []).filter(function (b) {
+    if (!b || !b.boxNo) return false;
+    var st = String(b.status || "").trim();
+    if (st.toLowerCase() === "deleted") return false;
+    if (!packingRecentStatusMatch(st, status)) return false;
+    if (counter) {
+      var from = String(b.from || "")
+        .trim()
+        .toLowerCase();
+      if (from !== counter) return false;
+    }
+    if (shipTo) {
+      var ship = String(b.shipTo || "")
+        .trim()
+        .toLowerCase();
+      if (ship !== shipTo) return false;
+    }
+    if (packedBy) {
+      var by = String(b.packedBy || "")
+        .trim()
+        .toLowerCase();
+      if (by !== packedBy) return false;
+    }
+    if (bounds.startMs != null || bounds.endMs != null) {
+      var ms = packingBoxCreatedMs(b);
+      if (!ms) return false;
+      if (bounds.startMs != null && ms < bounds.startMs) return false;
+      if (bounds.endMs != null && ms > bounds.endMs) return false;
+    }
+    if (q) {
+      var hay = (
+        b.boxNo +
+        " " +
+        (b.shipTo || "") +
+        " " +
+        (b.from || "") +
+        " " +
+        (b.refNo || "") +
+        " " +
+        (b.packedBy || "")
+      ).toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  });
+}
+
+/**
+ * Unique facet values from loaded boxes for filter dropdowns.
+ * @returns {{ counters: {value:string,label:string,code:string}[], shipTos: string[], packers: string[] }}
+ */
+export function packingRecentFilterFacets(boxes, counters) {
+  var ctrByName = {};
+  (counters || []).forEach(function (c) {
+    var name = String((c && c.name) || "")
+      .trim()
+      .toLowerCase();
+    if (name) ctrByName[name] = c;
+  });
+  var seenC = {},
+    seenS = {},
+    seenP = {};
+  var countersOut = [],
+    shipTos = [],
+    packers = [];
+  (boxes || []).forEach(function (b) {
+    if (!b || String(b.status || "").toLowerCase() === "deleted") return;
+    var from = String(b.from || "").trim();
+    if (from) {
+      var fk = from.toLowerCase();
+      if (!seenC[fk]) {
+        seenC[fk] = 1;
+        var meta = ctrByName[fk];
+        var code = meta ? String(meta.code || "").trim() : "";
+        if (!code) {
+          var m = /^(\d{2,4})\b/.exec(from) || /:\s*(\d{2,4})\b/.exec(from);
+          if (m) code = m[1];
+        }
+        var short = packingCounterCheckShortName(from).replace(/_/g, " ");
+        var label = code ? code + " · " + short : short || from;
+        countersOut.push({ value: from, label: label, code: code });
+      }
+    }
+    var ship = String(b.shipTo || "").trim();
+    if (ship) {
+      var sk = ship.toLowerCase();
+      if (!seenS[sk]) {
+        seenS[sk] = 1;
+        shipTos.push(ship);
+      }
+    }
+    var by = String(b.packedBy || "").trim();
+    if (by) {
+      var pk = by.toLowerCase();
+      if (!seenP[pk]) {
+        seenP[pk] = 1;
+        packers.push(by);
+      }
+    }
+  });
+  countersOut.sort(function (a, b) {
+    return String(a.label).localeCompare(String(b.label));
+  });
+  shipTos.sort(function (a, b) {
+    return a.localeCompare(b);
+  });
+  packers.sort(function (a, b) {
+    return a.localeCompare(b);
+  });
+  return { counters: countersOut, shipTos: shipTos, packers: packers };
+}
+
+/**
+ * Build combobox rows: pinned first (pin_order), then rest; exclude hidden; filter by query.
+ * @param {{value?:string,label?:string,code?:string,name?:string}|string}[] items
+ * @param {string} [query]
+ * @param {string[]} [pinnedNames] ordered pinned place names
+ */
+export function packingComboboxFilter(items, query, pinnedNames) {
+  var q = String(query || "")
+    .trim()
+    .toLowerCase();
+  var pinnedOrder = {};
+  (pinnedNames || []).forEach(function (n, i) {
+    var k = String(n || "")
+      .trim()
+      .toLowerCase();
+    if (k && pinnedOrder[k] == null) pinnedOrder[k] = i;
+  });
+  var normed = [];
+  var seen = {};
+  (items || []).forEach(function (it) {
+    var value, label, code, name;
+    if (typeof it === "string") {
+      value = String(it).trim();
+      label = value;
+      code = "";
+      name = value;
+    } else if (it && typeof it === "object") {
+      value = String(it.value != null ? it.value : it.name || it.label || "").trim();
+      name = String(it.name != null ? it.name : value).trim();
+      code = String(it.code || "").trim();
+      label = String(it.label || (code ? code + " · " + name : name || value)).trim();
+    } else return;
+    if (!value) return;
+    var key = value.toLowerCase();
+    if (seen[key]) return;
+    seen[key] = 1;
+    var hay = (code + " " + name + " " + label + " " + value).toLowerCase();
+    if (q && hay.indexOf(q) < 0) return;
+    var pin = pinnedOrder[name.toLowerCase()];
+    if (pin == null) pin = pinnedOrder[value.toLowerCase()];
+    normed.push({
+      value: value,
+      label: label || value,
+      code: code,
+      name: name,
+      pinned: pin != null,
+      pinOrder: pin != null ? pin : 999999,
+    });
+  });
+  normed.sort(function (a, b) {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    if (a.pinOrder !== b.pinOrder) return a.pinOrder - b.pinOrder;
+    return String(a.label).localeCompare(String(b.label));
+  });
+  return normed;
+}
+
+/**
+ * Place/counter combobox source from Supabase counters (+ extras), hidden excluded.
+ */
+export function packingPlaceComboItems(counters, extras, pinnedNames, hiddenNames) {
+  var hide = {};
+  (hiddenNames || []).forEach(function (n) {
+    var k = String(n || "")
+      .trim()
+      .toLowerCase();
+    if (k) hide[k] = 1;
+  });
+  var items = [];
+  (counters || []).forEach(function (c) {
+    if (!c || c.hidden) return;
+    var name = String(c.name || "").trim();
+    if (!name) return;
+    if (hide[name.toLowerCase()]) return;
+    var code = String(c.code || "").trim();
+    items.push({
+      value: name,
+      name: name,
+      code: code,
+      label: code ? code + " · " + name : name,
+      pin_order: c.pin_order,
+      pinned: !!c.pinned,
+    });
+  });
+  (extras || []).forEach(function (s) {
+    var v = String(s || "").trim();
+    if (!v) return;
+    if (hide[v.toLowerCase()]) return;
+    items.push({ value: v, name: v, code: "", label: v });
+  });
+  var pin = pinnedNames || [];
+  if (!pin.length) {
+    pin = (counters || [])
+      .filter(function (c) {
+        return c && c.pinned && !c.hidden;
+      })
+      .sort(function (a, b) {
+        var pa = a.pin_order != null ? a.pin_order : 999999;
+        var pb = b.pin_order != null ? b.pin_order : 999999;
+        if (pa !== pb) return pa - pb;
+        return String(a.name || "").localeCompare(String(b.name || ""));
+      })
+      .map(function (c) {
+        return String(c.name || "").trim();
+      })
+      .filter(Boolean);
+  }
+  return packingComboboxFilter(items, "", pin);
+}
+
 /** Open/Draft/empty = still packing; Closed/Cancelled/Deleted = stop presence. */
 export function packingBoxIsOpenStatus(status) {
   var st = String(status == null ? "" : status)
@@ -5683,6 +6072,18 @@ if (typeof window !== "undefined") {
     PACKING_POLL_MAX_INTERVAL_MS: PACKING_POLL_MAX_INTERVAL_MS,
     PACKING_POLL_SLOW_MS: PACKING_POLL_SLOW_MS,
     PACKING_FLUSH_DEBOUNCE_MS: PACKING_FLUSH_DEBOUNCE_MS,
+    PACKING_RECENT_LIST_LIMIT: PACKING_RECENT_LIST_LIMIT,
+    packingBangkokYmd: packingBangkokYmd,
+    packingYmdAddDays: packingYmdAddDays,
+    packingBangkokDayBounds: packingBangkokDayBounds,
+    packingParseDisplayDateMs: packingParseDisplayDateMs,
+    packingBoxCreatedMs: packingBoxCreatedMs,
+    packingListDateBounds: packingListDateBounds,
+    packingRecentStatusMatch: packingRecentStatusMatch,
+    filterPackingRecentBoxes: filterPackingRecentBoxes,
+    packingRecentFilterFacets: packingRecentFilterFacets,
+    packingComboboxFilter: packingComboboxFilter,
+    packingPlaceComboItems: packingPlaceComboItems,
     packingBoxIsOpenStatus: packingBoxIsOpenStatus,
     packingPresenceShouldSend: packingPresenceShouldSend,
     packingPollNextIntervalMs: packingPollNextIntervalMs,

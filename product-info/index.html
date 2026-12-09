@@ -354,6 +354,34 @@ body.typing .tabbar{display:none}
 .pk-sel label{display:flex;align-items:center;gap:8px;font:400 13.5px Prompt;color:#5a3a30;cursor:pointer}
 .pk-sel label input{width:20px;height:20px;accent-color:#8b0f14;flex:none}
 .pk-sel .btn2{width:auto;flex:1;min-width:180px;padding:11px 14px;margin:0}
+.pk-filters{margin:6px 0 10px}
+.pk-filters-tog{display:none;width:100%;border:1px solid #d8c29c;background:#fffdf9;color:#8b0f14;border-radius:12px;padding:10px 12px;font:500 13.5px Prompt;cursor:pointer;text-align:left}
+.pk-filters-tog .pk-filters-sum{display:block;font:300 12px Prompt;color:#9a8670;margin-top:2px}
+.pk-filters-panel{display:flex;flex-direction:column;gap:8px}
+.pk-filters-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pk-filters-row .lbl{flex:0 0 auto;font:400 12px Prompt;color:#9a8670;min-width:4.5em}
+.pk-chip{border:1px solid #d8c29c;background:#fffdf9;color:#5a3a30;border-radius:999px;padding:6px 11px;font:500 12.5px Prompt;cursor:pointer;line-height:1.2;min-height:34px}
+.pk-chip.on{background:#8b0f14;color:#fff;border-color:#8b0f14}
+.pk-filters-custom{display:none;gap:6px;flex-wrap:wrap;align-items:center;width:100%}
+.pk-filters-custom.show{display:flex}
+.pk-filters-custom input[type="date"]{flex:1;min-width:120px;border:1px solid #d8c29c;border-radius:10px;padding:8px 10px;font:400 13px Prompt;background:#fff;color:#2a1a17}
+.pk-filters-field{flex:1;min-width:140px;position:relative}
+.pk-filters-field input{width:100%;box-sizing:border-box;border:1px solid #d8c29c;border-radius:10px;padding:9px 10px;font:400 13.5px Prompt;background:#fff;color:#2a1a17}
+.pk-filters-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:2px}
+.pk-filters-meta .cnt{margin:0;font:400 12.5px Prompt;color:#9a8670}
+.pk-filters-clear{border:0;background:none;color:#8b0f14;font:500 12.5px Prompt;cursor:pointer;padding:6px 4px;min-height:34px}
+.pk-combo-wrap{position:relative}
+.pk-combo-panel{display:none;position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:80;max-height:min(60vh,420px);overflow:auto;-webkit-overflow-scrolling:touch;background:#1f1f1f;color:#fff;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.35);padding:6px 0}
+.pk-combo-panel.open{display:block}
+.pk-combo-item{display:block;width:100%;text-align:left;border:0;background:transparent;color:#fff;font:600 14px Prompt;padding:12px 14px;min-height:44px;cursor:pointer;box-sizing:border-box}
+.pk-combo-item:hover,.pk-combo-item.on{background:#333}
+.pk-combo-item .sub{display:block;font:300 11.5px Prompt;color:#bdbdbd;margin-top:2px}
+.pk-combo-empty{padding:12px 14px;font:400 13px Prompt;color:#bdbdbd}
+@media (max-width:520px){
+  .pk-filters-tog{display:block}
+  .pk-filters-panel{display:none;margin-top:8px;padding:10px;border:1px solid #e3cfae;border-radius:14px;background:#fffdf9}
+  .pk-filters.open .pk-filters-panel{display:flex}
+}
 .bx-grp{margin:0 0 12px;border:1px solid #e3cfae;border-radius:16px;background:#fffdf9;overflow:hidden}
 .bx-grp-h{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#f1e3cf;flex-wrap:wrap}
 .bx-grp-h .g-t{flex:1;min-width:0;font:500 13px Prompt;color:#5a3a30}
@@ -738,6 +766,15 @@ html[data-theme="dark"] .kv2 .v{color:#f3ebe4}
 html[data-theme="dark"] .vt th{background:#3d342f;color:#f3ebe4}
 html[data-theme="dark"] .vt td{border-top-color:#3d342f;color:#f3ebe4}
 html[data-theme="dark"] .pk-back{color:#f0a8a8}
+html[data-theme="dark"] .pk-filters-tog,html[data-theme="dark"] .pk-chip,html[data-theme="dark"] .pk-filters-field input,html[data-theme="dark"] .pk-filters-custom input[type="date"]{
+  background:#2a2320;color:#f3ebe4;border-color:#5a4c44
+}
+html[data-theme="dark"] .pk-chip.on{background:#a3161c;border-color:#a3161c;color:#fff}
+html[data-theme="dark"] .pk-filters-tog .pk-filters-sum,html[data-theme="dark"] .pk-filters-row .lbl,html[data-theme="dark"] .pk-filters-meta .cnt{color:#cbb9a8}
+html[data-theme="dark"] .pk-filters-clear{color:#f0a8a8}
+@media (max-width:520px){
+  html[data-theme="dark"] .pk-filters-panel{background:#2a2320;border-color:#5a4c44}
+}
 html[data-theme="dark"] .pk,html[data-theme="dark"] .pk-body,html[data-theme="dark"] .pk-lbl{color:#f3ebe4}
 html[data-theme="dark"] .fl span,html[data-theme="dark"] .fl2 i{color:#cbb9a8}
 html[data-theme="dark"] .sc-stage,html[data-theme="dark"] .sc-busy-note{
@@ -901,6 +938,47 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
   <div id="pk-drafts"></div>
   <div class="pk-sec"><span>กล่องล่าสุด · Recent boxes</span><button type="button" id="pk-reload">⟳ รีเฟรช</button></div>
   <div class="in"><input id="pk-q" type="search" autocomplete="off" placeholder="ค้นหาเลขกล่อง / ปลายทาง / Ref" enterkeyhint="search"></div>
+  <div class="pk-filters" id="pk-filters">
+    <button type="button" class="pk-filters-tog" id="pk-filters-tog" aria-expanded="false">ตัวกรอง · Filters<span class="pk-filters-sum" id="pk-filters-sum"></span></button>
+    <div class="pk-filters-panel" id="pk-filters-panel">
+      <div class="pk-filters-row" id="pk-f-date-row">
+        <span class="lbl">วันที่ · Date</span>
+        <button type="button" class="pk-chip on" data-date="today">วันนี้ · Today</button>
+        <button type="button" class="pk-chip" data-date="yesterday">เมื่อวาน · Yesterday</button>
+        <button type="button" class="pk-chip" data-date="last7">7 วัน · Last 7 days</button>
+        <button type="button" class="pk-chip" data-date="all">ทั้งหมด · All</button>
+        <button type="button" class="pk-chip" data-date="custom">กำหนดเอง · Custom</button>
+      </div>
+      <div class="pk-filters-custom" id="pk-f-custom">
+        <input type="date" id="pk-f-from" aria-label="From date">
+        <span class="lbl">ถึง · to</span>
+        <input type="date" id="pk-f-to" aria-label="To date">
+      </div>
+      <div class="pk-filters-row">
+        <div class="pk-filters-field pk-combo-wrap">
+          <input id="pk-f-ctr" type="text" autocomplete="off" placeholder="เคาน์เตอร์ · Counter (All)" aria-autocomplete="list">
+        </div>
+        <div class="pk-filters-field pk-combo-wrap">
+          <input id="pk-f-ship" type="text" autocomplete="off" placeholder="ปลายทาง · Destination (All)" aria-autocomplete="list">
+        </div>
+      </div>
+      <div class="pk-filters-row">
+        <div class="pk-filters-field pk-combo-wrap">
+          <input id="pk-f-by" type="text" autocomplete="off" placeholder="ผู้แพ็ค · Packer (All)" aria-autocomplete="list">
+        </div>
+        <div class="pk-filters-row" id="pk-f-status-row" style="flex:1;min-width:160px;margin:0">
+          <span class="lbl">สถานะ · Status</span>
+          <button type="button" class="pk-chip on" data-status="all">ทั้งหมด · All</button>
+          <button type="button" class="pk-chip" data-status="open">เปิด · Open</button>
+          <button type="button" class="pk-chip" data-status="closed">ปิด · Closed</button>
+        </div>
+      </div>
+      <div class="pk-filters-meta">
+        <span class="cnt" id="pk-filter-cnt"></span>
+        <button type="button" class="pk-filters-clear" id="pk-filters-clear">ล้างตัวกรอง · Clear filters</button>
+      </div>
+    </div>
+  </div>
   <div class="cnt" id="pk-cnt" style="margin:8px 2px"></div>
   <div class="pk-sel hidden" id="pk-sel">
     <label><input type="checkbox" id="pk-all"> เลือกทั้งหมด · Select all</label>
@@ -933,10 +1011,8 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
 <div class="pk hidden" id="pk-form">
   <h3 id="f-title">เปิดกล่องใหม่ · New box</h3>
   <p class="cnt" id="f-note-no" style="text-align:left;margin:-6px 2px 14px">เลขกล่อง (PK-YYMMDD-###) ระบบออกให้อัตโนมัติ</p>
-  <label class="fl"><span>ปลายทาง · Ship To / Destination *</span><input id="f-ship" list="ship-list" autocomplete="off" maxlength="120"></label>
-  <datalist id="ship-list"></datalist>
-  <label class="fl"><span>ส่งจาก · From / Origin (ถ้ามี · optional)</span><input id="f-from" list="from-list" autocomplete="off" maxlength="120"></label>
-  <datalist id="from-list"></datalist>
+  <label class="fl pk-combo-wrap"><span>ปลายทาง · Ship To / Destination *</span><input id="f-ship" autocomplete="off" maxlength="120" aria-autocomplete="list"></label>
+  <label class="fl pk-combo-wrap"><span>ส่งจาก · From / Origin (ถ้ามี · optional)</span><input id="f-from" autocomplete="off" maxlength="120" aria-autocomplete="list"></label>
   <label class="fl"><span>Ref No. / GRF No. (ถ้ามี · optional)</span><input id="f-ref" autocomplete="off" maxlength="80"></label>
   <label class="fl"><span>ผู้แพ็ค · Packed by *</span><input id="f-by" autocomplete="name" maxlength="60"></label>
   <p class="cnt" id="f-boxof" style="text-align:left;margin:-4px 2px 12px">หนึ่งเลข PK มีได้หลายกล่อง — กด «เพิ่มกล่อง» ระหว่างแพ็ค · One PK number can hold several boxes; add boxes while packing</p>
@@ -1115,13 +1191,13 @@ html[data-theme="dark"] .lbl-page,html[data-theme="dark"] .lb-qr{background:#fff
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261207b"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261207b"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261207b"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261207b"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261207b"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261209a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261209a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261209a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261209a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261209a"></script>
 <script>
-var APP_VER="20261207b";
+var APP_VER="20261209a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -3529,21 +3605,230 @@ function pkIsClosedFrom(name){
 }
 function fillPlaceLists(){
   if($("sc-ctr-list")) fillDatalist($("sc-ctr-list"), pkFilterClosedFrom((pkCounters||[]).map(function(c){return (c.code?c.code+" · ":"")+c.name;})));
-  fillDatalist("ship-list", SHIP_PRESETS.slice());
-  var names=window.CatalogCore&&CatalogCore.counterNamesDeduped?CatalogCore.counterNamesDeduped(pkCounters||[]):[];
-  if(!names.length){names=counterNamesDedupedFallback(pkCounters||[]);}
+  // Ship To / From use custom combobox (no native datalist)
+  pkEnsureFormCombos();
+}
+function pkFromComboItems(query){
+  var names=window.CatalogCore&&CatalogCore.counterNamesDeduped?CatalogCore.counterNamesDeduped(pkCounters||[]):counterNamesDedupedFallback(pkCounters||[]);
   var fromHist=fromList().map(function(s){
     if(window.CatalogCore&&CatalogCore.stripPlaceListLabel) return CatalogCore.stripPlaceListLabel(s);
     return stripPlaceListLabelFallback(s);
   });
-  var merge=window.CatalogCore&&CatalogCore.mergePinnedPlaceNames
-    ?CatalogCore.mergePinnedPlaceNames
-    :function(pinned, rest){
-      var seen={},out=[];
-      function add(s){s=String(s||"").trim();if(!s)return;var k=s.toLowerCase();if(seen[k])return;seen[k]=1;out.push(s);}
-      (pinned||[]).forEach(add);(rest||[]).forEach(add);return out;
+  var extras=pkFilterClosedFrom(names.concat(fromHist));
+  if(window.CatalogCore&&CatalogCore.packingPlaceComboItems){
+    var base=CatalogCore.packingPlaceComboItems(pkCounters||[], extras, pkEffectivePinned(), pkEffectiveHidden());
+    if(window.CatalogCore.packingComboboxFilter)
+      return CatalogCore.packingComboboxFilter(base, query, pkEffectivePinned());
+    return base;
+  }
+  if(window.CatalogCore&&CatalogCore.packingComboboxFilter)
+    return CatalogCore.packingComboboxFilter(extras.map(function(s){return {value:s,label:s,name:s};}), query, pkEffectivePinned());
+  return extras.filter(function(s){return !query||String(s).toLowerCase().indexOf(String(query).toLowerCase())>=0;})
+    .map(function(s){return {value:s,label:s};});
+}
+function pkShipComboItems(query){
+  var hist=[];
+  try{hist=JSON.parse(localStorage.getItem(PKSHIP)||"[]")||[];}catch(e){hist=[];}
+  var items=SHIP_PRESETS.concat(hist).concat(pkServerShip||[]);
+  if(window.CatalogCore&&CatalogCore.packingComboboxFilter)
+    return CatalogCore.packingComboboxFilter(items.map(function(s){return {value:s,label:s,name:s};}), query, []);
+  var q=String(query||"").toLowerCase(), seen={}, out=[];
+  items.forEach(function(s){
+    s=String(s||"").trim(); if(!s) return;
+    var k=s.toLowerCase(); if(seen[k]) return; seen[k]=1;
+    if(q&&k.indexOf(q)<0) return;
+    out.push({value:s,label:s});
+  });
+  return out;
+}
+/* ---------- custom combobox (Chrome-like on all devices) ---------- */
+var pkComboActive=null;
+function pkComboCloseAll(){
+  document.querySelectorAll(".pk-combo-panel.open").forEach(function(p){p.classList.remove("open");p.innerHTML="";});
+  pkComboActive=null;
+}
+function pkComboEnsurePanel(input){
+  var wrap=input.closest(".pk-combo-wrap")||input.parentElement;
+  if(!wrap) return null;
+  var panel=wrap.querySelector(".pk-combo-panel");
+  if(!panel){
+    panel=document.createElement("div");
+    panel.className="pk-combo-panel";
+    panel.setAttribute("role","listbox");
+    wrap.appendChild(panel);
+  }
+  return panel;
+}
+function pkComboScrollIntoView(input){
+  try{
+    input.scrollIntoView({block:"center",inline:"nearest",behavior:"smooth"});
+  }catch(e){
+    try{input.scrollIntoView(true);}catch(e2){}
+  }
+}
+function pkComboPaint(input, items, highlight){
+  var panel=pkComboEnsurePanel(input); if(!panel) return;
+  var hi=highlight==null?-1:highlight;
+  if(!items||!items.length){
+    panel.innerHTML='<div class="pk-combo-empty">ไม่พบรายการ · No matches</div>';
+  }else{
+    panel.innerHTML=items.map(function(it,i){
+      var lab=esc(it.label||it.value||"");
+      var sub=it.code&&it.name&&String(it.label).indexOf(it.code)===0?"":"";
+      return '<button type="button" class="pk-combo-item'+(i===hi?" on":"")+'" role="option" data-i="'+i+'">'+lab+sub+"</button>";
+    }).join("");
+  }
+  panel.classList.add("open");
+  pkComboActive={input:input, items:items||[], hi:hi, panel:panel};
+  panel.onclick=function(ev){
+    var btn=ev.target.closest(".pk-combo-item"); if(!btn||!panel.contains(btn)) return;
+    ev.preventDefault();
+    var i=+btn.getAttribute("data-i");
+    var it=items[i]; if(!it) return;
+    input.value=it.value;
+    input.dispatchEvent(new Event("change",{bubbles:true}));
+    pkComboCloseAll();
+  };
+}
+function pkComboBind(input, getItems, onPick){
+  if(!input) return;
+  input._pkComboGetItems=getItems;
+  if(onPick) input._pkComboOnPick=onPick;
+  if(input._pkComboBound) return;
+  input._pkComboBound=1;
+  input.setAttribute("autocomplete","off");
+  input.removeAttribute("list");
+  function itemsNow(){ return (input._pkComboGetItems||getItems)(input.value)||[]; }
+  function openNow(){
+    pkComboPaint(input, itemsNow(), -1);
+    pkComboScrollIntoView(input);
+  }
+  input.addEventListener("focus", function(){ openNow(); });
+  input.addEventListener("click", function(){ openNow(); });
+  input.addEventListener("input", function(){
+    var items=itemsNow();
+    pkComboPaint(input, items, items.length?0:-1);
+  });
+  input.addEventListener("blur", function(){
+    var cb=input._pkComboOnPick; if(cb) setTimeout(function(){ cb(input.value, true); }, 120);
+  });
+  input.addEventListener("keydown", function(ev){
+    if(!pkComboActive||pkComboActive.input!==input){
+      if(ev.key==="ArrowDown"){ openNow(); ev.preventDefault(); }
+      return;
+    }
+    var items=pkComboActive.items||[];
+    if(ev.key==="Escape"){ pkComboCloseAll(); ev.preventDefault(); return; }
+    if(ev.key==="ArrowDown"){
+      pkComboActive.hi=Math.min(items.length-1,(pkComboActive.hi<0?0:pkComboActive.hi+1));
+      pkComboPaint(input, items, pkComboActive.hi); ev.preventDefault(); return;
+    }
+    if(ev.key==="ArrowUp"){
+      pkComboActive.hi=Math.max(0,(pkComboActive.hi<0?0:pkComboActive.hi-1));
+      pkComboPaint(input, items, pkComboActive.hi); ev.preventDefault(); return;
+    }
+    if(ev.key==="Enter"&&pkComboActive.hi>=0&&items[pkComboActive.hi]){
+      input.value=items[pkComboActive.hi].value;
+      input.dispatchEvent(new Event("change",{bubbles:true}));
+      var cb=input._pkComboOnPick; if(cb) cb(input.value, true);
+      pkComboCloseAll(); ev.preventDefault();
+    }
+  });
+  input.addEventListener("change", function(){ var cb=input._pkComboOnPick; if(cb) cb(input.value, true); });
+}
+function pkEnsureFormCombos(){
+  if($("f-ship")) pkComboBind($("f-ship"), pkShipComboItems);
+  if($("f-from")) pkComboBind($("f-from"), pkFromComboItems);
+}
+function pkFilterFacets(){
+  if(window.CatalogCore&&CatalogCore.packingRecentFilterFacets)
+    return CatalogCore.packingRecentFilterFacets(pkBoxes||[], pkCounters||[]);
+  return {counters:[], shipTos:[], packers:[]};
+}
+function pkRefreshFilterCombos(){
+  if(!$("pk-f-ctr")) return;
+  var facets=pkFilterFacets();
+  pkComboBind($("pk-f-ctr"), function(q){
+    var items=facets.counters.slice();
+    if(window.CatalogCore&&CatalogCore.packingComboboxFilter)
+      return CatalogCore.packingComboboxFilter(items, q, pkEffectivePinned());
+    return items.filter(function(it){
+      return !q||((it.label||"")+" "+(it.value||"")).toLowerCase().indexOf(String(q).toLowerCase())>=0;
+    });
+  }, function(v, commit){
+    if(!commit) return;
+    v=String(v||"").trim();
+    if(PK_FILTERS.counter===v) return;
+    PK_FILTERS.counter=v; pkSaveFilters(); pkRenderList();
+  });
+  pkComboBind($("pk-f-ship"), function(q){
+    var items=facets.shipTos.map(function(s){return {value:s,label:s,name:s};});
+    if(window.CatalogCore&&CatalogCore.packingComboboxFilter)
+      return CatalogCore.packingComboboxFilter(items, q, []);
+    return items.filter(function(it){return !q||it.value.toLowerCase().indexOf(String(q).toLowerCase())>=0;});
+  }, function(v, commit){
+    if(!commit) return;
+    v=String(v||"").trim();
+    if(PK_FILTERS.shipTo===v) return;
+    PK_FILTERS.shipTo=v; pkSaveFilters(); pkRenderList();
+  });
+  pkComboBind($("pk-f-by"), function(q){
+    var items=facets.packers.map(function(s){return {value:s,label:s,name:s};});
+    if(window.CatalogCore&&CatalogCore.packingComboboxFilter)
+      return CatalogCore.packingComboboxFilter(items, q, []);
+    return items.filter(function(it){return !q||it.value.toLowerCase().indexOf(String(q).toLowerCase())>=0;});
+  }, function(v, commit){
+    if(!commit) return;
+    v=String(v||"").trim();
+    if(PK_FILTERS.packedBy===v) return;
+    PK_FILTERS.packedBy=v; pkSaveFilters(); pkRenderList();
+  });
+}
+function pkInitRecentFilters(){
+  pkLoadFilters();
+  pkSyncFilterChrome();
+  pkEnsureFormCombos();
+  pkRefreshFilterCombos();
+  var host=$("pk-filters"); if(!host) return;
+  if($("pk-filters-tog")) $("pk-filters-tog").onclick=function(){
+    PK_FILTERS.open=!PK_FILTERS.open; pkSaveFilters(); pkSyncFilterChrome();
+  };
+  host.querySelectorAll("[data-date]").forEach(function(btn){
+    btn.onclick=function(){
+      PK_FILTERS.datePreset=btn.getAttribute("data-date")||"all";
+      pkSaveFilters(); pkRenderList();
     };
-  fillDatalist("from-list", pkFilterClosedFrom(merge(pkEffectivePinned(), names.concat(fromHist))));
+  });
+  host.querySelectorAll("[data-status]").forEach(function(btn){
+    btn.onclick=function(){
+      PK_FILTERS.status=btn.getAttribute("data-status")||"all";
+      pkSaveFilters(); pkRenderList();
+    };
+  });
+  if($("pk-f-from")) $("pk-f-from").onchange=function(){
+    PK_FILTERS.fromYmd=$("pk-f-from").value||""; PK_FILTERS.datePreset="custom";
+    pkSaveFilters(); pkRenderList();
+  };
+  if($("pk-f-to")) $("pk-f-to").onchange=function(){
+    PK_FILTERS.toYmd=$("pk-f-to").value||""; PK_FILTERS.datePreset="custom";
+    pkSaveFilters(); pkRenderList();
+  };
+  if($("pk-filters-clear")) $("pk-filters-clear").onclick=function(){
+    PK_FILTERS={datePreset:"all",fromYmd:"",toYmd:"",counter:"",shipTo:"",packedBy:"",status:"all",open:PK_FILTERS.open};
+    if($("pk-q")) $("pk-q").value="";
+    pkListQ="";
+    pkSaveFilters(); pkRenderList();
+  };
+  document.addEventListener("click", function(ev){
+    if(!pkComboActive) return;
+    var t=ev.target;
+    if(pkComboActive.input&&(pkComboActive.input===t||pkComboActive.input.contains&&pkComboActive.input.contains(t))) return;
+    if(pkComboActive.panel&&pkComboActive.panel.contains(t)) return;
+    pkComboCloseAll();
+  });
+  document.addEventListener("keydown", function(ev){
+    if(ev.key==="Escape") pkComboCloseAll();
+  });
 }
 function counterNamesDedupedFallback(counters){
   var seen={},out=[];
@@ -4967,20 +5252,96 @@ function statusChip(st){
   return '<span class="chip '+c+'">'+esc(th+(s&&th!==s?" · "+s:""))+"</span>";
 }
 function packedByName(){try{return localStorage.getItem(PKNAME)||"";}catch(e){return "";}}
+var PK_FILTERS_KEY="productInfo.pack.recentFilters";
+var PK_FILTERS={datePreset:"all",fromYmd:"",toYmd:"",counter:"",shipTo:"",packedBy:"",status:"all",open:false};
+function pkLoadFilters(){
+  try{
+    var d=JSON.parse(sessionStorage.getItem(PK_FILTERS_KEY)||"null");
+    if(d&&typeof d==="object"){
+      PK_FILTERS.datePreset=d.datePreset||"all";
+      PK_FILTERS.fromYmd=d.fromYmd||"";
+      PK_FILTERS.toYmd=d.toYmd||"";
+      PK_FILTERS.counter=d.counter||"";
+      PK_FILTERS.shipTo=d.shipTo||"";
+      PK_FILTERS.packedBy=d.packedBy||"";
+      PK_FILTERS.status=d.status||"all";
+      PK_FILTERS.open=!!d.open;
+    }
+  }catch(e){}
+}
+function pkSaveFilters(){
+  try{sessionStorage.setItem(PK_FILTERS_KEY,JSON.stringify({
+    datePreset:PK_FILTERS.datePreset,fromYmd:PK_FILTERS.fromYmd,toYmd:PK_FILTERS.toYmd,
+    counter:PK_FILTERS.counter,shipTo:PK_FILTERS.shipTo,packedBy:PK_FILTERS.packedBy,
+    status:PK_FILTERS.status,open:!!PK_FILTERS.open
+  }));}catch(e){}
+}
+function pkRecentListLimit(){
+  if(window.CatalogCore&&CatalogCore.PACKING_RECENT_LIST_LIMIT)
+    return Number(CatalogCore.PACKING_RECENT_LIST_LIMIT)||1000;
+  return 1000;
+}
 function filteredBoxes(){
-  var q=String(($("pk-q")&&$("pk-q").value)||"").trim().toLowerCase();
-  return pkBoxes.filter(function(b){return b&&b.boxNo&&b.status!=="Deleted"&&(!q||(b.boxNo+" "+(b.shipTo||"")+" "+(b.from||"")+" "+(b.refNo||"")+" "+(b.packedBy||"")).toLowerCase().indexOf(q)>=0);});
+  var q=String(($("pk-q")&&$("pk-q").value)||"").trim();
+  var filters={
+    q:q,
+    datePreset:PK_FILTERS.datePreset,
+    fromYmd:PK_FILTERS.fromYmd,
+    toYmd:PK_FILTERS.toYmd,
+    counter:PK_FILTERS.counter,
+    shipTo:PK_FILTERS.shipTo,
+    packedBy:PK_FILTERS.packedBy,
+    status:PK_FILTERS.status
+  };
+  if(window.CatalogCore&&CatalogCore.filterPackingRecentBoxes)
+    return CatalogCore.filterPackingRecentBoxes(pkBoxes, filters);
+  // Fallback: text + status only
+  var ql=q.toLowerCase();
+  return (pkBoxes||[]).filter(function(b){
+    if(!b||!b.boxNo||b.status==="Deleted") return false;
+    if(!ql) return true;
+    return (b.boxNo+" "+(b.shipTo||"")+" "+(b.from||"")+" "+(b.refNo||"")+" "+(b.packedBy||"")).toLowerCase().indexOf(ql)>=0;
+  });
 }
 function selectedNos(){
-  return pkBoxes.filter(function(b){return b&&b.boxNo&&pkSel[b.boxNo];}).map(function(b){return b.boxNo;});
+  var vis={};
+  filteredBoxes().forEach(function(b){if(b&&b.boxNo) vis[b.boxNo]=1;});
+  return Object.keys(pkSel).filter(function(no){return vis[no];});
 }
 function pruneSel(){
   var live={};
   pkBoxes.forEach(function(b){if(b&&b.boxNo&&pkSel[b.boxNo]&&b.status!=="Deleted") live[b.boxNo]=1;});
   pkSel=live;
 }
+function pkFiltersActive(){
+  return !!(PK_FILTERS.datePreset&&PK_FILTERS.datePreset!=="all")
+    ||!!(PK_FILTERS.counter||PK_FILTERS.shipTo||PK_FILTERS.packedBy)
+    ||!!(PK_FILTERS.status&&PK_FILTERS.status!=="all")
+    ||!!(PK_FILTERS.datePreset==="custom"&&(PK_FILTERS.fromYmd||PK_FILTERS.toYmd));
+}
+function pkSyncFilterChrome(){
+  var host=$("pk-filters"); if(!host) return;
+  host.classList.toggle("open", !!PK_FILTERS.open);
+  var tog=$("pk-filters-tog");
+  if(tog) tog.setAttribute("aria-expanded", PK_FILTERS.open?"true":"false");
+  var custom=$("pk-f-custom");
+  if(custom) custom.classList.toggle("show", PK_FILTERS.datePreset==="custom");
+  Array.prototype.forEach.call(host.querySelectorAll("[data-date]"), function(btn){
+    btn.classList.toggle("on", btn.getAttribute("data-date")===PK_FILTERS.datePreset);
+  });
+  Array.prototype.forEach.call(host.querySelectorAll("[data-status]"), function(btn){
+    btn.classList.toggle("on", btn.getAttribute("data-status")===PK_FILTERS.status);
+  });
+  if($("pk-f-from")) $("pk-f-from").value=PK_FILTERS.fromYmd||"";
+  if($("pk-f-to")) $("pk-f-to").value=PK_FILTERS.toYmd||"";
+  if($("pk-f-ctr")&&document.activeElement!==$("pk-f-ctr")) $("pk-f-ctr").value=PK_FILTERS.counter||"";
+  if($("pk-f-ship")&&document.activeElement!==$("pk-f-ship")) $("pk-f-ship").value=PK_FILTERS.shipTo||"";
+  if($("pk-f-by")&&document.activeElement!==$("pk-f-by")) $("pk-f-by").value=PK_FILTERS.packedBy||"";
+  var sum=$("pk-filters-sum");
+  if(sum) sum.textContent=pkFiltersActive()?"มีตัวกรองใช้งาน · Filters on":"";
+}
 function pkSyncSel(){
-  var list=filteredBoxes().slice(0,150);
+  var list=filteredBoxes();
   var nos=selectedNos();
   var n=nos.length;
   var bar=$("pk-sel"), all=$("pk-all"), btn=$("pk-csv-sel");
@@ -5041,15 +5402,24 @@ function pkBoxCard(b){
 }
 function pkRenderList(){
   var box=$("pk-list"); box.innerHTML="";
+  var total=(pkBoxes||[]).filter(function(b){return b&&b.boxNo&&b.status!=="Deleted";}).length;
   var list=filteredBoxes();
-  $("pk-cnt").textContent=list.length?(list.length+" ใบแพ็ค"):(pkRenderList.loading?"กำลังโหลด… / Loading…":"ยังไม่มีใบแพ็ค · No packing lists");
-  list.slice(0,150).forEach(function(b){box.appendChild(pkBoxCard(b));});
+  var msg;
+  if(pkRenderList.loading) msg="กำลังโหลด… / Loading…";
+  else if(!total) msg="ยังไม่มีใบแพ็ค · No packing lists";
+  else msg=list.length+" of "+total+" boxes · "+list.length+" จาก "+total+" ใบแพ็ค";
+  if($("pk-cnt")) $("pk-cnt").textContent=msg;
+  if($("pk-filter-cnt")) $("pk-filter-cnt").textContent=total?(list.length+" of "+total+" boxes"):"";
+  pkSyncFilterChrome();
+  list.forEach(function(b){box.appendChild(pkBoxCard(b));});
   pkSyncSel();
+  pkRefreshFilterCombos();
 }
 function pkToggleSelectAll(){
   var all=$("pk-all");
-  var list=filteredBoxes().slice(0,150);
+  var list=filteredBoxes();
   var on=all?all.checked:false;
+  // Select/deselect only currently visible (filtered) boxes
   list.forEach(function(b){if(on) pkSel[b.boxNo]=1; else delete pkSel[b.boxNo];});
   pkRenderList();
 }
@@ -5094,18 +5464,19 @@ function pkRefreshList(q){
   if(q!=null) pkListQ=q;
   pkRenderList.loading=true; pkRenderList();
   var my=pkRefreshList.seq=(pkRefreshList.seq||0)+1;
-  apiGet({api:"boxes",q:pkListQ||"",limit:200}).then(function(res){
+  // Load enough rows so filters apply to the full recent set (not a 150/200 page slice)
+  apiGet({api:"boxes",q:pkListQ||"",limit:pkRecentListLimit()}).then(function(res){
     if(my!==pkRefreshList.seq) return;
     pkRenderList.loading=false;
     if(!res||!res.ok) throw new Error((res&&res.error)||"load failed");
     pkBoxes=(res.boxes||[]).filter(function(b){return b&&b.status!=="Deleted";}); pkServerShip=res.shipTos||[];
     pruneSel();
-    if(!pkListQ){try{localStorage.setItem(PKLIST,JSON.stringify(pkBoxes.slice(0,200)));}catch(e){}}
+    if(!pkListQ){try{localStorage.setItem(PKLIST,JSON.stringify(pkBoxes.slice(0,pkRecentListLimit())));}catch(e){}}
     pkRenderList();
   }).catch(function(){
     if(my!==pkRefreshList.seq) return;
     pkRenderList.loading=false; pkRenderList();
-    $("pk-cnt").textContent=$("pk-cnt").textContent+" · โหลดจากเซิร์ฟเวอร์ไม่ได้ (offline)";
+    if($("pk-cnt")) $("pk-cnt").textContent=$("pk-cnt").textContent+" · โหลดจากเซิร์ฟเวอร์ไม่ได้ (offline)";
   });
 }
 function rememberBox(b){
@@ -9166,6 +9537,7 @@ function pkInit(){
   ps=ps.split("|"); setPageSize(ps[0],ps[1]==="landscape"?"landscape":"portrait");
   fillPlaceLists();
   loadCounters();
+  pkInitRecentFilters();
   var t="info";try{t=localStorage.getItem(TABKEY)||"info";}catch(e){}
   var deep=(/[?&]box=(PK-\d{6}-\d{3,})/i.exec(location.search||"")||[])[1];
   if(deep){setTab("pack",true);pkOpenView(deep.toUpperCase());}
@@ -9176,7 +9548,7 @@ function pkInit(){
   });
 }
 
-window.__pk={PK:function(){return PK;},state:function(){return {MODE:MODE,PKVIEW:PKVIEW,SCVIEW:SC.view,SCWORK:SC.work,scanning:scanning,camOk:camOk,camUserOn:camUserOn,sheet:pkSheetOpen,cur:curBox(),sc:scCur()};},setTab:setTab,pkShow:pkShow,pkBackToMain:pkBackToMain,pkScan:pkScan,pkAdd:pkAdd,openBoxNo:openBoxNo,pkShowLabel:pkShowLabel,boxNoOf:boxNoOf,parsePackScan:parsePackScan,packQrText:packQrText,makePackQr:makePackQr,displayBoxOf:displayBoxOf,boxCountOf:boxCountOf,activeBoxOf:activeBoxOf,pkAddBox:pkAddBox,labelBoxView:labelBoxView,setCamUserOn:setCamUserOn,camOn:function(){return camUserOn;},apiGet:apiGet,apiPost:apiPost,onScan:onScan,applyDecoded:applyDecoded,fillPlaceLists:fillPlaceLists,pkEffectivePinned:pkEffectivePinned,pkEffectiveHidden:pkEffectiveHidden,pkExtractPinStatus:pkExtractPinStatus,pkFilterHiddenCounters:pkFilterHiddenCounters,counters:function(){return pkCounters;},parsePosSoh:parsePosSoh,parsePosInventoryAoa:parsePosInventoryAoaFn,pkSohForFrom:pkSohForFrom,parseScScan:parseScScan,scScanCode:scScanCode,scResolve:scResolve,scIsDup:scIsDup,scMarkAccepted:scMarkAccepted,scOpen:scOpen,scScan:scScan,scShow:scShow,scExport:scExport,scReconcile:scReconcile,scBucket:scBucket,catalogRowBucket:catalogRowBucket,parsePkSearchQty:parsePkSearchQty,scCur:scCur,SC:function(){return SC;}};
+window.__pk={PK:function(){return PK;},state:function(){return {MODE:MODE,PKVIEW:PKVIEW,SCVIEW:SC.view,SCWORK:SC.work,scanning:scanning,camOk:camOk,camUserOn:camUserOn,sheet:pkSheetOpen,cur:curBox(),sc:scCur()};},setTab:setTab,pkShow:pkShow,pkBackToMain:pkBackToMain,pkScan:pkScan,pkAdd:pkAdd,openBoxNo:openBoxNo,pkShowLabel:pkShowLabel,boxNoOf:boxNoOf,parsePackScan:parsePackScan,packQrText:packQrText,makePackQr:makePackQr,displayBoxOf:displayBoxOf,boxCountOf:boxCountOf,activeBoxOf:activeBoxOf,pkAddBox:pkAddBox,labelBoxView:labelBoxView,setCamUserOn:setCamUserOn,camOn:function(){return camUserOn;},apiGet:apiGet,apiPost:apiPost,onScan:onScan,applyDecoded:applyDecoded,fillPlaceLists:fillPlaceLists,pkEffectivePinned:pkEffectivePinned,pkEffectiveHidden:pkEffectiveHidden,pkExtractPinStatus:pkExtractPinStatus,pkFilterHiddenCounters:pkFilterHiddenCounters,filteredBoxes:filteredBoxes,pkComboBind:pkComboBind,counters:function(){return pkCounters;},parsePosSoh:parsePosSoh,parsePosInventoryAoa:parsePosInventoryAoaFn,pkSohForFrom:pkSohForFrom,parseScScan:parseScScan,scScanCode:scScanCode,scResolve:scResolve,scIsDup:scIsDup,scMarkAccepted:scMarkAccepted,scOpen:scOpen,scScan:scScan,scShow:scShow,scExport:scExport,scReconcile:scReconcile,scBucket:scBucket,catalogRowBucket:catalogRowBucket,parsePkSearchQty:parsePkSearchQty,scCur:scCur,SC:function(){return SC;}};
 window.__pc={lookup:lookup,showHits:showHits,candidates:candidates,findExact:findExact,buildIndex:buildIndex,CAT:function(){return CATALOG;},showResult:showResult,showNotFound:showNotFound,startCam:startCam,reloadCatalog:reloadCatalog,decodeImage:decodeImage,openCapture:openCapture,showPhotoUi:showPhotoUi,suggest:suggest,runSuggest:runSuggest,hideSug:hideSug,onCat:onCat};
 pkInit();
 loadCatalog();
