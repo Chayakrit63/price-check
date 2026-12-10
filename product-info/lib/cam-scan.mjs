@@ -411,20 +411,21 @@ export function createCamController(opts) {
     if (typeof opts.onHit === "function") opts.onHit(text, meta || {});
   }
 
-  function considerText(raw, src) {
+  function considerText(raw, src, format) {
     if (!scanning || blocked()) return;
-    var peek = normalizeBarcode(raw);
+    var peek = normalizeBarcode(raw, { format: format });
     var need = consensusNeed(src, peek && peek.kind);
     var res = barcodeConsensusPush(consensusState, raw, {
       need: need,
       windowMs: Number(opts.consensusWindowMs) || 450,
+      format: format,
     });
     consensusState = res.state || consensusState;
     if (res.rejected) return;
     if (!res.accept) return;
     consensusState = { text: "", times: [] };
     window.__lastSrc = src;
-    emitHit(res.text, { src: src, kind: res.kind, hits: res.hits });
+    emitHit(res.text, { src: src, kind: res.kind, hits: res.hits, format: format || "" });
   }
 
   function stopLoop() {
@@ -470,34 +471,40 @@ export function createCamController(opts) {
       srcTag = "native";
       // Prefer full video frame; fall back to ROI canvas
       p = nativeDet.detect(v).then(function (r) {
-        if (r && r.length) return r[0].rawValue;
+        if (r && r.length) return { text: r[0].rawValue, format: r[0].format || "" };
         var c = bandCanvas(v);
         return c
           ? nativeDet.detect(c).then(function (r2) {
-              return r2 && r2.length ? r2[0].rawValue : "";
+              return r2 && r2.length
+                ? { text: r2[0].rawValue, format: r2[0].format || "" }
+                : { text: "", format: "" };
             })
-          : "";
+          : { text: "", format: "" };
       });
     } else if (usingWasmFallback) {
       srcTag = "wasm";
-      p = decodeRoiWithWasm(v);
+      p = decodeRoiWithWasm(v).then(function (text) {
+        return { text: text || "", format: "" };
+      });
     } else {
       var c = bandCanvas(v);
       p =
         c && scanner.qrcode && scanner.qrcode.decodeAsync
           ? scanner.qrcode.decodeAsync(c).then(function (res) {
-              return res && res.text;
+              return { text: (res && res.text) || "", format: "" };
             })
-          : Promise.resolve("");
+          : Promise.resolve({ text: "", format: "" });
     }
     Promise.resolve(p)
       .catch(function () {
-        return "";
+        return { text: "", format: "" };
       })
-      .then(function (text) {
+      .then(function (hit) {
         loopBusy = false;
+        var text = hit && typeof hit === "object" ? hit.text : hit;
+        var format = hit && typeof hit === "object" ? hit.format : "";
         if (text && scanning) {
-          considerText(text, srcTag);
+          considerText(text, srcTag, format);
           if (scanning) scheduleLoop(nativeDet ? 80 : 100);
           return;
         }
@@ -534,24 +541,28 @@ export function createCamController(opts) {
           var p;
           if (nativeDet) {
             p = nativeDet.detect(v).then(function (r) {
-              if (r && r.length) return r[0].rawValue;
+              if (r && r.length) return { text: r[0].rawValue, format: r[0].format || "" };
               var c = bandCanvas(v);
               return c
                 ? nativeDet.detect(c).then(function (r2) {
-                    return r2 && r2.length ? r2[0].rawValue : "";
+                    return r2 && r2.length
+                      ? { text: r2[0].rawValue, format: r2[0].format || "" }
+                      : { text: "", format: "" };
                   })
-                : "";
+                : { text: "", format: "" };
             });
           } else {
-            p = Promise.resolve("");
+            p = Promise.resolve({ text: "", format: "" });
           }
           Promise.resolve(p)
             .catch(function () {
-              return "";
+              return { text: "", format: "" };
             })
-            .then(function (text) {
+            .then(function (hit) {
               pending = false;
-              if (text && scanning) considerText(text, "native");
+              var text = hit && typeof hit === "object" ? hit.text : hit;
+              var format = hit && typeof hit === "object" ? hit.format : "";
+              if (text && scanning) considerText(text, "native", format);
               if (scanning && useRvfc) v.requestVideoFrameCallback(onFrame);
             });
         };
@@ -1164,7 +1175,7 @@ export function warmUpCamScan() {
 }
 
 export var CamScan = {
-  VERSION: "20261209d",
+  VERSION: "20261210a",
   create: createCamController,
   warmUp: warmUpCamScan,
   ensureLib: ensureLib,

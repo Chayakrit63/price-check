@@ -65,15 +65,27 @@ export function expandUpce(upce) {
  * - UPC-E → UPC-A when valid
  * - UPC-A (12) → EAN-13 with leading 0
  * - validate EAN-8 / EAN-13 / UPC-A checksum when applicable
+ * - 8-digit that fails EAN-8 checksum → accepted as numeric SKU (`numeric8`)
+ *   (Prestige import stickers: Code128 SKU like 10000153)
+ * @param {string} raw
+ * @param {{format?:string}} [opts] - detector format hint (e.g. "code_128")
  * @returns {{ ok:boolean, text:string, kind:string, reason?:string }}
  */
-export function normalizeBarcode(raw) {
+export function normalizeBarcode(raw, opts) {
+  opts = opts || {};
+  var formatHint = String(opts.format || "")
+    .toLowerCase()
+    .replace(/-/g, "_");
   var text = stripBarcodeRaw(raw);
   if (!text) return { ok: false, text: "", kind: "empty", reason: "empty" };
 
   // Prefer digit-only retail codes
   if (/^\d+$/.test(text)) {
     if (text.length === 8) {
+      // Detector said Code128 → treat as SKU text, not EAN-8
+      if (formatHint === "code_128" || formatHint === "code128") {
+        return { ok: true, text: text, kind: "code128" };
+      }
       // Could be EAN-8 or UPC-E
       if (gtinChecksumOk(text)) {
         // UPC-E number system is 0/1 — don't rewrite ordinary EAN-8
@@ -89,7 +101,8 @@ export function normalizeBarcode(raw) {
         }
         return { ok: true, text: text, kind: "ean8" };
       }
-      return { ok: false, text: text, kind: "ean8", reason: "checksum" };
+      // Prestige sticker SKUs are often 8 digits without EAN checksum
+      return { ok: true, text: text, kind: "numeric8" };
     }
     if (text.length === 12) {
       if (!gtinChecksumOk(text)) {
@@ -137,7 +150,7 @@ export function barcodeConsensusPush(state, raw, opts) {
   var need = Math.max(1, Number(opts.need) || 2);
   var windowMs = Number(opts.windowMs) || 450;
   var now = opts.now != null ? Number(opts.now) : Date.now();
-  var norm = normalizeBarcode(raw);
+  var norm = normalizeBarcode(raw, { format: opts.format });
   if (!norm.ok) {
     return { accept: false, text: "", hits: 0, rejected: norm.reason || "invalid" };
   }
@@ -168,8 +181,19 @@ export function barcodeFormatsForMode(mode) {
   if (m === "pack" || m === "all") {
     return ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "qr_code", "data_matrix"];
   }
-  // price / info / count / retail / oneshot: product barcodes
-  return ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"];
+  // oneshot / info / count / retail: product barcodes + sticker QR (SKU+date)
+  return ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "qr_code"];
+}
+
+/**
+ * Head token before `+` / whitespace (Prestige sticker QR: `10000153+ 26/Jul/2023`).
+ * Mirrors candidates()/scScanCode head split used by Price Check + Stock Count.
+ */
+export function scanSkuHead(text) {
+  var t = String(text || "").trim();
+  if (!t) return "";
+  var head = t.split(/[+\s|;,]+/)[0];
+  return String(head || t).trim();
 }
 
 /** Map logical keys → zxing-wasm format names. */
@@ -316,6 +340,7 @@ export var CAM_BARCODE = {
   normalizeBarcode: normalizeBarcode,
   barcodeConsensusPush: barcodeConsensusPush,
   barcodeFormatsForMode: barcodeFormatsForMode,
+  scanSkuHead: scanSkuHead,
   zxingFormatsForKeys: zxingFormatsForKeys,
   isChecksumValidRetailKind: isChecksumValidRetailKind,
   consensusNeedForDecode: consensusNeedForDecode,
