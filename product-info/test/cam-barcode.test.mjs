@@ -6,6 +6,7 @@ import {
   normalizeBarcode,
   barcodeConsensusPush,
   barcodeFormatsForMode,
+  scanSkuHead,
   stripBarcodeRaw,
   zxingFormatsForKeys,
   isChecksumValidRetailKind,
@@ -104,27 +105,68 @@ test("barcodeConsensusPush: need 2 matching reads in window", () => {
   assert.equal(one.accept, true);
 });
 
-test("barcodeFormatsForMode: retail vs pack", () => {
+test("normalizeBarcode: Prestige 8-digit sticker SKU (failed EAN-8) → numeric8", () => {
+  assert.equal(gtinChecksumOk("10000153"), false);
+  var n = normalizeBarcode("10000153");
+  assert.equal(n.ok, true);
+  assert.equal(n.text, "10000153");
+  assert.equal(n.kind, "numeric8");
+
+  // Detector format hint prefers Code128 over EAN-8 attempt
+  var as128 = normalizeBarcode("10000153", { format: "code_128" });
+  assert.equal(as128.ok, true);
+  assert.equal(as128.kind, "code128");
+  assert.equal(as128.text, "10000153");
+
+  // Valid EAN-8 (not UPC-E number system) still accepted
+  var e8 = normalizeBarcode("23456709");
+  assert.equal(e8.ok, true);
+  assert.equal(e8.kind, "ean8");
+  assert.equal(e8.text, "23456709");
+
+  // numeric8 needs consensus 2 on wasm (not 1)
+  assert.equal(isChecksumValidRetailKind("numeric8"), false);
+  assert.equal(consensusNeedForDecode("wasm", "numeric8"), 2);
+  assert.equal(consensusNeedForDecode("native", "numeric8"), 1);
+  var st = { text: "", times: [] };
+  var a = barcodeConsensusPush(st, "10000153", { need: 2, now: 1_000_000 });
+  assert.equal(a.accept, false);
+  assert.equal(a.kind, "numeric8");
+  var b = barcodeConsensusPush(a.state, "10000153", { need: 2, now: 1_000_050 });
+  assert.equal(b.accept, true);
+  assert.equal(b.text, "10000153");
+});
+
+test("scanSkuHead: sticker QR SKU+date → SKU", () => {
+  assert.equal(scanSkuHead("10000153+ 26/Jul/2023"), "10000153");
+  assert.equal(scanSkuHead("10000153+26/Jul/2023"), "10000153");
+  var qr = normalizeBarcode("10000153+ 26/Jul/2023");
+  assert.equal(qr.ok, true);
+  assert.equal(qr.kind, "code128");
+  assert.equal(scanSkuHead(qr.text), "10000153");
+});
+
+test("barcodeFormatsForMode: oneshot/count/pack include qr_code", () => {
   assert.deepEqual(barcodeFormatsForMode("oneshot"), [
     "ean_13",
     "ean_8",
     "upc_a",
     "upc_e",
     "code_128",
+    "qr_code",
   ]);
+  assert.deepEqual(barcodeFormatsForMode("count"), barcodeFormatsForMode("oneshot"));
   assert.deepEqual(barcodeFormatsForMode("info"), barcodeFormatsForMode("retail"));
   assert.ok(barcodeFormatsForMode("pack").includes("qr_code"));
-  assert.ok(!barcodeFormatsForMode("count").includes("qr_code"));
+  assert.ok(barcodeFormatsForMode("count").includes("qr_code"));
+  assert.ok(barcodeFormatsForMode("retail").includes("qr_code"));
 });
 
 test("zxingFormatsForKeys maps retail keys", () => {
-  assert.deepEqual(zxingFormatsForKeys(["ean_13", "ean_8", "upc_a", "upc_e", "code_128"]), [
-    "EAN13",
-    "EAN8",
-    "UPCA",
-    "UPCE",
-    "Code128",
-  ]);
+  assert.deepEqual(
+    zxingFormatsForKeys(["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "qr_code"]),
+    ["EAN13", "EAN8", "UPCA", "UPCE", "Code128", "QRCode"]
+  );
 });
 
 test("isChecksumValidRetailKind + consensusNeedForDecode", () => {
@@ -132,6 +174,7 @@ test("isChecksumValidRetailKind + consensusNeedForDecode", () => {
   assert.equal(isChecksumValidRetailKind("ean8"), true);
   assert.equal(isChecksumValidRetailKind("upca"), true);
   assert.equal(isChecksumValidRetailKind("code128"), false);
+  assert.equal(isChecksumValidRetailKind("numeric8"), false);
   assert.equal(isChecksumValidRetailKind("empty"), false);
 
   assert.equal(consensusNeedForDecode("native", "ean13"), 1);
