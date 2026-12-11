@@ -3,7 +3,7 @@
  * Mirrors Apps Script product-info/app/soh-addon.gs and RPCs from packing_008_pos_soh.
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261211o";
+export var VERSION = "20261211p";
 
 /** Default is Supabase; use ?soh=appscript / ?backend=appscript to roll back to Sheet. */
 export var SOH_BACKEND_DEFAULT = "supabase";
