@@ -4,7 +4,7 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261211e`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
+Client version string: **`20261211f`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
 
 ## Camera scan (iOS)
 
@@ -39,9 +39,11 @@ Non-packing features (Info catalog, Stock Count, POS SOH / `possohlist`, etc.) s
 | `action=packpresence` | Realtime Presence on channel `pk-presence-{boxNo}` (no DB write) |
 | poll `box` + `packtotals` | Realtime `postgres_changes` on `public.boxes` (totals: all events, client lower/trim match, ~500ms debounce) + **60s** fallback poll |
 
-### POS SOH (Phase 1 / PR A — schema only)
+### POS SOH (Phase 1)
 
-Migration `supabase/migrations/20261211090000_packing_008_pos_soh.sql` adds `pos_soh_counters` / `pos_soh` plus RPCs `get_pos_soh`, `list_pos_soh`, `replace_pos_soh`, `delete_pos_soh` (Apps Script `possoh*` shapes). **Not wired in the web client yet** (still Apps Script); apply in Supabase only after review. RLS: no direct anon table access — RPC execute only.
+Migration `supabase/migrations/20261211090000_packing_008_pos_soh.sql` adds `pos_soh_counters` / `pos_soh` plus RPCs `get_pos_soh`, `list_pos_soh`, `replace_pos_soh`, `delete_pos_soh` (Apps Script `possoh*` shapes). RLS: RPC execute only.
+
+**Client switch (default Sheet):** `?soh=supabase` | `?soh=appscript` | `?soh=default` (clears). Persists in `localStorage` key `pk_soh_backend`. `?backend=appscript` forces SOH to Sheet; `?backend=default` clears the SOH override. Header badge shows `SOH · Supabase` / `SOH · Sheet` when not on the silent default. Packing stays Supabase-only.
 
 Realtime starts after a **new** PK number is reserved (`pkReserve`) and again after header-form edits so the totals channel follows a changed From. Presence peers always use `lastSeen=now` (no 30s idle flicker). Events during save/flush are deferred until the write ends.
 
