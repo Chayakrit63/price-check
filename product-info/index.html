@@ -1369,15 +1369,16 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 <style id="page-size">@page{size:A5 portrait;margin:8mm}</style>
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261211f"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261211f"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261211f"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261211f"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261211f"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261211f"></script>
+<!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION on every release -->
+<script type="module" src="lib/catalog-core.mjs?v=20261211g"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261211g"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261211g"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261211g"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261211g"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261211g"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261211g"></script>
 <script>
-var APP_VER="20261211f";
+var APP_VER="20261211g";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -1418,12 +1419,16 @@ var API="https://script.google.com/macros/s/AKfycbwk305ikcfnVjLh4JbCRdgKUZI2W5FD
 /* Packing backend locked to Supabase. Ignore ?backend= and stored pk_backend (self-heal).
    Keep in sync with lib/packing-backend.mjs resolvePackBackend.
    POS SOH uses a separate ?soh= switch (default appscript) — see lib/pos-soh.mjs resolveSohBackend.
-   ?backend=appscript still forces SOH to Sheet; ?backend=default clears SOH override. */
+   Stock Count uses a separate ?count= switch (default appscript) — see lib/stock-count-backend.mjs.
+   ?backend=appscript still forces SOH+Count to Sheet; ?backend=default clears both overrides. */
 var PACK_BACKEND_DEFAULT="supabase";
 var PACK_BACKEND=PACK_BACKEND_DEFAULT;
 var SOH_BACKEND_DEFAULT="appscript";
 var SOH_BACKEND=SOH_BACKEND_DEFAULT;
 var SOH_BACKEND_META={fromUrl:false,persisted:false};
+var COUNT_BACKEND_DEFAULT="appscript";
+var COUNT_BACKEND=COUNT_BACKEND_DEFAULT;
+var COUNT_BACKEND_META={fromUrl:false,persisted:false};
 var pkSbClient=null;
 var pkSbReady=null;
 var pkSbRealtime=null;
@@ -1436,49 +1441,134 @@ var pkSbSyncDirty=false;
   try{localStorage.removeItem(KEY);}catch(e){}
   PACK_BACKEND="supabase";
 
-  function resolveSoh(){
-    var PS=window.PosSoh;
-    if(!PS||!PS.resolveSohBackend){
-      SOH_BACKEND=SOH_BACKEND_DEFAULT;
-      SOH_BACKEND_META={fromUrl:false,persisted:false};
-      return;
-    }
-    var store={
+  function lsStore(){
+    return {
       getItem:function(k){try{return localStorage.getItem(k);}catch(e){return null;}},
       setItem:function(k,v){try{localStorage.setItem(k,v);}catch(e){}},
       removeItem:function(k){try{localStorage.removeItem(k);}catch(e){}}
     };
-    var r=PS.resolveSohBackend({search:location.search,getItem:store.getItem,setItem:store.setItem,removeItem:store.removeItem});
-    SOH_BACKEND=r.mode||SOH_BACKEND_DEFAULT;
-    SOH_BACKEND_META={fromUrl:!!r.fromUrl,persisted:!!r.persisted};
-    // Clean one-shot ?soh= / ?backend= override params from the address bar (keep other qs).
+  }
+  function applyCountCacheStores(){
+    var CB=window.StockCountBackend;
+    var keys=CB&&CB.countCacheKeys?CB.countCacheKeys(COUNT_BACKEND):null;
+    if(!keys){
+      keys=COUNT_BACKEND==="supabase"
+        ?{persistKey:"productInfo.count.sb.v1",listStoreKey:"productInfo.sc.sessions.sb.v1",sessionDbName:"productInfo.sc.open.sb.v1",tombstoneKey:"productInfo.sc.tombstones.sb.v1"}
+        :{persistKey:"productInfo.count.v1",listStoreKey:"productInfo.sc.sessions.v1",sessionDbName:"productInfo.sc.open.v1",tombstoneKey:"productInfo.sc.tombstones.v1"};
+    }
+    try{ if(typeof SCKEY!=="undefined") SCKEY=keys.persistKey; }catch(e0){}
+    window.__SC_PERSIST_KEY=keys.persistKey;
+    if(window.ScCache&&ScCache.setScCacheStoreNames){
+      ScCache.setScCacheStoreNames({
+        listStoreKey:keys.listStoreKey,
+        sessionDbName:keys.sessionDbName,
+        tombstoneKey:keys.tombstoneKey
+      });
+    }
+  }
+  function resolveFeatureBackends(){
+    var search=location.search;
+    var store=lsStore();
+    var PS=window.PosSoh;
+    if(PS&&PS.resolveSohBackend){
+      var rs=PS.resolveSohBackend({search:search,getItem:store.getItem,setItem:store.setItem,removeItem:store.removeItem});
+      SOH_BACKEND=rs.mode||SOH_BACKEND_DEFAULT;
+      SOH_BACKEND_META={fromUrl:!!rs.fromUrl,persisted:!!rs.persisted};
+    }else{
+      SOH_BACKEND=SOH_BACKEND_DEFAULT;
+      SOH_BACKEND_META={fromUrl:false,persisted:false};
+    }
+    var CB=window.StockCountBackend;
+    if(CB&&CB.resolveCountBackend){
+      var rc=CB.resolveCountBackend({search:search,getItem:store.getItem,setItem:store.setItem,removeItem:store.removeItem});
+      COUNT_BACKEND=rc.mode||COUNT_BACKEND_DEFAULT;
+      COUNT_BACKEND_META={fromUrl:!!rc.fromUrl,persisted:!!rc.persisted};
+    }else{
+      // Early path before module load: honor URL + localStorage so SCKEY is correct.
+      var earlyParams=new URLSearchParams(String(search||"").replace(/^\?/,""));
+      var earlyCount=String(earlyParams.get("count")||"").trim().toLowerCase();
+      var earlyBackend=String(earlyParams.get("backend")||"").trim().toLowerCase();
+      var earlyStored="";
+      try{ earlyStored=String(localStorage.getItem("pk_count_backend")||"").trim().toLowerCase(); }catch(eEarly){}
+      if(earlyCount==="default"||earlyBackend==="default"){
+        try{ localStorage.removeItem("pk_count_backend"); }catch(eClr){}
+        COUNT_BACKEND=COUNT_BACKEND_DEFAULT;
+        COUNT_BACKEND_META={fromUrl:true,persisted:false};
+      }else if(earlyBackend==="appscript"||earlyBackend==="gas"||earlyBackend==="sheet"){
+        COUNT_BACKEND="appscript";
+        COUNT_BACKEND_META={fromUrl:true,persisted:true};
+        try{ localStorage.setItem("pk_count_backend","appscript"); }catch(eSet){}
+      }else if(earlyCount==="supabase"||earlyCount==="appscript"){
+        COUNT_BACKEND=earlyCount;
+        COUNT_BACKEND_META={fromUrl:true,persisted:true};
+        try{ localStorage.setItem("pk_count_backend",earlyCount); }catch(eSet2){}
+      }else if(earlyStored==="supabase"||earlyStored==="appscript"){
+        COUNT_BACKEND=earlyStored;
+        COUNT_BACKEND_META={fromUrl:false,persisted:true};
+      }else{
+        COUNT_BACKEND=COUNT_BACKEND_DEFAULT;
+        COUNT_BACKEND_META={fromUrl:false,persisted:false};
+      }
+    }
+    applyCountCacheStores();
+    // Clean one-shot ?soh= / ?count= / ?backend= override params (keep other qs).
     try{
-      var cleaned=PS.stripSohSwitchParams(location.search);
-      if(cleaned&&cleaned.changed){
-        var next=location.pathname+(cleaned.search||"")+(location.hash||"");
-        history.replaceState(null,"",next);
+      var nextSearch=search;
+      if(PS&&PS.stripSohSwitchParams){
+        var a=PS.stripSohSwitchParams(nextSearch);
+        if(a&&a.changed) nextSearch=a.search||"";
+      }
+      if(CB&&CB.stripCountSwitchParams){
+        var b=CB.stripCountSwitchParams(nextSearch);
+        if(b&&b.changed) nextSearch=b.search||"";
+      }
+      // Also strip leftover count= if PosSoh loaded first without Count module
+      try{
+        var p=new URLSearchParams(String(nextSearch||"").replace(/^\?/,""));
+        var changed=false;
+        if(p.has("count")){p.delete("count");changed=true;}
+        if(p.has("soh")){p.delete("soh");changed=true;}
+        var bb=String(p.get("backend")||"").trim().toLowerCase();
+        if(bb==="appscript"||bb==="appsscript"||bb==="gas"||bb==="default"||bb==="supabase"){
+          p.delete("backend");changed=true;
+        }
+        if(changed) nextSearch=p.toString()?"?"+p.toString():"";
+      }catch(e3){}
+      if(String(nextSearch||"")!==String(search||"")){
+        history.replaceState(null,"",location.pathname+(nextSearch||"")+(location.hash||""));
       }
     }catch(e2){}
   }
-  resolveSoh();
-  // PosSoh module may load after this IIFE — re-resolve once when ready.
+  resolveFeatureBackends();
+  // Modules may load after this IIFE — re-resolve when ready.
   var tries=0;
-  (function waitPosSoh(){
-    if(window.PosSoh&&window.PosSoh.resolveSohBackend){
-      resolveSoh();
+  (function waitFeatureMods(){
+    var sohOk=window.PosSoh&&window.PosSoh.resolveSohBackend;
+    var countOk=window.StockCountBackend&&window.StockCountBackend.resolveCountBackend;
+    var cacheOk=!window.ScCache||!!window.ScCache.setScCacheStoreNames||tries>5;
+    if(sohOk&&countOk){
+      resolveFeatureBackends();
       paintChrome();
+      try{ if(typeof scLoadStore==="function") scLoadStore(); }catch(eLoad){}
       return;
     }
-    if(++tries<40) setTimeout(waitPosSoh,25);
+    if(++tries<40) setTimeout(waitFeatureMods,25);
   })();
 
   function paintBadge(){
     var el=$("pk-backend-badge"); if(!el) return;
     var txt="";
-    if(window.PosSoh&&PosSoh.sohBackendBadgeText){
+    if(window.StockCountBackend&&StockCountBackend.combinedBackendBadgeText){
+      txt=StockCountBackend.combinedBackendBadgeText(SOH_BACKEND, COUNT_BACKEND, SOH_BACKEND_META, COUNT_BACKEND_META)||"";
+    }else if(window.PosSoh&&PosSoh.sohBackendBadgeText){
       txt=PosSoh.sohBackendBadgeText(SOH_BACKEND, SOH_BACKEND_META)||"";
+      if(COUNT_BACKEND==="supabase") txt=txt?(txt.indexOf("SOH · Supabase")===0?"SOH + Count · Supabase":txt+" · Count · Supabase"):"Count · Supabase";
+    }else if(SOH_BACKEND==="supabase"&&COUNT_BACKEND==="supabase"){
+      txt="SOH + Count · Supabase";
     }else if(SOH_BACKEND==="supabase"){
       txt="SOH · Supabase";
+    }else if(COUNT_BACKEND==="supabase"){
+      txt="Count · Supabase";
     }
     if(txt){
       el.textContent=txt;
@@ -1502,6 +1592,7 @@ var pkSbSyncDirty=false;
 })();
 function pkIsSupabaseBackend(){return PACK_BACKEND==="supabase";}
 function pkIsSohSupabase(){return SOH_BACKEND==="supabase";}
+function pkIsCountSupabase(){return COUNT_BACKEND==="supabase";}
 var PI_THEME_KEY="pi_theme";
 function piThemeIsDark(){
   return document.documentElement.getAttribute("data-theme")==="dark";
@@ -3678,6 +3769,11 @@ function apiGet(params, extra){
       return withTimeout(PosSoh.supabaseSohGet(client, params),25000);
     });
   }
+  if(pkIsCountSupabase()&&window.StockCountBackend&&StockCountBackend.isCountGetApi&&StockCountBackend.isCountGetApi(params.api)){
+    return pkEnsureSupabase().then(function(client){
+      return withTimeout(StockCountBackend.supabaseCountGet(client, params),25000);
+    });
+  }
   var qs=Object.keys(params).map(function(k){return encodeURIComponent(k)+"="+encodeURIComponent(params[k]==null?"":params[k]);}).join("&");
   var url=API+"?"+qs;
   return withTimeout(fetch(url,{cache:"no-store",redirect:"follow"}).then(function(r){if(!r.ok) throw new Error("http "+r.status);return r.json();}),25000)
@@ -3701,6 +3797,11 @@ function apiPost(body, opts){
   if(pkIsSohSupabase()&&window.PosSoh&&PosSoh.isSohPostAction&&PosSoh.isSohPostAction(body&&body.action)){
     return pkEnsureSupabase().then(function(client){
       return withTimeout(PosSoh.supabaseSohPost(client, body),ms);
+    });
+  }
+  if(pkIsCountSupabase()&&window.StockCountBackend&&StockCountBackend.isCountPostAction&&StockCountBackend.isCountPostAction(body&&body.action)){
+    return pkEnsureSupabase().then(function(client){
+      return withTimeout(StockCountBackend.supabaseCountPost(client, body),ms);
     });
   }
   return withTimeout(fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),redirect:"follow",cache:"no-store"})
@@ -5567,7 +5668,7 @@ function setTab(t,noShow){
   hideSug();
   closeSheet(false);
   if(MODE!=="pack"){pkHideSnackbar();pkUpdateBoxBanner();}
-  if(MODE!=="count") scParkScan(false);
+  if(MODE!=="count"){ scParkScan(false); try{scStopDeltaPoll();}catch(eDelta){} }
   // Camera stop/start must never abort tab chrome — render pack/count/info regardless.
   try{
     if(MODE==="info"){
@@ -7394,8 +7495,10 @@ function selectedCsv(){
 }
 
 
-var SCKEY="productInfo.count.v1", SCNAME="productInfo.count.by";
+var SCKEY=(window.__SC_PERSIST_KEY||(COUNT_BACKEND==="supabase"?"productInfo.count.sb.v1":"productInfo.count.v1")), SCNAME="productInfo.count.by";
 var SC={sessions:[],sessionsBase:[],sessionsSavedAt:0,cur:"",view:"home",work:"count",mode:"scan",countMode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,pkSohSnap:null,lineLimit:80,logLimit:80,logFilt:{q:"",user:"",location:"",onlyFixes:false,onlyNim:false},impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,packSohInflight:null,packSohLoading:false,scrollPinAfterScan:false,lastScanSku:"",listUpdating:false,openGen:0,listGen:0,localMut:Object.create(null),sohMut:Object.create(null),createdLocal:[],deadSessions:Object.create(null),ackedAt:Object.create(null),busyRetryNo:"",openAbort:null,openProgressTimer:0,openProgressStartedAt:0,openProgressExpected:11000,openOverlayOn:false,openLoadingNo:"",openDownloadPhase:false,openPctShown:0,thinBarOwners:Object.create(null)};
+/* Multi-phone delta poll (Supabase Count only — no Realtime). */
+var SC_DELTA={timer:null,inFlight:false,lastSeq:0,sessionNo:"",gen:0};
 var SC_PERSIST_MS=1200;
 var scLastScan="", scLastAt=0, scScanLock=false;
 var SC_C1H=["No","ItemNo FDA","EAN CODE Packaging","QTY","Location","EAN CODE","SKU","ItemDescription","Group","Check SKU","Check BarCode","TimeStamp"];
@@ -7406,8 +7509,16 @@ function parseScScan(text){
 }
 function scCur(){return SC.sess||null;}
 function scTime(d){d=d||new Date();return formatLoadTime(d)+":"+pad(d.getSeconds());}
+function scPersistStoreKey(){
+  if(window.__SC_PERSIST_KEY) return window.__SC_PERSIST_KEY;
+  if(window.StockCountBackend&&StockCountBackend.countCacheKeys){
+    return StockCountBackend.countCacheKeys(COUNT_BACKEND).persistKey;
+  }
+  return COUNT_BACKEND==="supabase"?"productInfo.count.sb.v1":"productInfo.count.v1";
+}
 function scLoadStore(){
   try{
+    SCKEY=scPersistStoreKey();
     var d=JSON.parse(localStorage.getItem(SCKEY)||"null");
     if(d){
       SC.queue=d.queue||[];SC.pendingSoh=d.pendingSoh||null;SC.loc=d.loc||"";SC.hideZero=d.hideZero!==false;SC.eanMem=d.eanMem||{};
@@ -7415,6 +7526,8 @@ function scLoadStore(){
       // Never restore check mode — reopen on last counting mode (scan/key)
       var m=d.mode==="key"?"key":"scan";
       SC.mode=m; SC.countMode=m;
+    }else{
+      SC.queue=[];SC.pendingSoh=null;
     }
   }catch(e){}
 }
@@ -7422,6 +7535,7 @@ function scPersist(force){
   function write(){
     scPersist.t=null;
     try{
+      SCKEY=scPersistStoreKey();
       var pending=SC.pendingSoh;
       // Keep payload rows only (never raw 14k import). Cap eanMem keys.
       var eanMem=SC.eanMem||{};
@@ -7600,6 +7714,103 @@ function scRebuildCountedMap(){
     ?CatalogCore.stockCountCountedMap(lines)
     :null;
 }
+function scDeltaPollMs(){
+  return (window.StockCountBackend&&StockCountBackend.COUNT_DELTA_POLL_MS)||18000;
+}
+function scStopDeltaPoll(){
+  if(SC_DELTA.timer){ try{clearInterval(SC_DELTA.timer);}catch(e){} }
+  SC_DELTA.timer=null;
+  SC_DELTA.inFlight=false;
+  SC_DELTA.sessionNo="";
+  SC_DELTA.lastSeq=0;
+  SC_DELTA.gen=(SC_DELTA.gen|0)+1;
+}
+function scSyncDeltaCursorFromLines(lines){
+  var maxSeq=window.StockCountBackend&&StockCountBackend.maxCountLineSeq
+    ?StockCountBackend.maxCountLineSeq(lines||[])
+    :0;
+  SC_DELTA.lastSeq=Math.max(Number(SC_DELTA.lastSeq)||0, maxSeq);
+}
+function scShouldDeltaPoll(){
+  if(window.StockCountBackend&&StockCountBackend.shouldRunCountDeltaPoll){
+    return StockCountBackend.shouldRunCountDeltaPoll({
+      countBackend:COUNT_BACKEND,
+      mode:MODE,
+      view:SC.view,
+      sessionNo:SC.sess&&SC.sess.sessionNo,
+      hidden:!!(typeof document!=="undefined"&&document.hidden),
+      online:typeof navigator==="undefined"||navigator.onLine!==false
+    });
+  }
+  return !!(pkIsCountSupabase()&&MODE==="count"&&SC.view==="work"&&SC.sess&&SC.sess.sessionNo&&!(document&&document.hidden));
+}
+function scStartDeltaPoll(){
+  if(!scShouldDeltaPoll()){ scStopDeltaPoll(); return; }
+  var no=String(SC.sess.sessionNo);
+  if(SC_DELTA.timer&&String(SC_DELTA.sessionNo)===no){
+    scSyncDeltaCursorFromLines(SC.sess.lines);
+    return;
+  }
+  scStopDeltaPoll();
+  SC_DELTA.sessionNo=no;
+  SC_DELTA.lastSeq=0;
+  scSyncDeltaCursorFromLines(SC.sess.lines||[]);
+  var myGen=SC_DELTA.gen;
+  SC_DELTA.timer=setInterval(function(){ scDeltaPollTick(myGen); }, scDeltaPollMs());
+}
+function scDeltaPollTick(gen){
+  if(gen!=null&&gen!==SC_DELTA.gen) return;
+  if(!scShouldDeltaPoll()){ scStopDeltaPoll(); return; }
+  if(SC_DELTA.inFlight) return;
+  if(String(SC.sess.sessionNo)!==String(SC_DELTA.sessionNo)){ scStartDeltaPoll(); return; }
+  var no=SC_DELTA.sessionNo;
+  var after=Number(SC_DELTA.lastSeq)||0;
+  var myGen=SC_DELTA.gen;
+  SC_DELTA.inFlight=true;
+  pkEnsureSupabase().then(function(client){
+    return StockCountBackend.supabaseCountLinesSince(client, no, after);
+  }).then(function(res){
+    SC_DELTA.inFlight=false;
+    if(myGen!==SC_DELTA.gen) return;
+    if(!SC.sess||String(SC.sess.sessionNo)!==String(no)) return;
+    if(!res||!res.ok){
+      if(scIsSessionNotFound(res&&res.error)){
+        scStopDeltaPoll();
+      }
+      return;
+    }
+    var applied=window.StockCountBackend&&StockCountBackend.applyCountDeltaPoll
+      ?StockCountBackend.applyCountDeltaPoll({lines:SC.sess.lines||[], lastSeq:SC_DELTA.lastSeq}, res)
+      :null;
+    if(!applied||!applied.ok) return;
+    SC_DELTA.lastSeq=Number(applied.lastSeq)||SC_DELTA.lastSeq;
+    if(!applied.changed) return;
+    // Background merge: never scroll camera / never steal focus
+    var focusEl=document.activeElement;
+    var qVal=$("q")?$("q").value:null;
+    var scrollY=window.scrollY||0;
+    var localQ=[];
+    (SC.queue||[]).forEach(function(q){ if(String(q.sessionNo)===String(no)&&q.lines) localQ=localQ.concat(q.lines); });
+    var merged=window.ScCache&&ScCache.mergeLinesByEventId
+      ?ScCache.mergeLinesByEventId(applied.lines||[], localQ, {keepAllLocal:true})
+      :(applied.lines||[]);
+    scSetSession(SC.sess, SC.sess.soh||[], merged);
+    scMergeQueue();
+    scCachePutOpen(no, {session:SC.sess, soh:SC.sess.soh||[], lines:SC.sess.lines||[]});
+    scCacheUpsertListSummary(SC.sess);
+    if(SC.view==="work"){
+      scRenderHead();
+      if(SC.work==="count"||SC.work==="rec") scRenderFilt();
+      if(SC.work==="over") scRenderOver();
+      if(SC.work==="count") scRenderCount();
+      if(SC.work==="rec") scRenderRec();
+      if(SC.work==="log") scRenderLog();
+      try{ if(focusEl&&focusEl.focus) focusEl.focus(); }catch(e){}
+      if($("q")&&qVal!=null) $("q").value=qVal;
+      try{ window.scrollTo(0, scrollY); }catch(e2){}
+    }
+  }).catch(function(){ SC_DELTA.inFlight=false; });
+}
 /** Set active session and rebuild indexes (never inherit prior session maps).
  * Full UI reset (lineLimit / lastScan) only when session number changes. */
 function scSetSession(session, soh, lines){
@@ -7619,6 +7830,7 @@ function scSetSession(session, soh, lines){
   if(!SC.sess){
     SC.sohIndex=null;
     SC.countedMap=null;
+    scStopDeltaPoll();
     pkRefreshSohRowIfVisible();
     return;
   }
@@ -7629,6 +7841,8 @@ function scSetSession(session, soh, lines){
   scRebuildCountedMap();
   scRefreshPkSohSnapFromSess();
   pkRefreshSohRowIfVisible();
+  if(sessionChanged) scStartDeltaPoll();
+  else scSyncDeltaCursorFromLines(SC.sess.lines);
 }
 function scCountedOf(sku){
   var k=String(sku||"").trim().toUpperCase();
@@ -7824,10 +8038,10 @@ function scInit(){
   bindLogFilt("sc-log-nim","change");
   $("sc-rfilt").addEventListener("click",function(e){var b=e.target.closest("button[data-f]");if(!b)return;SC.rfilt=b.getAttribute("data-f");scRenderRec();});
   document.addEventListener("visibilitychange",function(){
-    if(document.hidden){ scPersist(true); scFlush(); }
-    else if(MODE==="count"&&scCur()) scPull();
+    if(document.hidden){ scPersist(true); scFlush(); scStopDeltaPoll(); }
+    else if(MODE==="count"&&scCur()){ scPull(); scStartDeltaPoll(); }
   });
-  window.addEventListener("pagehide",function(){ scPersist(true); });
+  window.addEventListener("pagehide",function(){ scPersist(true); scStopDeltaPoll(); });
   scRefreshList("");
 }
 function scShow(v){
@@ -7837,9 +8051,9 @@ function scShow(v){
   show($("sc-home"),SC.view==="home");
   show($("sc-form"),SC.view==="form");
   show($("sc-work"),SC.view==="work");
-  if(SC.view==="home"){scParkScan(false);show($("scan"),false);try{stopCam();}catch(e){}scRenderDeadQueueBanner();scRefreshList($("sc-q")?$("sc-q").value.trim():"");}
-  else if(SC.view==="form"){scParkScan(false);show($("scan"),false);try{stopCam();}catch(e){}scHideBusyRetry();}
-  else {scHideBusyRetry();scWork(SC.work||"count");}
+  if(SC.view==="home"){scStopDeltaPoll();scParkScan(false);show($("scan"),false);try{stopCam();}catch(e){}scRenderDeadQueueBanner();scRefreshList($("sc-q")?$("sc-q").value.trim():"");}
+  else if(SC.view==="form"){scStopDeltaPoll();scParkScan(false);show($("scan"),false);try{stopCam();}catch(e){}scHideBusyRetry();}
+  else {scHideBusyRetry();scWork(SC.work||"count");scStartDeltaPoll();}
 }
 function scWork(w){
   SC.work=w||"count";
@@ -8362,6 +8576,15 @@ function scCancelOpenOverlay(){
   toast("ยกเลิกการเปิดรอบนับ");
 }
 function scFetchSessionProgress(no, onProgress, signal){
+  if(pkIsCountSupabase()&&window.StockCountBackend&&StockCountBackend.supabaseCountGet){
+    return pkEnsureSupabase().then(function(client){
+      if(signal&&signal.aborted){
+        var ae=new Error("AbortError"); ae.name="AbortError"; throw ae;
+      }
+      if(onProgress) onProgress({phase:"download",streamed:false,pct:null});
+      return withTimeout(StockCountBackend.supabaseCountGet(client,{api:"session",no:no}),60000);
+    });
+  }
   var qs="api=session&no="+encodeURIComponent(no);
   var url=API+"?"+qs;
   var opts={cache:"no-store",redirect:"follow"};

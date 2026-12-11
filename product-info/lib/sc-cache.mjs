@@ -8,6 +8,37 @@ export var SC_SESSION_STORE = "sessions";
 export var SC_SESSION_LRU_MAX = 5;
 export var SC_LIST_DEFAULT_LIMIT = 80;
 
+/** Active store names — switched by Count backend so appscript/supabase caches never mix. */
+var activeListStoreKey = SC_LIST_STORE_KEY;
+var activeSessionDbName = SC_SESSION_DB_NAME;
+var activeTombstoneKey = "productInfo.sc.tombstones.v1";
+var _sessionCache = null;
+
+/**
+ * Point list/open/tombstone caches at backend-specific keys.
+ * Resets the open-session IDB singleton so the next get uses the new DB name.
+ */
+export function setScCacheStoreNames(opts) {
+  opts = opts || {};
+  if (opts.listStoreKey) activeListStoreKey = String(opts.listStoreKey);
+  if (opts.sessionDbName) activeSessionDbName = String(opts.sessionDbName);
+  if (opts.tombstoneKey) activeTombstoneKey = String(opts.tombstoneKey);
+  _sessionCache = null;
+  return {
+    listStoreKey: activeListStoreKey,
+    sessionDbName: activeSessionDbName,
+    tombstoneKey: activeTombstoneKey,
+  };
+}
+
+export function getScCacheStoreNames() {
+  return {
+    listStoreKey: activeListStoreKey,
+    sessionDbName: activeSessionDbName,
+    tombstoneKey: activeTombstoneKey,
+  };
+}
+
 export function sessionsListCacheKey(q, limit) {
   return String(q == null ? "" : q).trim() + "\0" + String(limit == null ? SC_LIST_DEFAULT_LIMIT : limit);
 }
@@ -52,7 +83,7 @@ export function readSessionsListCache(storage, q, limit) {
   storage = storage || (typeof localStorage !== "undefined" ? localStorage : null);
   if (!storage) return null;
   try {
-    var raw = storage.getItem(SC_LIST_STORE_KEY);
+    var raw = storage.getItem(activeListStoreKey);
     if (!raw) return null;
     var bag = JSON.parse(raw);
     if (!bag || typeof bag !== "object") return null;
@@ -75,7 +106,7 @@ export function writeSessionsListCache(storage, q, limit, sessions, savedAt) {
   try {
     var bag = {};
     try {
-      bag = JSON.parse(storage.getItem(SC_LIST_STORE_KEY) || "{}") || {};
+      bag = JSON.parse(storage.getItem(activeListStoreKey) || "{}") || {};
     } catch (e0) {
       bag = {};
     }
@@ -99,7 +130,7 @@ export function writeSessionsListCache(storage, q, limit, sessions, savedAt) {
           delete bag[x.k];
         });
     }
-    storage.setItem(SC_LIST_STORE_KEY, JSON.stringify(bag));
+    storage.setItem(activeListStoreKey, JSON.stringify(bag));
     return true;
   } catch (e) {
     return false;
@@ -110,7 +141,7 @@ export function removeSessionFromListCache(storage, sessionNo) {
   storage = storage || (typeof localStorage !== "undefined" ? localStorage : null);
   if (!storage || !sessionNo) return false;
   try {
-    var bag = JSON.parse(storage.getItem(SC_LIST_STORE_KEY) || "{}") || {};
+    var bag = JSON.parse(storage.getItem(activeListStoreKey) || "{}") || {};
     var changed = false;
     Object.keys(bag).forEach(function (k) {
       var hit = bag[k];
@@ -124,7 +155,7 @@ export function removeSessionFromListCache(storage, sessionNo) {
         changed = true;
       }
     });
-    if (changed) storage.setItem(SC_LIST_STORE_KEY, JSON.stringify(bag));
+    if (changed) storage.setItem(activeListStoreKey, JSON.stringify(bag));
     return changed;
   } catch (e) {
     return false;
@@ -135,7 +166,7 @@ export function upsertSessionInListCache(storage, sessionSummary, q, limit) {
   storage = storage || (typeof localStorage !== "undefined" ? localStorage : null);
   if (!storage || !sessionSummary || !sessionSummary.sessionNo) return false;
   try {
-    var bag = JSON.parse(storage.getItem(SC_LIST_STORE_KEY) || "{}") || {};
+    var bag = JSON.parse(storage.getItem(activeListStoreKey) || "{}") || {};
     var key = sessionsListCacheKey(q == null ? "" : q, limit == null ? SC_LIST_DEFAULT_LIMIT : limit);
     var hit = bag[key] || { sessions: [], savedAt: 0 };
     var list = Array.isArray(hit.sessions) ? hit.sessions.slice() : [];
@@ -152,7 +183,7 @@ export function upsertSessionInListCache(storage, sessionSummary, q, limit) {
     hit.sessions = list;
     hit.savedAt = Date.now();
     bag[key] = hit;
-    storage.setItem(SC_LIST_STORE_KEY, JSON.stringify(bag));
+    storage.setItem(activeListStoreKey, JSON.stringify(bag));
     return true;
   } catch (e) {
     return false;
@@ -321,6 +352,7 @@ export function resolveOpenRefresh(opts) {
 
 export var SC_TOMBSTONE_KEY = "productInfo.sc.tombstones.v1";
 export var SC_TOMBSTONE_TTL_MS = 10 * 60 * 1000;
+// activeTombstoneKey declared above with setScCacheStoreNames
 export var SC_CREATED_MERGE_MS = 5 * 60 * 1000;
 
 export function readTombstones(storage, now) {
@@ -328,7 +360,7 @@ export function readTombstones(storage, now) {
   now = now == null ? Date.now() : now;
   if (!storage) return {};
   try {
-    var bag = JSON.parse(storage.getItem(SC_TOMBSTONE_KEY) || "{}") || {};
+    var bag = JSON.parse(storage.getItem(activeTombstoneKey) || "{}") || {};
     var out = {};
     var changed = false;
     Object.keys(bag).forEach(function (k) {
@@ -341,7 +373,7 @@ export function readTombstones(storage, now) {
     });
     if (changed) {
       try {
-        storage.setItem(SC_TOMBSTONE_KEY, JSON.stringify(out));
+        storage.setItem(activeTombstoneKey, JSON.stringify(out));
       } catch (e0) {}
     }
     return out;
@@ -358,7 +390,7 @@ export function addTombstone(storage, sessionNo, now) {
   try {
     var bag = readTombstones(storage, now);
     bag[no] = now;
-    storage.setItem(SC_TOMBSTONE_KEY, JSON.stringify(bag));
+    storage.setItem(activeTombstoneKey, JSON.stringify(bag));
     return true;
   } catch (e) {
     return false;
@@ -542,7 +574,7 @@ function idbReq(req) {
 function openSessionIdb() {
   if (typeof indexedDB === "undefined") return Promise.reject(new Error("no idb"));
   return new Promise(function (resolve, reject) {
-    var req = indexedDB.open(SC_SESSION_DB_NAME, 1);
+    var req = indexedDB.open(activeSessionDbName, 1);
     req.onupgradeneeded = function () {
       var db = req.result;
       if (!db.objectStoreNames.contains(SC_SESSION_STORE)) {
@@ -699,7 +731,6 @@ export function createIdbSessionCache(max) {
   };
 }
 
-var _sessionCache = null;
 export function getSessionPayloadCache() {
   if (_sessionCache) return _sessionCache;
   try {
@@ -767,6 +798,8 @@ var api = {
   SC_TOMBSTONE_TTL_MS: SC_TOMBSTONE_TTL_MS,
   SC_SESSION_LRU_MAX: SC_SESSION_LRU_MAX,
   SC_LIST_DEFAULT_LIMIT: SC_LIST_DEFAULT_LIMIT,
+  setScCacheStoreNames: setScCacheStoreNames,
+  getScCacheStoreNames: getScCacheStoreNames,
   sessionsListCacheKey: sessionsListCacheKey,
   sessionsListFingerprint: sessionsListFingerprint,
   sessionsListChanged: sessionsListChanged,
