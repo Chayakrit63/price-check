@@ -1511,18 +1511,23 @@ var pkSbSyncDirty=false;
       }
     }
     applyCountCacheStores();
+    // Never strip ?soh=/?count=/?backend= until BOTH feature modules are ready —
+    // otherwise the first sync call (before deferred type=module loads) deletes
+    // ?soh=supabase from location.search and waitFeatureMods never sees it.
+    var sohReady=!!(PS&&PS.resolveSohBackend);
+    var countReady=!!(CB&&CB.resolveCountBackend);
+    if(!(sohReady&&countReady)) return;
     // Clean one-shot ?soh= / ?count= / ?backend= override params (keep other qs).
     try{
       var nextSearch=search;
-      if(PS&&PS.stripSohSwitchParams){
+      if(PS.stripSohSwitchParams){
         var a=PS.stripSohSwitchParams(nextSearch);
         if(a&&a.changed) nextSearch=a.search||"";
       }
-      if(CB&&CB.stripCountSwitchParams){
+      if(CB.stripCountSwitchParams){
         var b=CB.stripCountSwitchParams(nextSearch);
         if(b&&b.changed) nextSearch=b.search||"";
       }
-      // Also strip leftover count= if PosSoh loaded first without Count module
       try{
         var p=new URLSearchParams(String(nextSearch||"").replace(/^\?/,""));
         var changed=false;

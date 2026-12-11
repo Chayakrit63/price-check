@@ -515,3 +515,25 @@ test("COUNT_RPC names match migration + HTML wires ?count=", () => {
   assert.equal(normalizeCountLine({ event_id: "x", descr: "d" }).desc, "d");
   assert.equal(normalizeCountSession({ session_no: "SC-261211-001" }).sessionNo, "SC-261211-001");
 });
+
+test("HTML: history.replaceState strips soh/count/backend only after both modules ready", () => {
+  // Regression: first sync resolveFeatureBackends() must NOT strip ?soh=supabase
+  // (or ?count= / ?backend=) before deferred type=module scripts load.
+  assert.match(HTML, /function resolveFeatureBackends\(/);
+  assert.match(HTML, /var sohReady=!!\(PS&&PS\.resolveSohBackend\)/);
+  assert.match(HTML, /var countReady=!!\(CB&&CB\.resolveCountBackend\)/);
+  assert.match(HTML, /if\(!\(sohReady&&countReady\)\) return;/);
+  // replaceState for switch cleanup sits after the both-ready guard
+  var fn = HTML.match(
+    /function resolveFeatureBackends\(\)\{[\s\S]*?\n  \}/
+  );
+  assert.ok(fn && fn[0], "resolveFeatureBackends body found");
+  var body = fn[0];
+  var guardAt = body.indexOf("if(!(sohReady&&countReady)) return;");
+  var replaceAt = body.indexOf("history.replaceState");
+  assert.ok(guardAt >= 0, "both-ready guard present");
+  assert.ok(replaceAt > guardAt, "replaceState only after both-ready guard");
+  assert.match(body, /waitFeatureMods|sohReady&&countReady/);
+  // waitFeatureMods still re-resolves once both modules load
+  assert.match(HTML, /function waitFeatureMods\(\)\{[\s\S]*sohOk&&countOk[\s\S]*resolveFeatureBackends\(\)/);
+});
