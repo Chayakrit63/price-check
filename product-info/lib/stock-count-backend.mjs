@@ -3,7 +3,7 @@
  * Mirrors Apps Script SC actions and RPCs from packing_009_stock_count.
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261211p";
+export var VERSION = "20261212a";
 
 /** Default is Supabase; use ?count=appscript / ?backend=appscript to roll back to Sheet. */
 export var COUNT_BACKEND_DEFAULT = "supabase";
