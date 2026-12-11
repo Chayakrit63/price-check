@@ -39,6 +39,10 @@ Non-packing features (Info catalog, Stock Count, POS SOH / `possohlist`, etc.) s
 | `action=packpresence` | Realtime Presence on channel `pk-presence-{boxNo}` (no DB write) |
 | poll `box` + `packtotals` | Realtime `postgres_changes` on `public.boxes` (totals: all events, client lower/trim match, ~500ms debounce) + **60s** fallback poll |
 
+### POS SOH (Phase 1 / PR A — schema only)
+
+Migration `supabase/migrations/20261211090000_packing_008_pos_soh.sql` adds `pos_soh_counters` / `pos_soh` plus RPCs `get_pos_soh`, `list_pos_soh`, `replace_pos_soh`, `delete_pos_soh` (Apps Script `possoh*` shapes). **Not wired in the web client yet** (still Apps Script); apply in Supabase only after review. RLS: no direct anon table access — RPC execute only.
+
 Realtime starts after a **new** PK number is reserved (`pkReserve`) and again after header-form edits so the totals channel follows a changed From. Presence peers always use `lastSeen=now` (no 30s idle flicker). Events during save/flush are deferred until the write ends.
 
 Config (public publishable key only — never a `service_role` / secret key):
