@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261211m";
+export var VERSION = "20261211n";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -5085,6 +5085,88 @@ export function packingShouldApplyServerBox(serverBox, localRev) {
 }
 
 /**
+ * Skip external get_box/realtime apply while this box's append_pack_ops flush is in-flight.
+ * Flush response itself may still apply (source === "flush").
+ * @param {{flushing?:boolean, flushingBoxNo?: string, boxNo?: string, source?: string}} opts
+ */
+export function packingShouldDeferServerBoxApply(opts) {
+  opts = opts || {};
+  if (!opts.flushing) return false;
+  if (String(opts.source || "") === "flush") return false;
+  var a = String(opts.flushingBoxNo || "")
+    .trim()
+    .toUpperCase();
+  var b = String(opts.boxNo || "")
+    .trim()
+    .toUpperCase();
+  if (!a || !b) return !!opts.flushing;
+  return a === b;
+}
+
+/**
+ * Pending ops safe to overlay onto a server snapshot.
+ * Excludes in-flight / already-acked opIds so we never double-count
+ * when get_box already includes those ops.
+ * @param {Array} pendingOps
+ * @param {{excludeOpIds?: Object|string[]}|null} [opts]
+ * @returns {Array}
+ */
+export function packingPendingOpsForApply(pendingOps, opts) {
+  opts = opts || {};
+  var exclude = {};
+  var raw = opts.excludeOpIds;
+  if (Array.isArray(raw)) {
+    raw.forEach(function (id) {
+      var k = String(id || "").trim();
+      if (k) exclude[k] = 1;
+    });
+  } else if (raw && typeof raw === "object") {
+    Object.keys(raw).forEach(function (k) {
+      if (raw[k]) exclude[String(k).trim()] = 1;
+    });
+  }
+  return (pendingOps || []).filter(function (op) {
+    if (!op) return false;
+    var id = String(op.opId || "").trim();
+    if (id && exclude[id]) return false;
+    return true;
+  });
+}
+
+/**
+ * After adopting server+pending merge, never drop below the previous local optimistic qty
+ * for the same line key (prevents flush/stale get_box bouncing 14 → 11).
+ * @param {Array} mergedLines
+ * @param {Array} previousLocalLines
+ * @returns {Array}
+ */
+export function packingProtectOptimisticQty(mergedLines, previousLocalLines) {
+  var prevQty = {};
+  (previousLocalLines || []).forEach(function (l) {
+    if (!l) return;
+    var key = packingLineMapKey(l);
+    if (!key || key.charAt(0) === "|") return;
+    var q = Number(l.qty) || 0;
+    if (q > (prevQty[key] || 0)) prevQty[key] = q;
+  });
+  return (mergedLines || []).map(function (l) {
+    if (!l) return l;
+    var key = packingLineMapKey(l);
+    var mq = Number(l.qty) || 0;
+    var pq = prevQty[key] || 0;
+    if (pq > mq) {
+      var out = {};
+      Object.keys(l).forEach(function (k) {
+        out[k] = l[k];
+      });
+      out.qty = pq;
+      return out;
+    }
+    return l;
+  });
+}
+
+/**
  * Positive qty diffs (local − server) as seed delta partials (no opId).
  * Used when a boxNo is first assigned or on first contact with a delta-capable server
  * so in-progress draft lines are not wiped by an empty/partial server box.
@@ -6375,6 +6457,9 @@ if (typeof window !== "undefined") {
     packingLineKey: packingLineKey,
     packingLineMapKey: packingLineMapKey,
     packingShouldApplyServerBox: packingShouldApplyServerBox,
+    packingShouldDeferServerBoxApply: packingShouldDeferServerBoxApply,
+    packingPendingOpsForApply: packingPendingOpsForApply,
+    packingProtectOptimisticQty: packingProtectOptimisticQty,
     packingSeedDeltaPartials: packingSeedDeltaPartials,
     applyPackingOps: applyPackingOps,
     packingStaleVersion: packingStaleVersion,
