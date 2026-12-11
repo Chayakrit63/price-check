@@ -1467,16 +1467,16 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261211l"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261211l"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261211l"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261211l"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261211l"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261211l"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261211l"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261211l"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261211m"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261211m"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261211m"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261211m"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261211m"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261211m"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261211m"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261211m"></script>
 <script>
-var APP_VER="20261211l";
+var APP_VER="20261211m";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -2951,7 +2951,13 @@ function onCat(data){
   $("shot").disabled=false;
   // Smart index is lazy (built on first Check search) — catalog load must not pay for it
   if(SC.smartIndex) SC.smartIndex=null;
-  if(data&&data.counters&&data.counters.length){pkExtractPinStatus(data.counters);pkCounters=pkFilterHiddenCounters(data.counters);if(typeof fillPlaceLists==="function") fillPlaceLists();}
+  // Google Sheets catalog counters lack pinned/hidden and miss live Supabase places (e.g. 011).
+  // Never overwrite a successful Supabase load — Refresh catalog must not wipe pins.
+  if(data&&data.counters&&data.counters.length&&!pkCountersFromSupabase){
+    pkExtractPinStatus(data.counters);
+    pkCounters=pkFilterHiddenCounters(data.counters);
+    if(typeof fillPlaceLists==="function") fillPlaceLists();
+  }
   var prev=(/preview=([a-z]+)/.exec(location.search||"")||[])[1];
   if(prev==="result"){
     var hs=lookup("3360374507206")||[unpack(SAMPLE.rows[0])];
@@ -3098,17 +3104,23 @@ var PKKEY="productInfo.pack.v1", PKNAME="productInfo.pack.name", PKSHIP="product
 var INFO={typeCat:"ALL"};
 var PK={drafts:{},cur:""};
 var pkResumeAt=0, pkTouched="", pkSheetOpen=false, pkViewBox=null, pkLabelBox=null, pkBoxes=[], pkServerShip=[], pkFormEdit=false, pkSaving=false, pkSaveAttempt=0, pkSaveAttemptMax=0, pkListQ="", pkSel={}, pkSelMode=false, pkCounters=[];
+/** True after a successful Supabase api=counters load — blocks Google Sheets onCat overwrite. */
+var pkCountersFromSupabase=false;
+var pkCountersLoadInflight=null;
 var PK_BIG_QTY=(window.CatalogCore&&CatalogCore.PK_BIG_QTY)||20;
 var pkUndo=null, pkLastAddSku="", pkLastAddAt=0, pkSaveFail=false;
 var SHIP_PRESETS=["Pullback to Warehouse","Pullback to Office"];
 /** Offline fallback: pinned Packing From names (used when Supabase columns missing). */
 var PK_PINNED_FROM=[
-  "MM HOLIDAY Animation at Fashion Hall Siam Paragon : 060 28 Nov - 6 Dec 2026",
   "Kilian Paris Cocktail & Festive Pop-up : 054 at Thara Hall, ICONSIAM (4-11 Dec 26)",
-  "PRESTIGE PRODUCTS : 001"
+  "MM Animation at Central Chidlom : 011 (12-23 Dec 2026)",
+  "PRESTIGE PRODUCTS : 001 WHS"
 ];
 /** Offline fallback: closed/hidden counters (used when Supabase columns missing). */
-var PK_CLOSED_FROM=["FM x GD POPUP at Fashion Hall, Siam Paragon 12-22 NOV 2026"];
+var PK_CLOSED_FROM=[
+  "FM x GD POPUP at Fashion Hall, Siam Paragon 12-22 NOV 2026",
+  "MM HOLIDAY Animation at Fashion Hall Siam Paragon : 060 28 Nov - 6 Dec 2026"
+];
 /** Supabase-sourced pinned/hidden (populated by loadCounters when columns present). null = not loaded yet. */
 var pkTablePinned=null, pkTableHidden=null;
 /** Effective pinned names from Supabase table (preferred) or hardcoded fallback. */
@@ -3119,7 +3131,8 @@ function pkEffectiveHidden(){ return pkTableHidden!==null?pkTableHidden:PK_CLOSE
 function pkExtractPinStatus(counters){
   if(!counters||!counters.length) return;
   var hasCols=counters.some(function(c){return c.pinned!==undefined||c.hidden!==undefined;});
-  if(!hasCols){ pkTablePinned=null; pkTableHidden=null; return; }
+  // Google Sheets / legacy rows have no pinned|hidden — never wipe a prior Supabase load.
+  if(!hasCols) return;
   var pinned=counters.filter(function(c){return !!c.pinned;}).sort(function(a,b){
     var pa=a.pin_order!=null?a.pin_order:999999, pb=b.pin_order!=null?b.pin_order:999999;
     if(pa!==pb) return pa-pb;
@@ -4462,15 +4475,34 @@ function stripPlaceListLabelFallback(s){
   var m=/^[A-Za-z0-9][A-Za-z0-9\-]{2,24}\s*·\s*(.+)$/.exec(s);
   return m?m[1].trim():s;
 }
+function pkRefreshCounterPickers(){
+  try{
+    fillPlaceLists();
+    fillSohCtrList();
+    if(typeof pkRefreshFilterCombos==="function") pkRefreshFilterCombos();
+    if(MODE==="pack"&&PKVIEW==="home"&&typeof pkShouldShowCtrGate==="function"&&pkShouldShowCtrGate())
+      pkRenderCtrPicker();
+  }catch(e){}
+}
 function loadCounters(){
-  apiGet({api:"counters"}).then(function(res){
+  if(pkCountersLoadInflight) return pkCountersLoadInflight;
+  pkCountersLoadInflight=apiGet({api:"counters"}).then(function(res){
     if(res&&res.ok&&res.counters&&res.counters.length){
       pkExtractPinStatus(res.counters);
       pkCounters=pkFilterHiddenCounters(res.counters);
-      fillPlaceLists(); fillSohCtrList();
-      if(MODE==="pack"&&PKVIEW==="home"&&pkShouldShowCtrGate()) pkRenderCtrPicker();
+      pkCountersFromSupabase=true;
+      pkRefreshCounterPickers();
     }
-  }).catch(function(){});
+  }).catch(function(){}).then(function(){
+    pkCountersLoadInflight=null;
+  });
+  return pkCountersLoadInflight;
+}
+/** Ensure Supabase counters/pins are loaded before Import SOH / Stock Count / Packing pickers. */
+function pkEnsureCountersLoaded(){
+  if(pkCountersFromSupabase) return;
+  if(typeof pkIsSupabaseBackend==="function"&&!pkIsSupabaseBackend()) return;
+  loadCounters();
 }
 function pkFilterHiddenCounters(counters){
   if(!counters) return [];
@@ -5753,6 +5785,7 @@ function pkSohDelete(counter){
   }).catch(function(){ pkSohRenderList(); toast("ลบจากเครื่องแล้ว","ok"); });
 }
 function pkSohShow(){
+  pkEnsureCountersLoaded();
   fillSohCtrList();
   pkSohRenderImport();
   pkSohRefreshList();
@@ -5775,6 +5808,7 @@ function setTab(t,noShow){
   if($("tab-count")) $("tab-count").classList.toggle("on",MODE==="count");
   document.body.classList.toggle("mode-pack",MODE==="pack");
   document.body.classList.toggle("mode-count",MODE==="count");
+  if(MODE==="pack"||MODE==="count") pkEnsureCountersLoaded();
   hideSug();
   closeSheet(false);
   if(MODE!=="pack"){pkHideSnackbar();pkUpdateBoxBanner();}
@@ -8298,8 +8332,9 @@ function scShow(v){
   show($("sc-home"),SC.view==="home");
   show($("sc-form"),SC.view==="form");
   show($("sc-work"),SC.view==="work");
+  if(SC.view==="home"||SC.view==="form") pkEnsureCountersLoaded();
   if(SC.view==="home"){scStopDeltaPoll();scParkScan(false);show($("scan"),false);try{stopCam();}catch(e){}scRenderDeadQueueBanner();scRefreshList($("sc-q")?$("sc-q").value.trim():"");}
-  else if(SC.view==="form"){scStopDeltaPoll();scParkScan(false);show($("scan"),false);try{stopCam();}catch(e){}scHideBusyRetry();}
+  else if(SC.view==="form"){scStopDeltaPoll();scParkScan(false);show($("scan"),false);try{stopCam();}catch(e){}scHideBusyRetry();pkEnsureScCombos();}
   else {scHideBusyRetry();scWork(SC.work||"count");scStartDeltaPoll();}
 }
 function scWork(w){
