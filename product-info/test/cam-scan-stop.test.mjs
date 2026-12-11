@@ -5,10 +5,28 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createCamController, CamScan, isIosLikeUa } from "../lib/cam-scan.mjs";
+import { readFileSync, statSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  createCamController,
+  CamScan,
+  isIosLikeUa,
+  camStartResTier,
+  html5QrcodeScriptCandidates,
+  HTML5_QRCODE_LOCAL,
+  HTML5_QRCODE_CDN,
+  warmZxingWorker,
+} from "../lib/cam-scan.mjs";
 
-test("CamScan VERSION stays 20261211h", () => {
-  assert.equal(CamScan.VERSION, "20261211h");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const REPO = join(ROOT, "..");
+const PI_HTML = readFileSync(join(ROOT, "index.html"), "utf8");
+const ROOT_HTML = readFileSync(join(REPO, "index.html"), "utf8");
+const WORKER = readFileSync(join(ROOT, "lib/cam-zxing-worker.mjs"), "utf8");
+
+test("CamScan VERSION stays 20261211i", () => {
+  assert.equal(CamScan.VERSION, "20261211i");
 });
 
 test("isIosLikeUa detects iPhone / iPadOS desktop UA", () => {
@@ -16,6 +34,50 @@ test("isIosLikeUa detects iPhone / iPadOS desktop UA", () => {
   assert.equal(isIosLikeUa("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "MacIntel", 5), true);
   assert.equal(isIosLikeUa("Mozilla/5.0 (Linux; Android 14)", "Linux armv8l", 2), false);
   assert.equal(isIosLikeUa("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "MacIntel", 0), false);
+});
+
+test("camStartResTier: iOS starts mid (1080p); Android starts hi (4K)", () => {
+  assert.equal(camStartResTier(true), "mid");
+  assert.equal(camStartResTier(false), "hi");
+  assert.equal(CamScan.camStartResTier(true), "mid");
+});
+
+test("html5-qrcode script candidates: local vendor first, then CDN", () => {
+  var c = html5QrcodeScriptCandidates();
+  assert.equal(c.length, 3);
+  assert.ok(c[0].includes("/vendor/html5-qrcode/html5-qrcode.min.js"));
+  assert.equal(c[1], HTML5_QRCODE_CDN);
+  assert.ok(HTML5_QRCODE_LOCAL.includes("vendor/html5-qrcode"));
+  assert.match(PI_HTML, /src="vendor\/html5-qrcode\/html5-qrcode\.min\.js"/);
+  assert.match(ROOT_HTML, /src="product-info\/vendor\/html5-qrcode\/html5-qrcode\.min\.js"/);
+  assert.match(PI_HTML, /cdn\.jsdelivr\.net\/npm\/html5-qrcode@2\.3\.8/);
+});
+
+test("vendored html5-qrcode + zxing-wasm files exist and are non-empty (3.1.8 / 2.3.8)", () => {
+  var files = [
+    "vendor/html5-qrcode/html5-qrcode.min.js",
+    "vendor/zxing-wasm/es/reader/index.js",
+    "vendor/zxing-wasm/es/share.js",
+    "vendor/zxing-wasm/reader/zxing_reader.wasm",
+  ];
+  files.forEach(function (rel) {
+    var p = join(ROOT, rel);
+    assert.equal(existsSync(p), true, rel);
+    assert.ok(statSync(p).size > 1000, rel + " size");
+  });
+  assert.match(WORKER, /vendor\/zxing-wasm\/es\/reader\/index\.js/);
+  assert.match(WORKER, /vendor\/zxing-wasm\/reader\/zxing_reader\.wasm/);
+  assert.match(WORKER, /zxing-wasm@3\.1\.8/);
+  assert.match(WORKER, /msg\.warm/);
+  assert.match(WORKER, /import\(ZXING_LOCAL\)/);
+});
+
+test("warmZxingWorker never rejects (no Worker in Node)", async () => {
+  // In Node there is no Worker — must resolve null, never throw
+  var r = await warmZxingWorker({ force: true });
+  assert.equal(r, null);
+  var r2 = await CamScan.warmZxingWorker({ force: true });
+  assert.equal(r2, null);
 });
 
 function installDom() {
