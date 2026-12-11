@@ -8,7 +8,7 @@ import {
   packingCounterCheckShortName,
 } from "./catalog-core.mjs";
 
-export var VERSION = "20261211o";
+export var VERSION = "20261211p";
 
 var GRF_COL_HEADERS = [
   "GRF No.",
@@ -382,7 +382,8 @@ export function buildGrfProductGroupSheet(meta, rows) {
     merges: merges,
     formulas: formulas,
     textCells: textCells,
-    cols: [10, 14, 14, 16, 36, 14, 8, 6, 6, 6, 6, 6, 6, 10, 8, 6, 6, 6, 6, 6, 10, 10, 12, 18],
+    cols: [10, 15, 15, 24, 54, 16, 13, 7, 7, 7, 7, 8, 7, 11, 9, 7, 7, 7, 7, 8, 11, 11, 13, 24],
+    sheetKind: "grfProductGroup",
   };
 }
 
@@ -426,6 +427,7 @@ export function buildGrfPackingListSheet(boxes) {
   }
   var sortedBoxes = Object.keys(boxNos).sort();
   var firstSummary0 = -1;
+  var gtRow0 = -1;
   if (sortedBoxes.length) {
     while (aoa[0].length < 16) aoa[0].push("");
     aoa[0][14] = "Row Labels";
@@ -446,7 +448,7 @@ export function buildGrfPackingListSheet(boxes) {
           ")",
       };
     });
-    var gtRow0 = aoa.length;
+    gtRow0 = aoa.length;
     aoa.push([
       "",
       "",
@@ -479,6 +481,12 @@ export function buildGrfPackingListSheet(boxes) {
     formulas: [],
     textCells: textCells,
     cols: [14, 18, 16, 22, 12, 10, 6, 14, 16, 28, 14, 8, 0, 0, 14, 12],
+    sheetKind: "packingList",
+    packingMeta: {
+      lastDataRow0: lastLine0,
+      firstSummaryRow0: firstSummary0,
+      grandTotalRow0: gtRow0,
+    },
   };
 }
 
@@ -535,6 +543,292 @@ export function boxesFromExportRows(rows, cols) {
     .map(function (k) {
       return byNo[k];
     });
+}
+
+var STYLE_RGB = {
+  gray: "D8D8D8",
+  blue: "0000CC",
+  cyan: "CCFFFF",
+  yellow: "FFFF00",
+  green: "74A67B",
+  purple: "C57FBE",
+  red: "FF0000",
+  peach: "FAE2D5",
+  black: "000000",
+};
+
+function thinEdge() {
+  return { style: "thin", color: { rgb: STYLE_RGB.black } };
+}
+
+function bordersAll() {
+  var e = thinEdge();
+  return { top: e, bottom: e, left: e, right: e };
+}
+
+function bordersTopBottom() {
+  var e = thinEdge();
+  return { top: e, bottom: e };
+}
+
+function fillSolid(rgb) {
+  return { patternType: "solid", fgColor: { rgb: rgb } };
+}
+
+function fontStyle(sz, bold, colorRgb, name) {
+  return {
+    name: name || "Calibri",
+    sz: sz,
+    bold: !!bold,
+    color: { rgb: colorRgb },
+  };
+}
+
+function mergeCellStyle(ws, r, c, parts) {
+  var addr = cellRef(r, c);
+  var cell = ws[addr];
+  if (!cell) {
+    cell = { t: "s", v: "" };
+    ws[addr] = cell;
+  }
+  var prev = cell.s || {};
+  cell.s = {
+    fill: parts.fill != null ? parts.fill : prev.fill,
+    font: parts.font ? Object.assign({}, prev.font || {}, parts.font) : prev.font,
+    alignment: parts.alignment
+      ? Object.assign({}, prev.alignment || {}, parts.alignment)
+      : prev.alignment,
+    border: parts.border ? Object.assign({}, prev.border || {}, parts.border) : prev.border,
+  };
+  if (parts.numFmt) cell.z = parts.numFmt;
+}
+
+function rangeStyle(ws, r0, c0, r1, c1, parts) {
+  for (var r = r0; r <= r1; r++) {
+    for (var c = c0; c <= c1; c++) {
+      mergeCellStyle(ws, r, c, parts);
+    }
+  }
+}
+
+function setRowHeights(ws, lastRow0, headerRow0) {
+  var rows = [];
+  for (var r = 0; r <= lastRow0; r++) {
+    rows[r] = { hpt: r === headerRow0 ? 22 : 18 };
+  }
+  ws["!rows"] = rows;
+}
+
+/** Apply template styles to one GRF Product Group worksheet (xlsx-js-style `.s`). */
+export function applyGrfProductGroupSheetStyles(ws, sheet) {
+  if (!ws || !sheet) return;
+  var aoa = sheet.aoa || [];
+  var lastRow0 = Math.max(0, aoa.length - 1);
+  var dataStart0 = 8;
+  var lastData0 = lastRow0;
+
+  if (sheet.cols && sheet.cols.length) {
+    ws["!cols"] = sheet.cols.map(function (w) {
+      return w ? { wch: w } : { wch: 10 };
+    });
+  }
+  setRowHeights(ws, lastRow0, 7);
+
+  var titleFont = fontStyle(14, true, STYLE_RGB.blue);
+  var titleFill = fillSolid(STYLE_RGB.gray);
+  mergeCellStyle(ws, 0, 0, {
+    fill: titleFill,
+    font: titleFont,
+    alignment: { horizontal: "left", vertical: "center" },
+  });
+  rangeStyle(ws, 0, 1, 0, 12, {
+    fill: titleFill,
+    font: titleFont,
+    alignment: { horizontal: "center", vertical: "center" },
+  });
+
+  var lbl13 = {
+    font: fontStyle(13, true, STYLE_RGB.black),
+    alignment: { horizontal: "left", vertical: "center" },
+  };
+  mergeCellStyle(ws, 2, 0, lbl13);
+  mergeCellStyle(ws, 2, 2, lbl13);
+  mergeCellStyle(ws, 3, 0, lbl13);
+  mergeCellStyle(ws, 4, 0, lbl13);
+  mergeCellStyle(ws, 5, 0, lbl13);
+
+  rangeStyle(ws, 3, 2, 3, 4, {
+    font: fontStyle(14, true, STYLE_RGB.black),
+    alignment: { horizontal: "left", vertical: "center" },
+    border: bordersTopBottom(),
+  });
+  rangeStyle(ws, 4, 2, 4, 4, {
+    font: fontStyle(13, true, STYLE_RGB.black),
+    alignment: { horizontal: "left", vertical: "center" },
+    border: bordersTopBottom(),
+  });
+
+  rangeStyle(ws, 5, 2, 5, 4, {
+    font: fontStyle(12, true, STYLE_RGB.red),
+    alignment: { horizontal: "left", vertical: "center" },
+    border: { bottom: thinEdge() },
+  });
+
+  var bannerBlock = {
+    font: fontStyle(12, true, STYLE_RGB.black),
+    alignment: { horizontal: "center", vertical: "center", wrapText: true },
+    border: bordersAll(),
+  };
+  rangeStyle(ws, 5, 7, 5, 14, Object.assign({}, bannerBlock, { fill: fillSolid(STYLE_RGB.yellow) }));
+  rangeStyle(ws, 5, 15, 5, 22, Object.assign({}, bannerBlock, {
+    fill: fillSolid(STYLE_RGB.green),
+    font: fontStyle(11, true, STYLE_RGB.black),
+  }));
+
+  var jEdge = thinEdge();
+  for (var sc = 7; sc <= 11; sc++) {
+    var stockBorder = {};
+    if (sc === 7) stockBorder.left = jEdge;
+    if (sc === 9 || sc === 11) stockBorder.right = jEdge;
+    mergeCellStyle(ws, 6, sc, {
+      fill: fillSolid(STYLE_RGB.cyan),
+      font: fontStyle(13, true, STYLE_RGB.red),
+      alignment: { horizontal: "center", vertical: "center" },
+      border: stockBorder,
+    });
+  }
+
+  mergeCellStyle(ws, 6, 6, {
+    font: fontStyle(12, true, STYLE_RGB.blue),
+    alignment: { horizontal: "center", vertical: "center" },
+    numFmt: "#,##0",
+  });
+
+  var hdrBase = {
+    font: fontStyle(12, true, STYLE_RGB.blue),
+    alignment: { horizontal: "center", vertical: "center", wrapText: true },
+    border: bordersAll(),
+  };
+  rangeStyle(ws, 7, 0, 7, 6, Object.assign({}, hdrBase, { fill: fillSolid(STYLE_RGB.gray) }));
+  mergeCellStyle(ws, 7, 23, Object.assign({}, hdrBase, { fill: fillSolid(STYLE_RGB.gray) }));
+  rangeStyle(ws, 7, 7, 7, 13, Object.assign({}, hdrBase, { fill: fillSolid(STYLE_RGB.cyan) }));
+  mergeCellStyle(ws, 7, 14, {
+    fill: fillSolid(STYLE_RGB.purple),
+    font: fontStyle(11, true, STYLE_RGB.black),
+    alignment: { horizontal: "center", vertical: "center", wrapText: true },
+    border: bordersAll(),
+  });
+  rangeStyle(ws, 7, 15, 7, 21, Object.assign({}, hdrBase, { fill: fillSolid(STYLE_RGB.cyan) }));
+  mergeCellStyle(ws, 7, 22, {
+    fill: fillSolid(STYLE_RGB.purple),
+    font: fontStyle(11, true, STYLE_RGB.black),
+    alignment: { horizontal: "center", vertical: "center", wrapText: true },
+    border: bordersAll(),
+  });
+
+  var dataBorder = bordersAll();
+  for (var dr = dataStart0; dr <= lastData0; dr++) {
+    for (var dc = 0; dc <= 23; dc++) {
+      var align = { horizontal: "center", vertical: "center" };
+      var fsize = 10;
+      var fcolor = STYLE_RGB.black;
+      var numFmt;
+      if (dc === 0 || dc === 1 || dc === 3 || dc === 5) {
+        fsize = 11;
+      } else if (dc === 2 || dc === 4) {
+        fsize = 11;
+        align.horizontal = "left";
+      } else if (dc === 6) {
+        fsize = 11;
+        numFmt = "#,##0";
+      } else if (dc >= 7 && dc <= 22) {
+        numFmt = "#,##0";
+      } else if (dc === 23) {
+        fsize = 11;
+        fcolor = STYLE_RGB.red;
+      }
+      mergeCellStyle(ws, dr, dc, {
+        font: fontStyle(fsize, false, fcolor),
+        alignment: align,
+        border: dataBorder,
+        numFmt: numFmt,
+      });
+    }
+  }
+}
+
+/** Apply template styles to the Packing list worksheet. */
+export function applyGrfPackingListSheetStyles(ws, sheet) {
+  if (!ws || !sheet) return;
+  var aoa = sheet.aoa || [];
+  var meta = sheet.packingMeta || {};
+  var lastRow0 = Math.max(0, aoa.length - 1);
+  var lastData0 = meta.lastDataRow0 >= 0 ? meta.lastDataRow0 : lastRow0;
+  var gtRow0 = meta.grandTotalRow0;
+
+  if (sheet.cols && sheet.cols.length) {
+    ws["!cols"] = sheet.cols.map(function (w) {
+      return w ? { wch: w } : { wch: 10 };
+    });
+  }
+
+  var hdr = {
+    fill: fillSolid(STYLE_RGB.gray),
+    font: fontStyle(11, true, STYLE_RGB.black),
+    alignment: { horizontal: "center", vertical: "center" },
+    border: bordersAll(),
+  };
+  rangeStyle(ws, 0, 0, 0, 11, hdr);
+  mergeCellStyle(ws, 0, 14, hdr);
+  mergeCellStyle(ws, 0, 15, hdr);
+
+  var dataFrame = {
+    font: fontStyle(11, false, STYLE_RGB.black),
+    border: bordersAll(),
+    alignment: { horizontal: "left", vertical: "center" },
+  };
+  for (var r = 1; r <= lastData0; r++) {
+    for (var c = 0; c <= 11; c++) {
+      var parts = Object.assign({}, dataFrame);
+      if (c === 11) {
+        parts.fill = fillSolid(STYLE_RGB.peach);
+        parts.alignment = { horizontal: "center", vertical: "center" };
+        parts.numFmt = "#,##0";
+      }
+      mergeCellStyle(ws, r, c, parts);
+    }
+  }
+
+  var sumStart = meta.firstSummaryRow0;
+  if (sumStart >= 0) {
+    for (var sr = sumStart; sr <= lastRow0; sr++) {
+      var rowLbl = String((aoa[sr] && aoa[sr][14]) || "");
+      var isGrand = rowLbl === "Grand Total";
+      mergeCellStyle(ws, sr, 14, {
+        font: fontStyle(11, isGrand, STYLE_RGB.black),
+        alignment: { horizontal: "left", vertical: "center" },
+        border: bordersAll(),
+        fill: isGrand ? fillSolid(STYLE_RGB.gray) : undefined,
+      });
+      mergeCellStyle(ws, sr, 15, {
+        font: fontStyle(11, isGrand, STYLE_RGB.black),
+        alignment: { horizontal: "right", vertical: "center" },
+        border: bordersAll(),
+        fill: isGrand ? fillSolid(STYLE_RGB.gray) : undefined,
+        numFmt: "#,##0",
+      });
+    }
+  }
+}
+
+/** Dispatch GRF / Packing list styling onto a SheetJS worksheet. */
+export function applyGrfSheetStyles(ws, sheet) {
+  if (!ws || !sheet) return;
+  if (sheet.sheetKind === "packingList" || sheet.name === "Packing list") {
+    applyGrfPackingListSheetStyles(ws, sheet);
+    return;
+  }
+  applyGrfProductGroupSheetStyles(ws, sheet);
 }
 
 /**
@@ -616,5 +910,8 @@ if (typeof window !== "undefined") {
     grfExportFileName: grfExportFileName,
     boxesFromExportRows: boxesFromExportRows,
     buildGrfExcelData: buildGrfExcelData,
+    applyGrfSheetStyles: applyGrfSheetStyles,
+    applyGrfProductGroupSheetStyles: applyGrfProductGroupSheetStyles,
+    applyGrfPackingListSheetStyles: applyGrfPackingListSheetStyles,
   };
 }

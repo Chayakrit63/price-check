@@ -12,10 +12,43 @@ import {
   grfExportFileName,
   sanitizeGrfSheetName,
   boxesFromExportRows,
+  applyGrfSheetStyles,
 } from "../lib/grf-export.mjs";
 
-test("VERSION lockstep 20261211o", () => {
-  assert.equal(VERSION, "20261211o");
+function encodeCell(r0, c0) {
+  var n = c0 + 1;
+  var s = "";
+  while (n > 0) {
+    var m = (n - 1) % 26;
+    s = String.fromCharCode(65 + m) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s + (r0 + 1);
+}
+
+function aoaToWorksheet(sheet) {
+  var ws = {};
+  (sheet.aoa || []).forEach(function (row, r0) {
+    (row || []).forEach(function (cell, c0) {
+      if (cell === "" || cell === null || cell === undefined) return;
+      if (cell && typeof cell === "object" && cell.f) {
+        ws[encodeCell(r0, c0)] = { t: "n", f: cell.f };
+        return;
+      }
+      var addr = encodeCell(r0, c0);
+      if (typeof cell === "number") ws[addr] = { t: "n", v: cell };
+      else ws[addr] = { t: "s", v: String(cell) };
+    });
+  });
+  return ws;
+}
+
+function fillRgb(cell) {
+  return cell && cell.s && cell.s.fill && cell.s.fill.fgColor && cell.s.fill.fgColor.rgb;
+}
+
+test("VERSION lockstep 20261211p", () => {
+  assert.equal(VERSION, "20261211p");
 });
 
 test("formatGrfDocDateBangkok DD-MMM-YYYY uppercase", () => {
@@ -119,6 +152,88 @@ test("GRF sheet rows 1-8, merges, and formulas", () => {
   var textSku = sheet.textCells.find((t) => t.c === 2);
   assert.equal(textSku.v, "00LEAD");
   assert.equal(sheet.textCells.find((t) => t.c === 3).v, "0012345678901");
+});
+
+test("GRF Product Group sheet xlsx-js-style .s template", () => {
+  var sheet = buildGrfProductGroupSheet(
+    {
+      grfNo: "GRF-99",
+      pullBackFrom: "FM x GD",
+      pullBackBy: "Logistics",
+      docDate: "11-DEC-2026",
+      remarks: "PULL BACK EMPTY TESTER",
+      productGroup: "TESTER",
+    },
+    [
+      {
+        sku: "00LEAD",
+        brand: "X",
+        barcode: "0012345678901",
+        desc: "Lead SKU",
+        group: "TESTER",
+        qty: 10,
+      },
+    ]
+  );
+  var ws = aoaToWorksheet(sheet);
+  applyGrfSheetStyles(ws, sheet);
+
+  assert.equal(fillRgb(ws.A1), "D8D8D8");
+  assert.equal(fillRgb(ws.B1), "D8D8D8");
+  assert.equal(ws.A1.s.font.color.rgb, "0000CC");
+  assert.equal(fillRgb(ws.H6), "FFFF00");
+  assert.equal(ws.H6.s.alignment.wrapText, true);
+  assert.equal(fillRgb(ws.P6), "74A67B");
+  assert.equal(fillRgb(ws.H8), "CCFFFF");
+  assert.equal(fillRgb(ws.O8), "C57FBE");
+  assert.equal(fillRgb(ws.H7), "CCFFFF");
+  assert.equal(ws.H7.s.font.color.rgb, "FF0000");
+
+  assert.ok(ws.H9, "blank input H9 must exist as a styled cell");
+  assert.equal(ws.H9.s.border.top.style, "thin");
+  assert.equal(ws.H9.v, "");
+  assert.ok(ws.M9 && ws.M9.s.border.right.style === "thin");
+  assert.ok(ws.P9 && ws.P9.s.border.left.style === "thin");
+  assert.ok(ws.U9 && ws.U9.s.border.right.style === "thin");
+  assert.equal(ws.X9.s.font.color.rgb, "FF0000");
+  assert.equal(ws.G9.z, "#,##0");
+
+  assert.equal(ws["!rows"][7].hpt, 22);
+  assert.equal(ws["!rows"][8].hpt, 18);
+  assert.equal(ws["!cols"][4].wch, 54);
+});
+
+test("Packing list sheet styles peach Qty + summary grand total", () => {
+  var sheet = buildGrfPackingListSheet([
+    {
+      boxNo: "PK-1",
+      created: "11/12/2026",
+      shipTo: "WH",
+      from: "CTR",
+      packedBy: "U1",
+      status: "Closed",
+      items: [{ sku: "S1", ean: "888", desc: "D2", brand: "B", qty: 5, line: 1 }],
+    },
+  ]);
+  var ws = aoaToWorksheet(sheet);
+  applyGrfSheetStyles(ws, sheet);
+
+  assert.equal(fillRgb(ws.A1), "D8D8D8");
+  assert.equal(fillRgb(ws.O1), "D8D8D8");
+  assert.equal(fillRgb(ws.L2), "FAE2D5");
+  assert.equal(ws.L2.z, "#,##0");
+  assert.equal(ws.L2.s.alignment.horizontal, "center");
+  var sumR = sheet.packingMeta.firstSummaryRow0;
+  assert.equal(ws[encodeCell(sumR, 14)].s.alignment.horizontal, "left");
+  assert.equal(ws[encodeCell(sumR, 15)].s.alignment.horizontal, "right");
+
+  var gtAddr = encodeCell(sheet.packingMeta.grandTotalRow0, 14);
+  var gt = ws[gtAddr];
+  assert.ok(gt);
+  assert.equal(gt.v, "Grand Total");
+  assert.equal(gt.s.font.bold, true);
+  assert.equal(fillRgb(gt), "D8D8D8");
+  assert.equal(fillRgb(ws[encodeCell(sheet.packingMeta.grandTotalRow0, 15)]), "D8D8D8");
 });
 
 test("blank GRF No. and Remarks", () => {
