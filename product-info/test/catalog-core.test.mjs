@@ -175,6 +175,13 @@ import {
   buildPackingDeltaOp,
   packingLineKey,
   packingShouldApplyServerBox,
+  packingShouldDeferServerBoxApply,
+  packingPendingOpsForApply,
+  packingIsStorageQuotaError,
+  packingLocalStorageEvictKeys,
+  packingTrySetLocalStorage,
+  PACKING_LS_CATALOG_KEY_RE,
+  PACKING_LS_DRAFT_PREFIX,
   packingSeedDeltaPartials,
   formatPackingSohLineDetailed,
   packingSohLineInfoDetailed,
@@ -256,7 +263,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261211m");
+  assert.equal(VERSION, "20261211n");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -2695,7 +2702,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261211m");
+  assert.equal(VERSION, "20261211n");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -3178,6 +3185,145 @@ test("packingShouldApplyServerBox: supportsDelta gate + ignore older rev", () =>
   assert.equal(packingShouldApplyServerBox({ supportsDelta: true, rev: 1 }, null), true);
 });
 
+test("in-flight op + concurrent get_box never double-counts (11 stays 11, not 14)", () => {
+  // Server snapshot already includes the +3 flush; pending still holds the same opId.
+  var serverLines = [{ k: "S:A", sku: "A", qty: 14, boxSeq: 1 }]; // was 11, +3 already applied
+  var pending = [
+    buildPackingDeltaOp({
+      opId: "op-inflight-1",
+      deviceId: "phone",
+      boxNo: "PK-261211-005",
+      lineKey: "S:A",
+      sku: "A",
+      deltaQty: 3,
+      boxSeq: 1,
+    }),
+  ];
+  var inflight = { "op-inflight-1": 1 };
+  assert.equal(
+    packingShouldDeferServerBoxApply({
+      flushing: true,
+      flushingBoxNo: "PK-261211-005",
+      boxNo: "PK-261211-005",
+      source: "poll",
+    }),
+    true
+  );
+  assert.equal(
+    packingShouldDeferServerBoxApply({
+      flushing: true,
+      flushingBoxNo: "PK-261211-005",
+      boxNo: "PK-261211-005",
+      source: "flush",
+    }),
+    false
+  );
+  var safePending = packingPendingOpsForApply(pending, { excludeOpIds: inflight });
+  assert.equal(safePending.length, 0);
+  var merged = applyPackingOps(serverLines, safePending, { seenOpIds: inflight });
+  assert.equal(merged.lines.find((l) => l.sku === "A" || l.k === "S:A").qty, 14);
+  // Without the guard we would double-count to 17 — prove the bug shape:
+  var buggy = applyPackingOps(serverLines, pending);
+  assert.equal(buggy.lines.find((l) => l.sku === "A" || l.k === "S:A").qty, 17);
+});
+
+test("stale get_box older rev is ignored (never drops displayed qty)", () => {
+  // Local already at rev 6 / qty 14; late get_box with rev 5 must not apply
+  assert.equal(
+    packingShouldApplyServerBox({ supportsDelta: true, rev: 5 }, 6),
+    false
+  );
+  assert.equal(
+    packingShouldApplyServerBox({ supportsDelta: true, rev: 6 }, 6),
+    true
+  );
+  assert.equal(
+    packingShouldApplyServerBox({ supportsDelta: true, rev: 7 }, 6),
+    true
+  );
+});
+
+test("packingTrySetLocalStorage: quota → evict catalog/stale drafts, keep PKKEY/ops/active mirror", () => {
+  assert.equal(PACKING_LS_DRAFT_PREFIX, "productInfo.pack.draft.");
+  assert.ok(PACKING_LS_CATALOG_KEY_RE.test("productInfo.catalog.v1"));
+  assert.ok(PACKING_LS_CATALOG_KEY_RE.test("priceCheck.cat.v1"));
+  assert.ok(packingIsStorageQuotaError({ name: "QuotaExceededError" }));
+
+  var PKKEY = "productInfo.pack.v1";
+  var PK_OPS_KEY = "productInfo.pack.ops.v1";
+  var activeMirror = "productInfo.pack.draft.PK-261211-005";
+  var keys = packingLocalStorageEvictKeys(
+    [
+      "productInfo.catalog.v1",
+      "priceCheck.cat.v1",
+      "productInfo.pack.draft.OLD",
+      activeMirror,
+      PKKEY,
+      PK_OPS_KEY,
+      "other.stuff",
+    ],
+    { keepKeys: [PKKEY, PK_OPS_KEY], keepMirrorKey: activeMirror }
+  );
+  assert.deepEqual(keys, [
+    "productInfo.catalog.v1",
+    "priceCheck.cat.v1",
+    "productInfo.pack.draft.OLD",
+  ]);
+
+  var store = {
+    data: {
+      "productInfo.catalog.v1": "huge-catalog",
+      "priceCheck.cat.v1": "huge-pc",
+      "productInfo.pack.draft.OLD": "stale",
+      [activeMirror]: "active-draft",
+      [PKKEY]: "old-pk",
+      [PK_OPS_KEY]: "ops",
+      "other.stuff": "keep-me",
+    },
+    throwsLeft: 1,
+    get length() {
+      return Object.keys(this.data).length;
+    },
+    key(i) {
+      return Object.keys(this.data)[i];
+    },
+    getItem(k) {
+      return Object.prototype.hasOwnProperty.call(this.data, k) ? this.data[k] : null;
+    },
+    setItem(k, v) {
+      if (this.throwsLeft > 0) {
+        this.throwsLeft -= 1;
+        var err = new Error("The quota has been exceeded.");
+        err.name = "QuotaExceededError";
+        err.code = 22;
+        throw err;
+      }
+      this.data[k] = String(v);
+    },
+    removeItem(k) {
+      delete this.data[k];
+    },
+  };
+
+  var res = packingTrySetLocalStorage(store, PKKEY, "new-pk-payload", {
+    keepKeys: [PKKEY, PK_OPS_KEY, activeMirror],
+    keepMirrorKey: activeMirror,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.retried, true);
+  assert.ok(res.evicted.indexOf("productInfo.catalog.v1") >= 0);
+  assert.ok(res.evicted.indexOf("productInfo.pack.draft.OLD") >= 0);
+  assert.equal(res.evicted.indexOf(activeMirror), -1);
+  assert.equal(res.evicted.indexOf(PKKEY), -1);
+  assert.equal(res.evicted.indexOf(PK_OPS_KEY), -1);
+  assert.equal(store.data[PKKEY], "new-pk-payload");
+  assert.equal(store.data[PK_OPS_KEY], "ops");
+  assert.equal(store.data[activeMirror], "active-draft");
+  assert.equal(store.data["other.stuff"], "keep-me");
+  assert.equal(store.data["productInfo.catalog.v1"], undefined);
+  assert.equal(store.data["productInfo.pack.draft.OLD"], undefined);
+});
+
 test("packingLineKey: prefer k; N: strips whitespace like index.html norm", () => {
   assert.equal(packingLineKey({ k: "S:ABC" }), "S:ABC");
   assert.equal(packingLineKey({ sku: "h0d701" }), "S:H0D701");
@@ -3320,7 +3466,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261211m");
+  assert.equal(VERSION, "20261211n");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
