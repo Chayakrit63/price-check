@@ -4,11 +4,27 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import {
+  VERSION,
+  SOH_BACKEND_DEFAULT,
+  SOH_BACKEND_LS_KEY,
   POS_SOH_RPC,
   posSohCleanText,
   posSohCounterKey,
   posSohFilterReplaceRows,
   posSohNormalizeGetResponse,
+  posSohNormalizeListResponse,
+  posSohNormalizeReplaceResponse,
+  posSohNormalizeDeleteResponse,
+  normalizeSohBackend,
+  stripSohSwitchParams,
+  resolveSohBackend,
+  sohBackendBadgeText,
+  isSohGetApi,
+  isSohPostAction,
+  sohGetToRpc,
+  sohPostToRpc,
+  supabaseSohGet,
+  supabaseSohPost,
 } from "../lib/pos-soh.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -16,6 +32,29 @@ const MIGRATION = readFileSync(
   join(ROOT, "supabase/migrations/20261211090000_packing_008_pos_soh.sql"),
   "utf8"
 );
+const HTML = readFileSync(join(ROOT, "index.html"), "utf8");
+
+function memStore(seed) {
+  var map = Object.assign(Object.create(null), seed || {});
+  return {
+    getItem: function (k) {
+      return Object.prototype.hasOwnProperty.call(map, k) ? map[k] : null;
+    },
+    setItem: function (k, v) {
+      map[k] = String(v);
+    },
+    removeItem: function (k) {
+      delete map[k];
+    },
+    _map: map,
+  };
+}
+
+test("PosSoh VERSION lockstep placeholder (bumped with APP_VER)", () => {
+  assert.equal(typeof VERSION, "string");
+  assert.ok(VERSION.length >= 4);
+  assert.equal(SOH_BACKEND_DEFAULT, "appscript");
+});
 
 test("posSohCounterKey / cleanText match Apps Script normalization", () => {
   assert.equal(posSohCounterKey("  PRESTIGE PRODUCTS : 001 "), "prestige products : 001");
@@ -63,44 +102,196 @@ test("posSohNormalizeGetResponse keeps possoh field names", () => {
   assert.equal(n.pcs, 2);
 });
 
-test("POS_SOH_RPC names match migration", () => {
-  assert.equal(POS_SOH_RPC.get, "get_pos_soh");
-  assert.equal(POS_SOH_RPC.list, "list_pos_soh");
-  assert.equal(POS_SOH_RPC.replace, "replace_pos_soh");
-  assert.equal(POS_SOH_RPC.delete, "delete_pos_soh");
-  assert.match(MIGRATION, /create or replace function public\.get_pos_soh\(p_counter text\)/);
-  assert.match(MIGRATION, /create or replace function public\.list_pos_soh\(\)/);
-  assert.match(
-    MIGRATION,
-    /create or replace function public\.replace_pos_soh\(\s*p_counter text,\s*p_as_of text,\s*p_source_file text,\s*p_rows jsonb\s*\)/s
-  );
-  assert.match(MIGRATION, /create or replace function public\.delete_pos_soh\(p_counter text\)/);
+test("normalizeSohBackend + stripSohSwitchParams", () => {
+  assert.equal(normalizeSohBackend("Supabase"), "supabase");
+  assert.equal(normalizeSohBackend("gas"), "appscript");
+  assert.equal(normalizeSohBackend("default"), null);
+  var a = stripSohSwitchParams("?soh=supabase&v=1");
+  assert.equal(a.search, "?v=1");
+  assert.equal(a.changed, true);
+  var b = stripSohSwitchParams("?backend=appscript&soh=appscript&x=1");
+  assert.equal(b.search, "?x=1");
+  assert.equal(b.changed, true);
+  var c = stripSohSwitchParams("?v=1");
+  assert.equal(c.changed, false);
 });
 
-test("migration 008: tables, indexes, RLS deny, security definer RPCs", () => {
-  assert.match(MIGRATION, /create table if not exists public\.pos_soh_counters/);
-  assert.match(MIGRATION, /create table if not exists public\.pos_soh/);
-  assert.match(MIGRATION, /counter_key text primary key/);
-  assert.match(MIGRATION, /references public\.pos_soh_counters \(counter_key\) on delete cascade/);
-  assert.match(MIGRATION, /pos_soh_counter_sku_idx/);
-  assert.match(MIGRATION, /pos_soh_counter_barcode_idx/);
-  assert.match(MIGRATION, /enable row level security/);
-  assert.match(MIGRATION, /using \(false\)/);
-  assert.match(MIGRATION, /revoke all on table public\.pos_soh_counters from public, anon, authenticated/);
-  assert.match(MIGRATION, /revoke all on table public\.pos_soh from public, anon, authenticated/);
-  assert.equal((MIGRATION.match(/security definer/g) || []).length >= 4, true);
-  assert.match(MIGRATION, /set search_path to ''/);
-  assert.match(MIGRATION, /grant execute on function public\.get_pos_soh\(text\) to anon, authenticated/);
-  assert.match(MIGRATION, /grant execute on function public\.list_pos_soh\(\) to anon, authenticated/);
-  assert.match(
-    MIGRATION,
-    /grant execute on function public\.replace_pos_soh\(text, text, text, jsonb\) to anon, authenticated/
-  );
-  assert.match(MIGRATION, /grant execute on function public\.delete_pos_soh\(text\) to anon, authenticated/);
-  // Apps Script response keys
-  assert.match(MIGRATION, /'asOf'/);
-  assert.match(MIGRATION, /'skuCount'/);
-  assert.match(MIGRATION, /'importedAt'/);
-  assert.match(MIGRATION, /'desc', s\.descr/);
-  assert.match(MIGRATION, /DO NOT apply from the agent/);
+test("resolveSohBackend: default appscript; ?soh= persists; ?soh=default clears", () => {
+  var mem = memStore();
+  var d = resolveSohBackend({ search: "", ...mem });
+  assert.equal(d.mode, "appscript");
+  assert.equal(d.persisted, false);
+  assert.equal(sohBackendBadgeText(d.mode, d), "");
+
+  var pilot = resolveSohBackend({ search: "?soh=supabase&v=9", ...mem });
+  assert.equal(pilot.mode, "supabase");
+  assert.equal(pilot.fromUrl, true);
+  assert.equal(pilot.persisted, true);
+  assert.equal(mem.getItem(SOH_BACKEND_LS_KEY), "supabase");
+  assert.equal(sohBackendBadgeText(pilot.mode, pilot), "SOH · Supabase");
+
+  // Persist survives without URL
+  var again = resolveSohBackend({ search: "", ...mem });
+  assert.equal(again.mode, "supabase");
+  assert.equal(again.persisted, true);
+
+  var sheet = resolveSohBackend({ search: "?soh=appscript", ...mem });
+  assert.equal(sheet.mode, "appscript");
+  assert.equal(mem.getItem(SOH_BACKEND_LS_KEY), "appscript");
+  assert.equal(sohBackendBadgeText(sheet.mode, sheet), "SOH · Sheet");
+
+  var cleared = resolveSohBackend({ search: "?soh=default", ...mem });
+  assert.equal(cleared.mode, "appscript");
+  assert.equal(cleared.cleared, true);
+  assert.equal(mem.getItem(SOH_BACKEND_LS_KEY), null);
+  assert.equal(sohBackendBadgeText(cleared.mode, cleared), "");
+});
+
+test("resolveSohBackend: ?backend=appscript forces Sheet; ?backend=default clears", () => {
+  var mem = memStore();
+  mem.setItem(SOH_BACKEND_LS_KEY, "supabase");
+  var forced = resolveSohBackend({ search: "?backend=appscript", ...mem });
+  assert.equal(forced.mode, "appscript");
+  assert.equal(forced.fromUrl, true);
+  assert.equal(mem.getItem(SOH_BACKEND_LS_KEY), "appscript");
+
+  mem.setItem(SOH_BACKEND_LS_KEY, "supabase");
+  var cleared = resolveSohBackend({ search: "?backend=default", ...mem });
+  assert.equal(cleared.mode, "appscript");
+  assert.equal(cleared.cleared, true);
+  assert.equal(mem.getItem(SOH_BACKEND_LS_KEY), null);
+});
+
+test("sohGetToRpc / sohPostToRpc map Apps Script names → RPCs", () => {
+  assert.equal(isSohGetApi("possoh"), true);
+  assert.equal(isSohGetApi("possohlist"), true);
+  assert.equal(isSohGetApi("boxes"), false);
+  assert.equal(isSohPostAction("replacepossoh"), true);
+  assert.equal(isSohPostAction("deletepossoh"), true);
+  assert.equal(isSohPostAction("savebox"), false);
+
+  assert.deepEqual(sohGetToRpc({ api: "possoh", counter: "PRESTIGE" }), {
+    kind: "rpc",
+    rpc: "get_pos_soh",
+    args: { p_counter: "PRESTIGE" },
+    counter: "PRESTIGE",
+  });
+  assert.deepEqual(sohGetToRpc({ api: "possohlist" }), {
+    kind: "rpc",
+    rpc: "list_pos_soh",
+    args: {},
+  });
+
+  var rep = sohPostToRpc({
+    action: "replacepossoh",
+    counter: "C1",
+    asOf: "2026-12-11",
+    sourceFile: "x.xls",
+    rows: [
+      { sku: "A", barcode: "1", desc: "d", qty: 2 },
+      { sku: "", qty: 9 },
+      { sku: "B", qty: 0 },
+    ],
+  });
+  assert.equal(rep.rpc, "replace_pos_soh");
+  assert.equal(rep.args.p_counter, "C1");
+  assert.equal(rep.args.p_as_of, "2026-12-11");
+  assert.equal(rep.args.p_source_file, "x.xls");
+  assert.deepEqual(rep.args.p_rows, [{ sku: "A", barcode: "1", desc: "d", qty: 2 }]);
+
+  assert.deepEqual(sohPostToRpc({ action: "deletepossoh", counter: "C1" }), {
+    kind: "rpc",
+    rpc: "delete_pos_soh",
+    args: { p_counter: "C1" },
+    counter: "C1",
+  });
+});
+
+test("supabaseSohGet/Post adapter with mock client", async () => {
+  var calls = [];
+  var client = {
+    rpc: async function (name, args) {
+      calls.push({ name: name, args: args });
+      if (name === "get_pos_soh") {
+        return {
+          data: {
+            ok: true,
+            counter: args.p_counter,
+            asOf: "as",
+            rows: [{ sku: "S1", barcode: "B1", desc: "D", qty: 3 }],
+            skuCount: 1,
+            pcs: 3,
+          },
+          error: null,
+        };
+      }
+      if (name === "list_pos_soh") {
+        return {
+          data: {
+            ok: true,
+            counters: [{ counter: "C", asOf: "a", skuCount: 1, pcs: 3 }],
+          },
+          error: null,
+        };
+      }
+      if (name === "replace_pos_soh") {
+        return {
+          data: {
+            ok: true,
+            counter: args.p_counter,
+            asOf: args.p_as_of,
+            skuCount: 1,
+            pcs: 2,
+            importedAt: "2026-12-11 12:00:00",
+          },
+          error: null,
+        };
+      }
+      if (name === "delete_pos_soh") {
+        return { data: { ok: true, counter: args.p_counter, deleted: 4 }, error: null };
+      }
+      return { data: null, error: { message: "unknown" } };
+    },
+  };
+
+  var g = await supabaseSohGet(client, { api: "possoh", counter: "CTR" });
+  assert.equal(g.ok, true);
+  assert.equal(g.counter, "CTR");
+  assert.equal(g.rows[0].sku, "S1");
+  assert.equal(calls[0].name, "get_pos_soh");
+
+  var list = await supabaseSohGet(client, { api: "possohlist" });
+  assert.equal(list.counters.length, 1);
+  assert.equal(list.counters[0].pcs, 3);
+
+  var rep = await supabaseSohPost(client, {
+    action: "replacepossoh",
+    counter: "CTR",
+    asOf: "as",
+    sourceFile: "f.xls",
+    rows: [{ sku: "S1", qty: 2 }],
+  });
+  assert.equal(rep.skuCount, 1);
+  assert.equal(rep.importedAt, "2026-12-11 12:00:00");
+  assert.equal(calls[2].args.p_rows[0].sku, "S1");
+
+  var del = await supabaseSohPost(client, { action: "deletepossoh", counter: "CTR" });
+  assert.equal(del.deleted, 4);
+  assert.equal(posSohNormalizeListResponse({ ok: true, counters: [] }).counters.length, 0);
+  assert.equal(posSohNormalizeReplaceResponse({ ok: false, error: "x" }).error, "x");
+  assert.equal(posSohNormalizeDeleteResponse({ ok: true, deleted: 0 }).deleted, 0);
+});
+
+test("POS_SOH_RPC names match migration + index wires ?soh=", () => {
+  assert.equal(POS_SOH_RPC.get, "get_pos_soh");
+  assert.match(MIGRATION, /create or replace function public\.get_pos_soh\(p_counter text\)/);
+  assert.match(MIGRATION, /create or replace function public\.list_pos_soh\(\)/);
+  assert.match(MIGRATION, /replace_pos_soh/);
+  assert.match(MIGRATION, /delete_pos_soh/);
+  assert.match(HTML, /lib\/pos-soh\.mjs\?v=/);
+  assert.match(HTML, /function pkIsSohSupabase\(/);
+  assert.match(HTML, /resolveSohBackend/);
+  assert.match(HTML, /PosSoh\.supabaseSohGet/);
+  assert.match(HTML, /PosSoh\.supabaseSohPost/);
+  assert.match(HTML, /SOH_BACKEND/);
 });

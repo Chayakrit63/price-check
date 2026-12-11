@@ -1370,13 +1370,14 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261211e"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261211e"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261211e"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261211e"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261211e"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261211f"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261211f"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261211f"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261211f"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261211f"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261211f"></script>
 <script>
-var APP_VER="20261211e";
+var APP_VER="20261211f";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -1415,10 +1416,14 @@ function pkStaleCoreHtml(btnId){
 }
 var API="https://script.google.com/macros/s/AKfycbwk305ikcfnVjLh4JbCRdgKUZI2W5FDYt0rxt1aQqF0IhrQgtLKO_3Ggg5gXePFEg/exec";
 /* Packing backend locked to Supabase. Ignore ?backend= and stored pk_backend (self-heal).
-   Keep in sync with lib/packing-backend.mjs resolvePackBackend. Apps Script still used for
-   non-packing features (Info / SOH / Stock Count / possohlist). */
+   Keep in sync with lib/packing-backend.mjs resolvePackBackend.
+   POS SOH uses a separate ?soh= switch (default appscript) — see lib/pos-soh.mjs resolveSohBackend.
+   ?backend=appscript still forces SOH to Sheet; ?backend=default clears SOH override. */
 var PACK_BACKEND_DEFAULT="supabase";
 var PACK_BACKEND=PACK_BACKEND_DEFAULT;
+var SOH_BACKEND_DEFAULT="appscript";
+var SOH_BACKEND=SOH_BACKEND_DEFAULT;
+var SOH_BACKEND_META={fromUrl:false,persisted:false};
 var pkSbClient=null;
 var pkSbReady=null;
 var pkSbRealtime=null;
@@ -1427,16 +1432,65 @@ var pkSbPeersBoxNo="";
 var pkSbSyncDirty=false;
 (function pkInitBackendFlag(){
   var KEY="pk_backend";
-  // Always clear any stored override so phones stuck in Sheet mode self-heal.
+  // Always clear any stored packing override so phones stuck in Sheet mode self-heal.
   try{localStorage.removeItem(KEY);}catch(e){}
-  // Ignore ?backend=appscript and any previous localStorage value — packing is supabase-only.
   PACK_BACKEND="supabase";
+
+  function resolveSoh(){
+    var PS=window.PosSoh;
+    if(!PS||!PS.resolveSohBackend){
+      SOH_BACKEND=SOH_BACKEND_DEFAULT;
+      SOH_BACKEND_META={fromUrl:false,persisted:false};
+      return;
+    }
+    var store={
+      getItem:function(k){try{return localStorage.getItem(k);}catch(e){return null;}},
+      setItem:function(k,v){try{localStorage.setItem(k,v);}catch(e){}},
+      removeItem:function(k){try{localStorage.removeItem(k);}catch(e){}}
+    };
+    var r=PS.resolveSohBackend({search:location.search,getItem:store.getItem,setItem:store.setItem,removeItem:store.removeItem});
+    SOH_BACKEND=r.mode||SOH_BACKEND_DEFAULT;
+    SOH_BACKEND_META={fromUrl:!!r.fromUrl,persisted:!!r.persisted};
+    // Clean one-shot ?soh= / ?backend= override params from the address bar (keep other qs).
+    try{
+      var cleaned=PS.stripSohSwitchParams(location.search);
+      if(cleaned&&cleaned.changed){
+        var next=location.pathname+(cleaned.search||"")+(location.hash||"");
+        history.replaceState(null,"",next);
+      }
+    }catch(e2){}
+  }
+  resolveSoh();
+  // PosSoh module may load after this IIFE — re-resolve once when ready.
+  var tries=0;
+  (function waitPosSoh(){
+    if(window.PosSoh&&window.PosSoh.resolveSohBackend){
+      resolveSoh();
+      paintChrome();
+      return;
+    }
+    if(++tries<40) setTimeout(waitPosSoh,25);
+  })();
+
   function paintBadge(){
     var el=$("pk-backend-badge"); if(!el) return;
-    // Sheet fallback badge retired — packing never leaves supabase.
-    el.textContent="";el.classList.remove("show");
-    var meta=$("top-meta");
-    if(meta) meta.classList.toggle("has-badge", false);
+    var txt="";
+    if(window.PosSoh&&PosSoh.sohBackendBadgeText){
+      txt=PosSoh.sohBackendBadgeText(SOH_BACKEND, SOH_BACKEND_META)||"";
+    }else if(SOH_BACKEND==="supabase"){
+      txt="SOH · Supabase";
+    }
+    if(txt){
+      el.textContent=txt;
+      el.classList.add("show");
+      var meta=$("top-meta");
+      if(meta) meta.classList.add("has-badge");
+    }else{
+      el.textContent="";
+      el.classList.remove("show");
+      var meta2=$("top-meta");
+      if(meta2) meta2.classList.remove("has-badge");
+    }
   }
   function paintVerLabel(){
     var el=$("app-ver-label"); if(!el) return;
@@ -1447,6 +1501,7 @@ var pkSbSyncDirty=false;
   else paintChrome();
 })();
 function pkIsSupabaseBackend(){return PACK_BACKEND==="supabase";}
+function pkIsSohSupabase(){return SOH_BACKEND==="supabase";}
 var PI_THEME_KEY="pi_theme";
 function piThemeIsDark(){
   return document.documentElement.getAttribute("data-theme")==="dark";
@@ -3618,6 +3673,11 @@ function apiGet(params, extra){
       return withTimeout(PB.supabasePackingGet(client, params),25000);
     });
   }
+  if(pkIsSohSupabase()&&window.PosSoh&&PosSoh.isSohGetApi&&PosSoh.isSohGetApi(params.api)){
+    return pkEnsureSupabase().then(function(client){
+      return withTimeout(PosSoh.supabaseSohGet(client, params),25000);
+    });
+  }
   var qs=Object.keys(params).map(function(k){return encodeURIComponent(k)+"="+encodeURIComponent(params[k]==null?"":params[k]);}).join("&");
   var url=API+"?"+qs;
   return withTimeout(fetch(url,{cache:"no-store",redirect:"follow"}).then(function(r){if(!r.ok) throw new Error("http "+r.status);return r.json();}),25000)
@@ -3636,6 +3696,11 @@ function apiPost(body, opts){
     return pkEnsureSupabase().then(function(client){
       var PB=window.PackingBackend;
       return withTimeout(PB.supabasePackingPost(client, body),ms);
+    });
+  }
+  if(pkIsSohSupabase()&&window.PosSoh&&PosSoh.isSohPostAction&&PosSoh.isSohPostAction(body&&body.action)){
+    return pkEnsureSupabase().then(function(client){
+      return withTimeout(PosSoh.supabaseSohPost(client, body),ms);
     });
   }
   return withTimeout(fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),redirect:"follow",cache:"no-store"})
