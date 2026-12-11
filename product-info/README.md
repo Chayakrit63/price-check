@@ -4,7 +4,7 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261210a`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
+Client version string: **`20261211a`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
 
 ## Camera scan (iOS)
 
@@ -35,7 +35,7 @@ Non-packing features (Info catalog, Stock Count, POS SOH / `possohlist`, etc.) s
 | `action=appendpackops` | RPC `append_pack_ops` (`opId` idempotency unchanged) |
 | `action=cancelbox` | RPC `cancel_box` |
 | `action=deletebox` | RPC `soft_delete_box` |
-| `api=export` / `action=export` | composed via `list_boxes` + `get_box` (same CSV shape) |
+| `api=export` / `action=export` | RPC `export_box_lines` over view `box_export_lines` (same CSV shape; migration in `supabase/migrations/`) |
 | `action=packpresence` | Realtime Presence on channel `pk-presence-{boxNo}` (no DB write) |
 | poll `box` + `packtotals` | Realtime `postgres_changes` on `public.boxes` (totals: all events, client lower/trim match, ~500ms debounce) + **60s** fallback poll |
 

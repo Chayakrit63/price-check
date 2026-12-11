@@ -2,7 +2,7 @@
  * Packing backend adapter: Supabase RPCs + Realtime (locked; Sheet override retired).
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261210a";
+export var VERSION = "20261211a";
 
 /** Packing is always supabase. Kept for API compatibility with older callers. */
 export var PACK_BACKEND_DEFAULT = "supabase";
@@ -62,7 +62,7 @@ export var PACKING_POST_ACTIONS = [
   "export",
 ];
 
-var CSV_COLS = [
+export var CSV_COLS = [
   "BoxNo",
   "Created",
   "Closed",
@@ -132,6 +132,7 @@ export function isPackingPostAction(action) {
 
 /**
  * Map packing GET params → Supabase RPC (or special kind).
+ * Export maps to RPC `export_box_lines` (single round-trip; see supabase/migrations).
  * @returns {{ kind: "rpc"|"export"|"presence", rpc?: string, args?: object }|null}
  */
 export function packingGetToRpc(params) {
@@ -163,7 +164,14 @@ export function packingGetToRpc(params) {
       },
     };
   }
-  if (api === "export") return { kind: "export", nos: parseNosList(params.nos) };
+  if (api === "export") {
+    var getNos = parseNosList(params.nos);
+    return {
+      kind: "rpc",
+      rpc: "export_box_lines",
+      args: { p_nos: getNos.length ? getNos : null },
+    };
+  }
   return null;
 }
 
@@ -265,7 +273,12 @@ export function packingPostToRpc(body) {
     };
   }
   if (action === "export") {
-    return { kind: "export", nos: parseNosList(body.nos) };
+    var postNos = parseNosList(body.nos);
+    return {
+      kind: "rpc",
+      rpc: "export_box_lines",
+      args: { p_nos: postNos.length ? postNos : null },
+    };
   }
   return null;
 }
@@ -308,6 +321,7 @@ export async function invokePackingRpc(client, rpc, args) {
 
 /**
  * Flatten get_box-shaped boxes into export {ok,cols,rows}.
+ * Kept for unit tests / offline composition; live supabase export uses export_box_lines RPC.
  */
 export function boxesToExportPayload(boxes) {
   var rows = [];
@@ -342,33 +356,38 @@ export function boxesToExportPayload(boxes) {
   return { ok: true, cols: CSV_COLS.slice(), rows: rows };
 }
 
-/**
- * Build export via get_box RPCs (and list_boxes when nos empty).
- */
-export async function supabaseExport(client, nos) {
-  var list = Array.isArray(nos) ? nos.filter(Boolean) : [];
-  if (!list.length) {
-    var listed = await invokePackingRpc(client, "list_boxes", { p_q: "", p_lim: 1000 });
-    list = ((listed && listed.boxes) || [])
-      .map(function (b) { return b && b.boxNo; })
-      .filter(Boolean);
-  }
-  var boxes = [];
-  for (var i = 0; i < list.length; i++) {
-    var res = await invokePackingRpc(client, "get_box", { p_no: list[i] });
-    if (res && res.ok && res.box) boxes.push(res.box);
-  }
-  return boxesToExportPayload(boxes);
+/** Ensure export RPC payload has cols/rows arrays (defensive). */
+export function normalizeExportPayload(data) {
+  var d = data && typeof data === "object" ? data : {};
+  return {
+    ok: d.ok !== false,
+    cols: Array.isArray(d.cols) ? d.cols.slice() : CSV_COLS.slice(),
+    rows: Array.isArray(d.rows) ? d.rows : [],
+  };
 }
 
 /**
- * Route a packing GET through Supabase (RPC / export).
+ * Build export via single export_box_lines RPC (no per-box get_box loop).
+ * @param {string[]|null|undefined} nos - box numbers; empty/null = all active boxes
+ */
+export async function supabaseExport(client, nos) {
+  var list = Array.isArray(nos) ? nos.filter(Boolean) : [];
+  var data = await invokePackingRpc(client, "export_box_lines", {
+    p_nos: list.length ? list : null,
+  });
+  return normalizeExportPayload(data);
+}
+
+/**
+ * Route a packing GET through Supabase (RPC).
  */
 export async function supabasePackingGet(client, params) {
   var mapped = packingGetToRpc(params);
   if (!mapped) throw new Error("unsupported packing get");
   if (mapped.kind === "export") return supabaseExport(client, mapped.nos);
-  return invokePackingRpc(client, mapped.rpc, mapped.args);
+  var data = await invokePackingRpc(client, mapped.rpc, mapped.args);
+  if (mapped.rpc === "export_box_lines") return normalizeExportPayload(data);
+  return data;
 }
 
 /**
@@ -382,7 +401,9 @@ export async function supabasePackingPost(client, body) {
     return { ok: true, peers: [], skipped: true, reason: "realtime-presence" };
   }
   if (mapped.kind === "export") return supabaseExport(client, mapped.nos);
-  return invokePackingRpc(client, mapped.rpc, mapped.args);
+  var data = await invokePackingRpc(client, mapped.rpc, mapped.args);
+  if (mapped.rpc === "export_box_lines") return normalizeExportPayload(data);
+  return data;
 }
 
 /**
@@ -643,7 +664,9 @@ var PackingBackend = {
   packingGetToRpc: packingGetToRpc,
   packingPostToRpc: packingPostToRpc,
   invokePackingRpc: invokePackingRpc,
+  CSV_COLS: CSV_COLS,
   boxesToExportPayload: boxesToExportPayload,
+  normalizeExportPayload: normalizeExportPayload,
   supabaseExport: supabaseExport,
   supabasePackingGet: supabasePackingGet,
   supabasePackingPost: supabasePackingPost,
