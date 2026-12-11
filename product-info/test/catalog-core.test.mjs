@@ -76,6 +76,10 @@ import {
   stockCountNetLookup,
   stockCountVoidEvent,
   stockCountParseTsMs,
+  shouldScrollPinAfterScan,
+  shouldScrollCameraIntoViewAfterScan,
+  stockCountDisplayRowsNewestFirst,
+  elementIsOffScreen,
   stockCountFormatLogClock,
   stockCountModeLabel,
   stockCountAnnotateLogLines,
@@ -171,6 +175,13 @@ import {
   buildPackingDeltaOp,
   packingLineKey,
   packingShouldApplyServerBox,
+  packingShouldDeferServerBoxApply,
+  packingPendingOpsForApply,
+  packingIsStorageQuotaError,
+  packingLocalStorageEvictKeys,
+  packingTrySetLocalStorage,
+  PACKING_LS_CATALOG_KEY_RE,
+  PACKING_LS_DRAFT_PREFIX,
   packingSeedDeltaPartials,
   formatPackingSohLineDetailed,
   packingSohLineInfoDetailed,
@@ -848,6 +859,83 @@ test("POS SOH parse: apostrophe strip, qty!=0, header/as-of", () => {
   assert.equal(r.rows[1].sku, "H0D7020000");
 });
 
+test("English POS2U Inventory Summary: Item ID / Quantity Balance (Packing + Stock Count)", () => {
+  var aoa = [
+    ["Inventory Summary : Prestige Products : 001 11/12/2026", "", "", "", "11/12/2026 14:20"],
+    [
+      "Item ID",
+      "Barcode ID",
+      "Item Name",
+      "Quantity Balance",
+      "Cost Price Average",
+      "Total",
+    ],
+    ["'06128I", "'8011003612802", "English Item With Barcode", "4", "10", "40"],
+    ["'BLANKBC", "", "In-stock blank Barcode ID", "7", "2", "14"],
+    ["'ZEROEN", "'999", "Zero skip", "0", "1", "0"],
+    // Loose "code" must not steal Barcode ID as SKU — barcode-only row still needs Item ID
+    ["'ONLYSKU", "'8011003999999", "Still maps Item ID as sku", "1", "5", "5"],
+  ];
+
+  var pack = parsePosInventoryAoa(aoa, "export_inventory_summary_all_en.xlsx");
+  assert.equal(pack.ok, true, pack.error || "pack ok");
+  assert.equal(pack.map.sku, 0, "Item ID → sku");
+  assert.equal(pack.map.barcode, 1, "Barcode ID → barcode (not sku)");
+  assert.equal(pack.map.desc, 2);
+  assert.equal(pack.map.qty, 3, "Quantity Balance → qty");
+  assert.equal(pack.zeroSkipped, 1);
+  assert.equal(pack.skuCount, 3);
+  assert.equal(pack.pcs, 4 + 7 + 1);
+  assert.equal(pack.rows[0].sku, "06128I");
+  assert.equal(pack.rows[0].barcode, "8011003612802");
+  assert.equal(pack.rows[1].sku, "BLANKBC");
+  assert.equal(pack.rows[1].barcode, "");
+  assert.equal(pack.rows[1].qty, 7);
+  assert.ok(
+    pack.rows.every(function (x) {
+      return x.sku && x.sku !== "8011003612802" && x.sku !== "8011003999999";
+    }),
+    "barcodes never stored as sku"
+  );
+
+  var sc = parseStockCountSohAoa(aoa, "export_inventory_summary_all_en.xlsx");
+  assert.equal(sc.ok, true, sc.error || "sc ok");
+  assert.equal(sc.map.sku, 0);
+  assert.equal(sc.map.barcode, 1);
+  assert.equal(sc.map.qty, 3);
+  assert.equal(sc.zeroSkipped, 1);
+  assert.equal(sc.skuCount, 3);
+  assert.equal(sc.pcs, 4 + 7 + 1);
+  assert.equal(sc.rows[1].sku, "BLANKBC");
+  assert.equal(sc.rows[1].barcode, "");
+  assert.equal(sc.rows[1].qty, 7);
+});
+
+test("English POS2U header detection rejects cost/total-only rows; SKU|Barcode|Qty still works", () => {
+  var legacy = parsePosInventoryAoa(
+    [
+      ["SKU", "Barcode", "Item Name", "Qty"],
+      ["'A1", "'111", "Legacy EN", "2"],
+    ],
+    "legacy_sku_qty.csv"
+  );
+  assert.equal(legacy.ok, true);
+  assert.equal(legacy.map.sku, 0);
+  assert.equal(legacy.map.barcode, 1);
+  assert.equal(legacy.rows[0].sku, "A1");
+  assert.equal(legacy.rows[0].qty, 2);
+
+  var noHeader = parsePosInventoryAoa(
+    [
+      ["Cost Price Average", "Total", "Amount"],
+      ["10", "20", "30"],
+    ],
+    "not_inventory.xlsx"
+  );
+  assert.equal(noHeader.ok, false);
+  assert.match(String(noHeader.error || ""), /ไม่พบแถวหัวตาราง/);
+});
+
 test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status", () => {
   var aoa = [
     ["รายงานสินค้าคงคลัง : 30/11/2026", "", "", "", "30/11/2026 13:26"],
@@ -1178,6 +1266,43 @@ test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status"
   assert.ok(stockCountNetLookup(spacedNet, spacedKey));
   var spacedVoid = stockCountVoidEvent(spacedNet[spacedKey], spacedKey, {});
   assert.equal(stockCountNetFromLines(spacedLines.concat([spacedVoid]))[spacedKey].qty, 0);
+
+  // —— Count list display: newest-first + no scroll while camera live ——
+  assert.equal(shouldScrollPinAfterScan({ cameraLive: true, rowOffScreen: true }), false);
+  assert.equal(shouldScrollPinAfterScan({ cameraLive: false, rowOffScreen: true }), true);
+  assert.equal(shouldScrollPinAfterScan({ cameraLive: false, rowOffScreen: false }), false);
+  assert.equal(
+    shouldScrollCameraIntoViewAfterScan({ cameraLive: true, cameraOffScreen: true }),
+    true
+  );
+  assert.equal(
+    shouldScrollCameraIntoViewAfterScan({ cameraLive: true, cameraOffScreen: false }),
+    false
+  );
+  assert.equal(
+    shouldScrollCameraIntoViewAfterScan({ cameraLive: false, cameraOffScreen: true }),
+    false
+  );
+  var disp = stockCountDisplayRowsNewestFirst(
+    [
+      { key: "AAA", sku: "AAA", ts: "11/12/2026 10:00:01" },
+      { key: "BBB", sku: "BBB", ts: "11/12/2026 10:00:05" },
+      { key: "CCC", sku: "CCC", ts: "11/12/2026 10:00:03" },
+    ],
+    "CCC"
+  );
+  assert.equal(disp[0].key, "CCC");
+  assert.equal(disp[1].key, "BBB");
+  assert.equal(disp[2].key, "AAA");
+  var disp2 = stockCountDisplayRowsNewestFirst(
+    [
+      { key: "AAA", sku: "AAA", ts: "11/12/2026 10:00:01" },
+      { key: "BBB", sku: "BBB", ts: "11/12/2026 10:00:05" },
+    ],
+    ""
+  );
+  assert.equal(disp2[0].key, "BBB");
+  assert.equal(elementIsOffScreen(null), false);
 
   // —— Scan log: newest-first, per-event void/edit, filters ——
   assert.ok(stockCountParseTsMs("04/12/2026 14:00:05") > stockCountParseTsMs("04/12/2026 14:00:01"));
@@ -3058,6 +3183,145 @@ test("packingShouldApplyServerBox: supportsDelta gate + ignore older rev", () =>
   assert.equal(packingShouldApplyServerBox({ supportsDelta: true, rev: 6 }, 5), true);
   assert.equal(packingShouldApplyServerBox({ supportsDelta: true }, null), true);
   assert.equal(packingShouldApplyServerBox({ supportsDelta: true, rev: 1 }, null), true);
+});
+
+test("in-flight op + concurrent get_box never double-counts (11 stays 11, not 14)", () => {
+  // Server snapshot already includes the +3 flush; pending still holds the same opId.
+  var serverLines = [{ k: "S:A", sku: "A", qty: 14, boxSeq: 1 }]; // was 11, +3 already applied
+  var pending = [
+    buildPackingDeltaOp({
+      opId: "op-inflight-1",
+      deviceId: "phone",
+      boxNo: "PK-261211-005",
+      lineKey: "S:A",
+      sku: "A",
+      deltaQty: 3,
+      boxSeq: 1,
+    }),
+  ];
+  var inflight = { "op-inflight-1": 1 };
+  assert.equal(
+    packingShouldDeferServerBoxApply({
+      flushing: true,
+      flushingBoxNo: "PK-261211-005",
+      boxNo: "PK-261211-005",
+      source: "poll",
+    }),
+    true
+  );
+  assert.equal(
+    packingShouldDeferServerBoxApply({
+      flushing: true,
+      flushingBoxNo: "PK-261211-005",
+      boxNo: "PK-261211-005",
+      source: "flush",
+    }),
+    false
+  );
+  var safePending = packingPendingOpsForApply(pending, { excludeOpIds: inflight });
+  assert.equal(safePending.length, 0);
+  var merged = applyPackingOps(serverLines, safePending, { seenOpIds: inflight });
+  assert.equal(merged.lines.find((l) => l.sku === "A" || l.k === "S:A").qty, 14);
+  // Without the guard we would double-count to 17 — prove the bug shape:
+  var buggy = applyPackingOps(serverLines, pending);
+  assert.equal(buggy.lines.find((l) => l.sku === "A" || l.k === "S:A").qty, 17);
+});
+
+test("stale get_box older rev is ignored (never drops displayed qty)", () => {
+  // Local already at rev 6 / qty 14; late get_box with rev 5 must not apply
+  assert.equal(
+    packingShouldApplyServerBox({ supportsDelta: true, rev: 5 }, 6),
+    false
+  );
+  assert.equal(
+    packingShouldApplyServerBox({ supportsDelta: true, rev: 6 }, 6),
+    true
+  );
+  assert.equal(
+    packingShouldApplyServerBox({ supportsDelta: true, rev: 7 }, 6),
+    true
+  );
+});
+
+test("packingTrySetLocalStorage: quota → evict catalog/stale drafts, keep PKKEY/ops/active mirror", () => {
+  assert.equal(PACKING_LS_DRAFT_PREFIX, "productInfo.pack.draft.");
+  assert.ok(PACKING_LS_CATALOG_KEY_RE.test("productInfo.catalog.v1"));
+  assert.ok(PACKING_LS_CATALOG_KEY_RE.test("priceCheck.cat.v1"));
+  assert.ok(packingIsStorageQuotaError({ name: "QuotaExceededError" }));
+
+  var PKKEY = "productInfo.pack.v1";
+  var PK_OPS_KEY = "productInfo.pack.ops.v1";
+  var activeMirror = "productInfo.pack.draft.PK-261211-005";
+  var keys = packingLocalStorageEvictKeys(
+    [
+      "productInfo.catalog.v1",
+      "priceCheck.cat.v1",
+      "productInfo.pack.draft.OLD",
+      activeMirror,
+      PKKEY,
+      PK_OPS_KEY,
+      "other.stuff",
+    ],
+    { keepKeys: [PKKEY, PK_OPS_KEY], keepMirrorKey: activeMirror }
+  );
+  assert.deepEqual(keys, [
+    "productInfo.catalog.v1",
+    "priceCheck.cat.v1",
+    "productInfo.pack.draft.OLD",
+  ]);
+
+  var store = {
+    data: {
+      "productInfo.catalog.v1": "huge-catalog",
+      "priceCheck.cat.v1": "huge-pc",
+      "productInfo.pack.draft.OLD": "stale",
+      [activeMirror]: "active-draft",
+      [PKKEY]: "old-pk",
+      [PK_OPS_KEY]: "ops",
+      "other.stuff": "keep-me",
+    },
+    throwsLeft: 1,
+    get length() {
+      return Object.keys(this.data).length;
+    },
+    key(i) {
+      return Object.keys(this.data)[i];
+    },
+    getItem(k) {
+      return Object.prototype.hasOwnProperty.call(this.data, k) ? this.data[k] : null;
+    },
+    setItem(k, v) {
+      if (this.throwsLeft > 0) {
+        this.throwsLeft -= 1;
+        var err = new Error("The quota has been exceeded.");
+        err.name = "QuotaExceededError";
+        err.code = 22;
+        throw err;
+      }
+      this.data[k] = String(v);
+    },
+    removeItem(k) {
+      delete this.data[k];
+    },
+  };
+
+  var res = packingTrySetLocalStorage(store, PKKEY, "new-pk-payload", {
+    keepKeys: [PKKEY, PK_OPS_KEY, activeMirror],
+    keepMirrorKey: activeMirror,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.retried, true);
+  assert.ok(res.evicted.indexOf("productInfo.catalog.v1") >= 0);
+  assert.ok(res.evicted.indexOf("productInfo.pack.draft.OLD") >= 0);
+  assert.equal(res.evicted.indexOf(activeMirror), -1);
+  assert.equal(res.evicted.indexOf(PKKEY), -1);
+  assert.equal(res.evicted.indexOf(PK_OPS_KEY), -1);
+  assert.equal(store.data[PKKEY], "new-pk-payload");
+  assert.equal(store.data[PK_OPS_KEY], "ops");
+  assert.equal(store.data[activeMirror], "active-draft");
+  assert.equal(store.data["other.stuff"], "keep-me");
+  assert.equal(store.data["productInfo.catalog.v1"], undefined);
+  assert.equal(store.data["productInfo.pack.draft.OLD"], undefined);
 });
 
 test("packingLineKey: prefer k; N: strips whitespace like index.html norm", () => {

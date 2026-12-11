@@ -20,6 +20,8 @@ import {
   supabasePackingGet,
   supabasePackingPost,
   boxesToExportPayload,
+  normalizeExportPayload,
+  CSV_COLS,
   normalizeCounterKey,
   totalsEventMatchesCounter,
   presenceStateToPeers,
@@ -28,8 +30,8 @@ import {
 } from "../lib/packing-backend.mjs";
 
 test("packing-backend: defaults and public config", () => {
-  assert.equal(PACK_BACKEND_DEFAULT, "supabase");
   assert.equal(VERSION, "20261211o");
+  assert.equal(PACK_BACKEND_DEFAULT, "supabase");
   assert.equal(PACKING_SUPABASE_FALLBACK_POLL_MS, 60000);
   assert.equal(PACKING_TOTALS_DEBOUNCE_MS, 500);
   assert.equal(SUPABASE_URL, "https://jvuelhfekapjvjroxeby.supabase.co");
@@ -144,8 +146,14 @@ test("packingGetToRpc maps 1:1", () => {
     }
   );
   assert.deepEqual(packingGetToRpc({ api: "export", nos: "A,B" }), {
-    kind: "export",
-    nos: ["A", "B"],
+    kind: "rpc",
+    rpc: "export_box_lines",
+    args: { p_nos: ["A", "B"] },
+  });
+  assert.deepEqual(packingGetToRpc({ api: "export" }), {
+    kind: "rpc",
+    rpc: "export_box_lines",
+    args: { p_nos: null },
   });
   assert.equal(packingGetToRpc({ api: "sessions" }), null);
 });
@@ -224,6 +232,16 @@ test("packingPostToRpc maps 1:1 including STALE save args", () => {
     }
   );
   assert.equal(packingPostToRpc({ action: "packpresence", boxNo: "PK-1" }).kind, "presence");
+  assert.deepEqual(packingPostToRpc({ action: "export", nos: ["PK-A", "PK-B"] }), {
+    kind: "rpc",
+    rpc: "export_box_lines",
+    args: { p_nos: ["PK-A", "PK-B"] },
+  });
+  assert.deepEqual(packingPostToRpc({ action: "export", nos: "" }), {
+    kind: "rpc",
+    rpc: "export_box_lines",
+    args: { p_nos: null },
+  });
   assert.equal(packingPostToRpc({ action: "newsess" }), null);
 });
 
@@ -437,7 +455,7 @@ test("invokePackingRpc + supabasePackingGet/Post with mock client", async () => 
   assert.ok(calls.some((c) => c[0] === "append_pack_ops"));
 });
 
-test("boxesToExportPayload + supabaseExport via get_box", async () => {
+test("boxesToExportPayload + supabaseExport via export_box_lines RPC", async () => {
   var payload = boxesToExportPayload([
     {
       boxNo: "PK-1",
@@ -457,24 +475,84 @@ test("boxesToExportPayload + supabaseExport via get_box", async () => {
   assert.equal(payload.rows[0][0], "PK-1");
   assert.equal(payload.rows[0][11], "S1");
   assert.equal(payload.rows[0][15], 2);
+  assert.deepEqual(payload.cols, CSV_COLS);
 
+  var calls = [];
   var client = mockClient({
-    get_box: (args) => ({
-      data: {
-        ok: true,
-        box: {
-          boxNo: args.p_no,
-          status: "Closed",
-          boxCount: 1,
-          items: [{ sku: "X", ean: "", desc: "", brand: "", qty: 1, boxSeq: 1 }],
+    export_box_lines: (args) => {
+      calls.push(["export_box_lines", args]);
+      return {
+        data: {
+          ok: true,
+          cols: CSV_COLS.slice(),
+          rows: [
+            [
+              "PK-A",
+              "10/12/2026 16:24",
+              "",
+              "WH",
+              "C1",
+              "",
+              "Ann",
+              "Closed",
+              "1/1",
+              1,
+              1,
+              "X",
+              "",
+              "",
+              "",
+              1,
+              "",
+            ],
+            [
+              "PK-B",
+              "10/12/2026 16:25",
+              "",
+              "WH",
+              "C1",
+              "",
+              "Ann",
+              "Open",
+              "1/1",
+              1,
+              1,
+              "Y",
+              "",
+              "",
+              "",
+              2,
+              "",
+            ],
+          ],
         },
-      },
-      error: null,
-    }),
+        error: null,
+      };
+    },
+    // Must not fall back to per-box get_box
+    get_box: () => {
+      throw new Error("get_box should not be called for export");
+    },
+    list_boxes: () => {
+      throw new Error("list_boxes should not be called for export");
+    },
   });
   var exp = await supabasePackingGet(client, { api: "export", nos: "PK-A,PK-B" });
   assert.equal(exp.ok, true);
   assert.equal(exp.rows.length, 2);
+  assert.equal(exp.rows[0][0], "PK-A");
+  assert.equal(exp.rows[1][11], "Y");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "export_box_lines");
+  assert.deepEqual(calls[0][1], { p_nos: ["PK-A", "PK-B"] });
+
+  var all = await supabasePackingPost(client, { action: "export", nos: "" });
+  assert.equal(all.ok, true);
+  assert.deepEqual(calls[1][1], { p_nos: null });
+
+  var norm = normalizeExportPayload({ ok: true, rows: [["PK-1"]] });
+  assert.deepEqual(norm.cols, CSV_COLS);
+  assert.equal(norm.rows.length, 1);
 });
 
 test("presenceStateToPeers always stamps lastSeen=now (no idle flicker)", () => {

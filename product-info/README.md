@@ -4,7 +4,7 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261211o`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `GrfExport.VERSION`).
+Client version string: **`20261211o`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `PosSoh` / `StockCountBackend` / `PackingActiveCounter` / `GrfExport.VERSION`).
 
 ## Camera scan (iOS)
 
@@ -35,9 +35,15 @@ Non-packing features (Info catalog, Stock Count, POS SOH / `possohlist`, etc.) s
 | `action=appendpackops` | RPC `append_pack_ops` (`opId` idempotency unchanged) |
 | `action=cancelbox` | RPC `cancel_box` |
 | `action=deletebox` | RPC `soft_delete_box` |
-| `api=export` / `action=export` | composed via `list_boxes` + `get_box` (same CSV shape) |
+| `api=export` / `action=export` | RPC `export_box_lines` over view `box_export_lines` (same CSV shape; migration in `supabase/migrations/`) |
 | `action=packpresence` | Realtime Presence on channel `pk-presence-{boxNo}` (no DB write) |
 | poll `box` + `packtotals` | Realtime `postgres_changes` on `public.boxes` (totals: all events, client lower/trim match, ~500ms debounce) + **60s** fallback poll |
+
+### POS SOH (Phase 1)
+
+Migration `supabase/migrations/20261211090000_packing_008_pos_soh.sql` adds `pos_soh_counters` / `pos_soh` plus RPCs `get_pos_soh`, `list_pos_soh`, `replace_pos_soh`, `delete_pos_soh` (Apps Script `possoh*` shapes). RLS: RPC execute only.
+
+**Client switch (default Sheet):** `?soh=supabase` | `?soh=appscript` | `?soh=default` (clears). Persists in `localStorage` key `pk_soh_backend`. `?backend=appscript` forces SOH to Sheet; `?backend=default` clears the SOH override. Header badge shows `SOH · Supabase` / `SOH · Sheet` when not on the silent default. Packing stays Supabase-only.
 
 Realtime starts after a **new** PK number is reserved (`pkReserve`) and again after header-form edits so the totals channel follows a changed From. Presence peers always use `lastSeen=now` (no 30s idle flicker). Events during save/flush are deferred until the write ends.
 
@@ -51,7 +57,7 @@ Offline queue / retry / `STALE_VERSION` / `save_id` replay / `opId` idempotency 
 
 ## Theme (light / dark)
 
-Default is **light**. Tap the moon/sun control (top-left of the Prestige header) to toggle. Choice is stored in `localStorage` key `pi_theme` (`light` | `dark`) and applied in `<head>` before first paint. Print / packing labels stay light.
+**Prestige Classic** tokens live in `:root` / `html[data-theme="dark"]` CSS variables (`--bg`, `--surface`, `--header`, `--muted` `#6b574a` light / `#cbb9a8` dark, `--primary`, `--border`, status/stripe). Default is **light**. Tap the moon/sun control (top-left of the Prestige header) to toggle. Choice is stored in `localStorage` key `pi_theme` (`light` | `dark`) and applied in `<head>` before first paint. Print / packing labels stay light. Recent-box rows use solid Open/Closed badges (เปิดอยู่ / ปิดแล้ว), a left status stripe, ≥56px tap height, and a right-column qty badge so only the route line ellipsizes.
 
 ## Tests
 

@@ -22,8 +22,18 @@ import {
   CAM_BARCODE,
 } from "./cam-barcode.mjs";
 
-var LIB_CDN = "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js";
-var LIB_FALLBACK = "https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js";
+/** Self-hosted first (GitHub Pages), then CDN / unpkg fallback. */
+export var HTML5_QRCODE_LOCAL = new URL(
+  "../vendor/html5-qrcode/html5-qrcode.min.js",
+  import.meta.url
+).href;
+export var HTML5_QRCODE_CDN =
+  "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js";
+export var HTML5_QRCODE_CDN_FALLBACK =
+  "https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js";
+var LIB_LOCAL = HTML5_QRCODE_LOCAL;
+var LIB_CDN = HTML5_QRCODE_CDN;
+var LIB_FALLBACK = HTML5_QRCODE_CDN_FALLBACK;
 var ZXING_WORKER_URL = new URL("./cam-zxing-worker.mjs", import.meta.url).href;
 
 var nativeTried = false;
@@ -32,6 +42,12 @@ var libPromise = null;
 var zxingWorker = null;
 var zxingWorkerReady = null;
 var zxingReqId = 0;
+var zxingWarmPromise = null;
+
+/** iOS starts at 1080p (mid); Android keeps 4K→1080p→720p ladder. */
+export function camStartResTier(iosLike) {
+  return iosLike ? "mid" : "hi";
+}
 
 export function isIosLikeUa(ua, platform, maxTouchPoints) {
   ua = String(ua == null ? (typeof navigator !== "undefined" ? navigator.userAgent : "") : ua);
@@ -81,6 +97,52 @@ function ensureZxingWorker() {
   return zxingWorkerReady;
 }
 
+/**
+ * iOS-only: spawn worker + compile WASM before the first camera frame.
+ * Safe to call repeatedly; never rejects (no unhandled rejections).
+ */
+export function warmZxingWorker(opts) {
+  opts = opts || {};
+  var force = !!opts.force;
+  if (!force && !isIosLike()) return Promise.resolve(null);
+  if (zxingWarmPromise) return zxingWarmPromise;
+  zxingWarmPromise = ensureZxingWorker()
+    .then(function (w) {
+      if (!w) return null;
+      var id = ++zxingReqId;
+      return new Promise(function (resolve) {
+        var settled = false;
+        function finish(val) {
+          if (settled) return;
+          settled = true;
+          try {
+            w.removeEventListener("message", onMsg);
+          } catch (e) {}
+          resolve(val);
+        }
+        function onMsg(ev) {
+          var d = ev.data || {};
+          if (d.id !== id) return;
+          finish(w);
+        }
+        w.addEventListener("message", onMsg);
+        try {
+          w.postMessage({ id: id, warm: true });
+        } catch (e2) {
+          finish(w);
+          return;
+        }
+        setTimeout(function () {
+          finish(w);
+        }, 8000);
+      });
+    })
+    .catch(function () {
+      return null;
+    });
+  return zxingWarmPromise;
+}
+
 function decodeWithZxingWorker(imageData, formats, rotate90) {
   return ensureZxingWorker().then(function (w) {
     if (!w || !imageData) return "";
@@ -117,33 +179,46 @@ function decodeWithZxingWorker(imageData, formats, rotate90) {
   });
 }
 
+function loadScriptOnce(src) {
+  return new Promise(function (resolve, reject) {
+    var s = document.createElement("script");
+    s.src = src;
+    s.onload = function () {
+      resolve(true);
+    };
+    s.onerror = function () {
+      reject(new Error("script " + src));
+    };
+    document.head.appendChild(s);
+  });
+}
+
 function ensureLib() {
   if (typeof window !== "undefined" && window.Html5Qrcode) {
     return Promise.resolve(window.Html5Qrcode);
   }
   if (libPromise) return libPromise;
-  libPromise = new Promise(function (resolve, reject) {
-    var s = document.createElement("script");
-    s.src = LIB_CDN;
-    s.onload = function () {
-      if (window.Html5Qrcode) resolve(window.Html5Qrcode);
-      else reject(new Error("lib"));
-    };
-    s.onerror = function () {
-      var s2 = document.createElement("script");
-      s2.src = LIB_FALLBACK;
-      s2.onload = function () {
-        if (window.Html5Qrcode) resolve(window.Html5Qrcode);
-        else reject(new Error("lib"));
-      };
-      s2.onerror = function () {
-        reject(new Error("lib"));
-      };
-      document.head.appendChild(s2);
-    };
-    document.head.appendChild(s);
-  });
+  libPromise = loadScriptOnce(LIB_LOCAL)
+    .catch(function () {
+      return loadScriptOnce(LIB_CDN);
+    })
+    .catch(function () {
+      return loadScriptOnce(LIB_FALLBACK);
+    })
+    .then(function () {
+      if (typeof window !== "undefined" && window.Html5Qrcode) return window.Html5Qrcode;
+      throw new Error("lib");
+    })
+    .catch(function (err) {
+      libPromise = null;
+      throw err;
+    });
   return libPromise;
+}
+
+/** Exported for tests: ordered html5-qrcode script candidates (local → CDN → unpkg). */
+export function html5QrcodeScriptCandidates() {
+  return [LIB_LOCAL, LIB_CDN, LIB_FALLBACK];
 }
 
 function mapHtml5Formats(keys) {
@@ -810,12 +885,15 @@ export function createCamController(opts) {
           return inst.start(src, camConfig(id, tier), onLibScan, function () {});
         }
         function tryResLadder(id) {
-          // 3840 → 1920 → 1280
-          return tryCfg(id, "hi").catch(function () {
-            return tryCfg(id, "mid").catch(function () {
-              return tryCfg(id, "lo");
+          // iOS: 1080p → 720p (faster / cooler). Android: 4K → 1080p → 720p.
+          var startTier = iosLike ? ["mid", "lo"] : ["hi", "mid", "lo"];
+          function step(i) {
+            if (i >= startTier.length) return Promise.reject(new Error("cam-res"));
+            return tryCfg(id, startTier[i]).catch(function () {
+              return step(i + 1);
             });
-          });
+          }
+          return step(0);
         }
         return Html5Qrcode.getCameras()
           .catch(function () {
@@ -1129,6 +1207,13 @@ export function createCamController(opts) {
       .then(function () {
         return getNativeDetector(formatKeys());
       })
+      .then(function (det) {
+        // iOS / no BarcodeDetector: pre-compile zxing-wasm before first frame
+        if (!det || iosLike) return warmZxingWorker({ force: iosLike }).then(function () {
+          return det;
+        });
+        return det;
+      })
       .catch(function () {
         return null;
       });
@@ -1169,6 +1254,14 @@ export function warmUpCamScan() {
     .then(function () {
       return getNativeDetector(barcodeFormatsForMode("retail"));
     })
+    .then(function (det) {
+      if (!det || isIosLike()) {
+        return warmZxingWorker({ force: isIosLike() }).then(function () {
+          return det;
+        });
+      }
+      return det;
+    })
     .catch(function () {
       return null;
     });
@@ -1178,7 +1271,12 @@ export var CamScan = {
   VERSION: "20261211o",
   create: createCamController,
   warmUp: warmUpCamScan,
+  warmZxingWorker: warmZxingWorker,
   ensureLib: ensureLib,
+  camStartResTier: camStartResTier,
+  html5QrcodeScriptCandidates: html5QrcodeScriptCandidates,
+  HTML5_QRCODE_LOCAL: HTML5_QRCODE_LOCAL,
+  HTML5_QRCODE_CDN: HTML5_QRCODE_CDN,
   barcode: CAM_BARCODE,
   normalizeBarcode: normalizeBarcode,
   barcodeConsensusPush: barcodeConsensusPush,

@@ -71,6 +71,25 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /id="pk-grf-all"/);
   assert.match(HTML, /id="pk-grf-sel"/);
   assert.match(HTML, /id="grf-modal"/);
+  // In-flight append_pack_ops vs get_box: never double-count / never drop optimistic qty
+  assert.match(HTML, /flushingBoxNo|flushingOpIds/);
+  assert.match(HTML, /packingShouldDeferServerBoxApply/);
+  assert.match(HTML, /packingPendingOpsForApply/);
+  assert.doesNotMatch(HTML, /packingProtectOptimisticQty/);
+  assert.match(HTML, /pkApplyServerBox\(curBox\(\),\s*res\.box,\s*true,\s*"flush"\)/);
+  // localStorage quota recovery: evict catalog/stale drafts, toast only if retry fails
+  assert.match(HTML, /function pkTrySetStorage\(/);
+  assert.match(HTML, /packingTrySetLocalStorage/);
+  assert.match(HTML, /function pkPersist\(\)\{[\s\S]{0,400}?pkTrySetStorage\(PKKEY/);
+  assert.match(HTML, /function pkSaveOpsQueue\(\)\{[\s\S]{0,300}?pkTrySetStorage\(PK_OPS_KEY/);
+  assert.match(HTML, /function writeStore\(data\)\{\s*try\{localStorage\.setItem\(STORE/);
+  assert.match(HTML, /Soft update: refresh SOH badges only/);
+  assert.match(HTML, /function pkRefreshCounterPackedUi\(\)\{[\s\S]{0,600}?querySelectorAll\("\.ln"\)/);
+  // NOT-IN-MASTER existing line must enqueue +delta (same as master hits)
+  assert.match(
+    HTML,
+    /var nl=findLine\(b,"N:"\+norm\(code\)\.toUpperCase\(\)\);[\s\S]*?pkEnqueueDelta\(b,\s*nl,\s*qty\)/
+  );
   assert.match(HTML, /PACK_BACKEND_DEFAULT="supabase"/);
   assert.match(HTML, /var PACK_BACKEND=PACK_BACKEND_DEFAULT/);
   assert.match(HTML, /pk-backend-badge/);
@@ -89,8 +108,35 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /"v"\+APP_VER\+" · Supabase"/);
   assert.match(HTML, /top-meta\.has-badge \.app-ver-label/);
   assert.match(HTML, /\.bx-no\{[^}]*white-space:\s*nowrap/);
-  assert.match(HTML, /\.bx-t\{[^}]*flex-wrap:\s*nowrap/);
-  assert.match(HTML, /\.bx-s\{[^}]*text-overflow:\s*ellipsis/);
+  assert.match(HTML, /\.bx-no\{[^}]*overflow:\s*visible/);
+  assert.doesNotMatch(HTML, /\.bx-no\{[^}]*text-overflow:\s*ellipsis/);
+  assert.match(HTML, /\.bx-t\{[^}]*flex-wrap:\s*wrap/);
+  // Counter-first Recent cards: counter label (.bx-from) stays readable; route truncates
+  assert.match(HTML, /\.bx-from\{[^}]*text-overflow:\s*ellipsis/);
+  assert.match(HTML, /\.bx-route\{[^}]*text-overflow:\s*ellipsis/);
+  assert.match(HTML, /bx-from[\s\S]*?bx-route/);
+  // Prestige Classic theme tokens + solid status badges + taller rows
+  assert.match(HTML, /:root\{[\s\S]*--muted:#6b574a/);
+  assert.match(HTML, /html\[data-theme="dark"\]\{[\s\S]*--muted:#cbb9a8/);
+  assert.match(HTML, /\.chip\.st-open\{[^}]*--status-open-bg/);
+  assert.match(HTML, /\.chip\.st-closed\{[^}]*--status-closed-bg/);
+  assert.match(HTML, /\.chip\.st-edited\{[^}]*--status-edited-bg/);
+  assert.match(HTML, /\.bx\{[^}]*min-height:\s*56px/);
+  // Qty badge lives in .bx-right, outside truncating .bx-s route line; ชิ้น never ellipsizes
+  assert.match(
+    HTML,
+    /bx-left[\s\S]*?bx-s[\s\S]*?bx-right[\s\S]*?bx-when[\s\S]*?bx-pcs/
+  );
+  assert.match(HTML, /bx-pcs-qty/);
+  assert.match(HTML, /bx-pcs-lines/);
+  assert.match(HTML, /chip st-open">เปิดอยู่/);
+  assert.match(HTML, /chip st-closed">ปิดแล้ว/);
+  assert.match(HTML, /chip st-edited">แก้ไขแล้ว/);
+  // Shared combobox clear (×) — one path in pkComboBind / pkComboSyncClear
+  assert.match(HTML, /function pkComboSyncClear\(/);
+  assert.match(HTML, /className="pk-combo-clear"/);
+  assert.match(HTML, /aria-label","ล้าง · Clear"/);
+  assert.match(HTML, /\.pk-combo-clear\{[^}]*min-width:\s*40px/);
   assert.match(HTML, /refresh\.busy/);
   assert.match(HTML, /@media print\{[^}]*\.app-ver-label/);
   // Camera stop must never blank Packing/Count on tab switch (pending start race)
@@ -101,6 +147,12 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   // Packing editor: back to main keeps draft; dark detail cards
   assert.match(HTML, /id="h-back"/);
   assert.match(HTML, /กลับหน้าหลัก · Back/);
+  assert.match(HTML, /class="pk-back"/);
+  assert.match(HTML, /@keyframes\s+pkBackPulse\b/);
+  assert.match(HTML, /@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)\s*\{[\s\S]*?\.pk-back\{[^}]*animation:\s*none/);
+  assert.match(HTML, /\.pk-back\{[\s\S]*?border-radius:\s*12px/);
+  assert.match(HTML, /\.pk-back\{[\s\S]*?min-height:\s*40px/);
+  assert.match(HTML, /html\[data-theme="dark"\]\s*\.pk-back\{[\s\S]*?#f0a8a8/);
   assert.match(HTML, /function pkBackToMain\(/);
   assert.match(HTML, /pkBackToMain:pkBackToMain/);
   assert.match(HTML, /popstate/);
@@ -225,25 +277,36 @@ test("index.html: Stock Count NIM rows use shared net key helpers for แก้/
 });
 
 test("index.html: pinned/hidden from Supabase table with hardcoded fallback", () => {
-  const mm =
+  const mmClosed =
     "MM HOLIDAY Animation at Fashion Hall Siam Paragon : 060 28 Nov - 6 Dec 2026";
-  // Fallback arrays kept
+  const chidlom011 = "MM Animation at Central Chidlom : 011 (12-23 Dec 2026)";
+  // Offline fallback: Kilian + 011 Chidlom + Prestige WHS; closed 060-MMHOLIDAY
+  assert.match(HTML, /var PK_PINNED_FROM=\[/);
+  assert.match(HTML, /Kilian Paris Cocktail & Festive Pop-up : 054 at Thara Hall, ICONSIAM \(4-11 Dec 26\)/);
+  assert.match(HTML, /MM Animation at Central Chidlom : 011 \(12-23 Dec 2026\)/);
+  assert.match(HTML, /PRESTIGE PRODUCTS : 001 WHS/);
   assert.match(
     HTML,
     new RegExp(
-      String.raw`var PK_PINNED_FROM=\[\s*"` +
-        mm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") +
-        String.raw`",\s*"Kilian Paris Cocktail & Festive Pop-up : 054 at Thara Hall, ICONSIAM \(4-11 Dec 26\)",\s*"PRESTIGE PRODUCTS : 001"\s*\]`
+      String.raw`var PK_CLOSED_FROM=\[[\s\S]*?` +
+        mmClosed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
     )
   );
-  assert.match(HTML, /var PK_CLOSED_FROM=\["FM x GD POPUP at Fashion Hall, Siam Paragon 12-22 NOV 2026"\]/);
-  assert.notEqual(mm.toLowerCase().trim(), "fm x gd popup at fashion hall, siam paragon 12-22 nov 2026");
-  // Supabase-sourced pinned/hidden vars + extraction
+  // 060 must NOT remain in PK_PINNED_FROM
+  const pinBlock = HTML.match(/var PK_PINNED_FROM=\[[\s\S]*?\];/);
+  assert.ok(pinBlock, "PK_PINNED_FROM block");
+  assert.doesNotMatch(pinBlock[0], /MM HOLIDAY Animation at Fashion Hall/);
+  assert.match(pinBlock[0], /Central Chidlom : 011/);
+  // Supabase-sourced pinned/hidden vars + extraction + overwrite guard
+  assert.match(HTML, /var pkCountersFromSupabase=false/);
   assert.match(HTML, /var pkTablePinned=null, pkTableHidden=null/);
   assert.match(HTML, /function pkEffectivePinned\(\)/);
   assert.match(HTML, /function pkEffectiveHidden\(\)/);
   assert.match(HTML, /function pkExtractPinStatus\(counters\)/);
   assert.match(HTML, /function pkFilterHiddenCounters\(counters\)/);
+  assert.match(HTML, /function pkEnsureCountersLoaded\(/);
+  assert.match(HTML, /pkCountersFromSupabase=true/);
+  assert.match(HTML, /!pkCountersFromSupabase/);
   // Usage sites use effective getters, not raw arrays
   assert.match(HTML, /pkFilterClosedFrom\(merge\(pkEffectivePinned\(\)/);
   assert.match(HTML, /filterClosedPlaceNames\(names, pkEffectiveHidden\(\)\)/);
@@ -256,6 +319,53 @@ test("index.html: pinned/hidden from Supabase table with hardcoded fallback", ()
   assert.match(HTML, /pkEnsureScCombos/);
   assert.doesNotMatch(HTML, /sc-ctr-list/);
   assert.match(HTML, /var SHIP_PRESETS=\["Pullback to Warehouse","Pullback to Office"\]/);
+  void chidlom011;
+});
+
+test("preventive contract: every counter picker uses pkEffectivePinned / pkCounters", () => {
+  // DOM anchors for all pickers
+  assert.match(HTML, /id="pk-ctr-pick-list"/);
+  assert.match(HTML, /id="f-from"/);
+  assert.match(HTML, /id="soh-ctr"/);
+  assert.match(HTML, /id="pk-f-ctr"/);
+  assert.match(HTML, /id="sc-f-ctr"/);
+  // Packing gate picker → pkFromComboItems → packingPlaceComboItems(pkCounters, …, pkEffectivePinned)
+  assert.match(HTML, /function pkCtrPickerItems\([\s\S]*?pkFromComboItems/);
+  assert.match(
+    HTML,
+    /function pkFromComboItems\([\s\S]*?packingPlaceComboItems\(pkCounters\|\|\[\],\s*extras,\s*pkEffectivePinned\(\),\s*pkEffectiveHidden\(\)\)/
+  );
+  assert.match(HTML, /pkComboBind\(\$\("f-from"\),\s*pkFromComboItems\)/);
+  // Import SOH #soh-ctr
+  assert.match(HTML, /function pkSohCtrComboItems\([\s\S]*?return pkFromComboItems/);
+  assert.match(HTML, /pkComboBind\(\$\("soh-ctr"\),\s*pkSohCtrComboItems\)/);
+  // Recent filter #pk-f-ctr
+  assert.match(
+    HTML,
+    /pkComboBind\(\$\("pk-f-ctr"\)[\s\S]*?packingComboboxFilter\(items,\s*q,\s*pkEffectivePinned\(\)\)/
+  );
+  // Stock Count #sc-f-ctr
+  assert.match(
+    HTML,
+    /function pkScCtrComboItems\([\s\S]*?packingComboboxFilter\(items,\s*query,\s*pkEffectivePinned\(\)\)/
+  );
+  assert.match(HTML, /pkComboBind\(\$\("sc-f-ctr"\),\s*pkScCtrComboItems\)/);
+  // Early ensure on SOH / Stock Count / Packing tabs
+  assert.match(HTML, /function pkSohShow\(\)\{[\s\S]*?pkEnsureCountersLoaded\(\)/);
+  assert.match(HTML, /MODE==="pack"\|\|MODE==="count"\)\s*pkEnsureCountersLoaded\(\)/);
+  assert.match(HTML, /SC\.view==="home"\|\|SC\.view==="form"\)\s*pkEnsureCountersLoaded\(\)/);
+});
+
+test("index.html: Stock Count scan keeps camera in view (no pin scroll while live)", () => {
+  assert.match(HTML, /function scCamPreviewLive\(/);
+  assert.match(HTML, /stockCountDisplayRowsNewestFirst/);
+  assert.match(HTML, /shouldScrollPinAfterScan/);
+  assert.match(HTML, /shouldScrollCameraIntoViewAfterScan/);
+  assert.match(HTML, /cameraLive:camLive/);
+  // Pin scroll is gated; camera-live path scrolls the camera host, not the pin
+  assert.match(HTML, /wantPin&&pinEl/);
+  assert.match(HTML, /wantCam&&camHost/);
+  assert.match(HTML, /camHost\.scrollIntoView\(\{block:"start"/);
 });
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
@@ -423,65 +533,178 @@ test("index.html: recent-boxes filters + custom Ship/From combobox", () => {
   assert.match(HTML, /max-height:min\(60vh/);
 });
 
-test("pkExtractPinStatus: pinned order, hidden excluded, fallback when columns absent", () => {
+test("pkExtractPinStatus: pinned order, hidden excluded, no wipe without cols", () => {
   // The extraction logic is inline in index.html — test it by extracting & eval-ing the function
   const fnMatch = HTML.match(/function pkExtractPinStatus\(counters\)\{[\s\S]*?\n\}/);
   assert.ok(fnMatch, "pkExtractPinStatus found in HTML");
   const hiddenMatch = HTML.match(/function pkFilterHiddenCounters\(counters\)\{[\s\S]*?\n\}/);
   assert.ok(hiddenMatch, "pkFilterHiddenCounters found in HTML");
 
-  // Build a mini sandbox eval
-  const sandbox = new Function("counters",
-    "var pkTablePinned=null,pkTableHidden=null;" +
-    fnMatch[0] + ";" + hiddenMatch[0] + ";" +
-    "pkExtractPinStatus(counters);" +
-    "return {pkTablePinned:pkTablePinned,pkTableHidden:pkTableHidden,filtered:pkFilterHiddenCounters(counters)};"
+  // Stateful sandbox: keeps pkTablePinned/Hidden across calls (like the live page)
+  const run = new Function(
+    "counters",
+    "state",
+    "var pkTablePinned=state.pkTablePinned,pkTableHidden=state.pkTableHidden;" +
+      fnMatch[0] +
+      ";" +
+      hiddenMatch[0] +
+      ";" +
+      "pkExtractPinStatus(counters);" +
+      "return {pkTablePinned:pkTablePinned,pkTableHidden:pkTableHidden,filtered:pkFilterHiddenCounters(counters)};"
   );
-  const pkExtractPinStatus = function(rows) { return sandbox(rows); };
-  const pkFilterHiddenCounters = function(rows) { return sandbox(rows).filtered; };
+  function apply(state, counters) {
+    const r = run(counters, state);
+    state.pkTablePinned = r.pkTablePinned;
+    state.pkTableHidden = r.pkTableHidden;
+    return r;
+  }
 
-  // 1) Pinned order from table
+  const state = { pkTablePinned: null, pkTableHidden: null };
+
+  // 1) Pinned order from table (includes live 011)
   const rows = [
-    { code: "001", name: "PRESTIGE PRODUCTS : 001", pinned: true, pin_order: 3, hidden: false },
-    { code: "060", name: "MM HOLIDAY Animation at Fashion Hall Siam Paragon : 060 28 Nov - 6 Dec 2026", pinned: true, pin_order: 1, hidden: false },
+    { code: "001", name: "PRESTIGE PRODUCTS : 001 WHS", pinned: true, pin_order: 3, hidden: false },
+    { code: "011", name: "MM Animation at Central Chidlom : 011 (12-23 Dec 2026)", pinned: true, pin_order: 1, hidden: false },
     { code: "054", name: "Kilian Paris Cocktail & Festive Pop-up : 054 at Thara Hall, ICONSIAM (4-11 Dec 26)", pinned: true, pin_order: 2, hidden: false },
     { code: "FM", name: "FM x GD POPUP at Fashion Hall, Siam Paragon 12-22 NOV 2026", pinned: false, hidden: true },
     { code: "ADP", name: "ICONSIAM - NICHE ADP", pinned: false, hidden: false },
   ];
-  const r1 = sandbox(rows);
+  const r1 = apply(state, rows);
   assert.deepEqual(r1.pkTablePinned, [
-    "MM HOLIDAY Animation at Fashion Hall Siam Paragon : 060 28 Nov - 6 Dec 2026",
+    "MM Animation at Central Chidlom : 011 (12-23 Dec 2026)",
     "Kilian Paris Cocktail & Festive Pop-up : 054 at Thara Hall, ICONSIAM (4-11 Dec 26)",
-    "PRESTIGE PRODUCTS : 001",
+    "PRESTIGE PRODUCTS : 001 WHS",
   ]);
   assert.deepEqual(r1.pkTableHidden, ["FM x GD POPUP at Fashion Hall, Siam Paragon 12-22 NOV 2026"]);
+  assert.equal(r1.pkTablePinned[0].includes("011"), true);
 
   // 2) Hidden excluded from counter list
-  const filtered = pkFilterHiddenCounters(rows);
-  assert.ok(filtered.every(c => !c.hidden));
-  assert.equal(filtered.length, 4);
-  assert.ok(!filtered.some(c => c.name.includes("FM x GD")));
+  assert.ok(r1.filtered.every((c) => !c.hidden));
+  assert.equal(r1.filtered.length, 4);
+  assert.ok(!r1.filtered.some((c) => c.name.includes("FM x GD")));
 
-  // 3) De-dupe: pinned name also in regular list → pinned appears only once via mergePinnedPlaceNames
-  // (tested in catalog-core tests, this just confirms the merge function is wired)
+  // 3) De-dupe wiring
   assert.match(HTML, /merge\(pkEffectivePinned\(\)/);
 
-  // 4) Fallback when columns absent (no pinned/hidden properties)
-  const oldRows = [
+  // 4) Columns absent (Google Sheets style) must NOT wipe prior Supabase pins
+  const sheetRows = [
     { code: "001", name: "PRESTIGE PRODUCTS : 001" },
     { code: "ADP", name: "ICONSIAM - NICHE ADP" },
+    // Missing 011 entirely — sheets catalog is stale
   ];
-  const r2 = sandbox(oldRows);
-  assert.equal(r2.pkTablePinned, null);
-  assert.equal(r2.pkTableHidden, null);
+  const r2 = apply(state, sheetRows);
+  assert.deepEqual(r2.pkTablePinned, r1.pkTablePinned);
+  assert.deepEqual(r2.pkTableHidden, r1.pkTableHidden);
+  assert.ok(r2.pkTablePinned.some((n) => /Central Chidlom : 011/.test(n)));
+
+  // Fresh page (null state) + columns absent → still null (fallback arrays used by getters)
+  const fresh = { pkTablePinned: null, pkTableHidden: null };
+  const rFresh = apply(fresh, sheetRows);
+  assert.equal(rFresh.pkTablePinned, null);
+  assert.equal(rFresh.pkTableHidden, null);
 
   // 5) Null pin_order sorts last
-  const mixRows = [
+  const mixState = { pkTablePinned: null, pkTableHidden: null };
+  const r3 = apply(mixState, [
     { code: "B", name: "Beta", pinned: true, pin_order: null, hidden: false },
     { code: "A", name: "Alpha", pinned: true, pin_order: 1, hidden: false },
-  ];
-  const r3 = sandbox(mixRows);
+  ]);
   assert.deepEqual(r3.pkTablePinned, ["Alpha", "Beta"]);
+});
+
+test("preventive contract: onCat Google Sheets counters never overwrite Supabase pins", () => {
+  // Guard must be present in onCat
+  assert.match(
+    HTML,
+    /function onCat\(data\)\{[\s\S]*?data\.counters&&data\.counters\.length&&!pkCountersFromSupabase/
+  );
+  assert.doesNotMatch(
+    HTML,
+    /function onCat\(data\)\{[\s\S]*?if\(data&&data\.counters&&data\.counters\.length\)\{pkExtractPinStatus\(data\.counters\);pkCounters=/
+  );
+
+  const extractMatch = HTML.match(/function pkExtractPinStatus\(counters\)\{[\s\S]*?\n\}/);
+  const filterMatch = HTML.match(/function pkFilterHiddenCounters\(counters\)\{[\s\S]*?\n\}/);
+  assert.ok(extractMatch && filterMatch);
+
+  // Simulate the onCat counter branch + loadCounters success path
+  const simulate = new Function(
+    `
+    var pkCounters = [];
+    var pkCountersFromSupabase = false;
+    var pkTablePinned = null;
+    var pkTableHidden = null;
+    ${extractMatch[0]}
+    ${filterMatch[0]}
+    function applySupabase(counters) {
+      pkExtractPinStatus(counters);
+      pkCounters = pkFilterHiddenCounters(counters);
+      pkCountersFromSupabase = true;
+    }
+    function onCatCounters(data) {
+      if (data && data.counters && data.counters.length && !pkCountersFromSupabase) {
+        pkExtractPinStatus(data.counters);
+        pkCounters = pkFilterHiddenCounters(data.counters);
+      }
+    }
+    return { applySupabase: applySupabase, onCatCounters: onCatCounters, snap: function() {
+      return {
+        pkCountersFromSupabase: pkCountersFromSupabase,
+        pkCounters: pkCounters.slice(),
+        pkTablePinned: pkTablePinned && pkTablePinned.slice(),
+        pkTableHidden: pkTableHidden && pkTableHidden.slice(),
+      };
+    }};
+    `
+  );
+  const api = simulate();
+  const sb = [
+    {
+      code: "011",
+      name: "MM Animation at Central Chidlom : 011 (12-23 Dec 2026)",
+      pinned: true,
+      pin_order: 1,
+      hidden: false,
+    },
+    {
+      code: "054",
+      name: "Kilian Paris Cocktail & Festive Pop-up : 054 at Thara Hall, ICONSIAM (4-11 Dec 26)",
+      pinned: true,
+      pin_order: 2,
+      hidden: false,
+    },
+    {
+      code: "001",
+      name: "PRESTIGE PRODUCTS : 001 WHS",
+      pinned: true,
+      pin_order: 3,
+      hidden: false,
+    },
+  ];
+  api.applySupabase(sb);
+  const before = api.snap();
+  assert.equal(before.pkCountersFromSupabase, true);
+  assert.ok(before.pkCounters.some((c) => /Central Chidlom : 011/.test(c.name)));
+  assert.deepEqual(before.pkTablePinned[0], "MM Animation at Central Chidlom : 011 (12-23 Dec 2026)");
+
+  // Google Sheets-style catalog: no pinned/hidden, no 011
+  api.onCatCounters({
+    counters: [
+      { code: "001", name: "PRESTIGE PRODUCTS : 001" },
+      { code: "ADP", name: "ICONSIAM - NICHE ADP" },
+      {
+        code: "060",
+        name: "MM HOLIDAY Animation at Fashion Hall Siam Paragon : 060 28 Nov - 6 Dec 2026",
+      },
+    ],
+  });
+  const after = api.snap();
+  assert.equal(after.pkCountersFromSupabase, true);
+  assert.deepEqual(after.pkCounters, before.pkCounters);
+  assert.deepEqual(after.pkTablePinned, before.pkTablePinned);
+  assert.deepEqual(after.pkTableHidden, before.pkTableHidden);
+  assert.ok(after.pkCounters.some((c) => /Central Chidlom : 011/.test(c.name)));
+  assert.ok(!after.pkCounters.some((c) => /MM HOLIDAY/.test(c.name)));
 });
 
 test("sc-cache.mjs parses (syntax check)", async () => {

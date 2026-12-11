@@ -2,33 +2,61 @@
  * Web Worker: decode barcodes with zxing-wasm (reader build) for iOS / no BarcodeDetector.
  * Loaded only when CamScan falls back (Android keeps native BarcodeDetector).
  *
- * Message in:  { id, width, height, buffer: ArrayBuffer (RGBA), formats?: string[], rotate90?: boolean }
- * Message out: { id, text, ok, error? }
+ * Prefers self-hosted vendor under product-info/vendor/zxing-wasm (GitHub Pages safe).
+ * CDN fallback only if local import fails.
+ *
+ * Message in:  { id, warm?: true } | { id, width, height, buffer: ArrayBuffer (RGBA), formats?, rotate90? }
+ * Message out: { id, text, ok, error?, warm? }
  */
-import {
-  prepareZXingModule,
-  readBarcodes,
-  ZXING_WASM_VERSION,
-} from "https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/es/reader/index.js";
+var ZXING_LOCAL =
+  new URL("../vendor/zxing-wasm/es/reader/index.js", import.meta.url).href;
+var ZXING_CDN =
+  "https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/es/reader/index.js";
+var WASM_LOCAL =
+  new URL("../vendor/zxing-wasm/reader/zxing_reader.wasm", import.meta.url).href;
+var WASM_CDN =
+  "https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/reader/zxing_reader.wasm";
 
-var WASM_URL =
-  "https://cdn.jsdelivr.net/npm/zxing-wasm@" +
-  (ZXING_WASM_VERSION || "3.1.8") +
-  "/dist/reader/zxing_reader.wasm";
-
+var prepareZXingModule = null;
+var readBarcodes = null;
+var ZXING_WASM_VERSION = "3.1.8";
 var ready = null;
+var loadPromise = null;
+
+function loadZxingApi() {
+  if (prepareZXingModule && readBarcodes) return Promise.resolve();
+  if (loadPromise) return loadPromise;
+  loadPromise = import(ZXING_LOCAL)
+    .catch(function () {
+      return import(ZXING_CDN);
+    })
+    .then(function (mod) {
+      prepareZXingModule = mod.prepareZXingModule;
+      readBarcodes = mod.readBarcodes;
+      if (mod.ZXING_WASM_VERSION) ZXING_WASM_VERSION = mod.ZXING_WASM_VERSION;
+    })
+    .catch(function (err) {
+      loadPromise = null;
+      throw err;
+    });
+  return loadPromise;
+}
+
 function ensureWasm() {
   if (!ready) {
-    ready = Promise.resolve(
-      prepareZXingModule({
+    ready = loadZxingApi().then(function () {
+      return prepareZXingModule({
         overrides: {
           locateFile: function (path, prefix) {
-            if (String(path).endsWith(".wasm")) return WASM_URL;
+            if (String(path).endsWith(".wasm")) {
+              // Prefer local wasm; CDN only if local URL somehow missing
+              return WASM_LOCAL || WASM_CDN;
+            }
             return (prefix || "") + path;
           },
         },
-      })
-    );
+      });
+    });
   }
   return ready;
 }
@@ -53,6 +81,25 @@ function rotateRgba90CW(src, w, h) {
 self.onmessage = function (ev) {
   var msg = ev.data || {};
   var id = msg.id;
+
+  // Pre-warm: compile WASM without a real frame (iOS cold-start speed-up)
+  if (msg.warm) {
+    ensureWasm()
+      .then(function () {
+        self.postMessage({ id: id, text: "", ok: true, warm: true });
+      })
+      .catch(function (err) {
+        self.postMessage({
+          id: id,
+          text: "",
+          ok: false,
+          warm: true,
+          error: String((err && err.message) || err || "warm"),
+        });
+      });
+    return;
+  }
+
   var width = msg.width | 0;
   var height = msg.height | 0;
   var buffer = msg.buffer;

@@ -1296,12 +1296,60 @@ function sohNormHeader(h) {
     .toLowerCase();
 }
 
+/** True when a header cell is a barcode/EAN column (must never bind as SKU). */
+function sohHeaderLooksLikeBarcode(h) {
+  var n = sohNormHeader(h);
+  return /barcode|bar code|\bean\b|บาร์โค้ด|รหัสบาร์โค้ด/.test(n);
+}
+
+/**
+ * Detect POS inventory header row (Thai + English POS2U).
+ * Joined cells are already sohNormHeader()'d and "|"-joined.
+ */
+function sohIsInventoryHeaderJoined(joined) {
+  var j = String(joined || "");
+  var hasSku = /รหัสสินค้า|barcode|\bsku\b|item id/.test(j);
+  var hasQty = /จำนวน|qty|quantity|soh|on hand/.test(j);
+  return hasSku && hasQty;
+}
+
 var POS_SOH_HEADERS = {
-  sku: ["รหัสสินค้า", "sku", "itemno", "item no", "item number", "itemcode", "code"],
+  // "item id" before loose "code" — and barcode headers are excluded in the matcher.
+  sku: [
+    "รหัสสินค้า",
+    "sku",
+    "item id",
+    "itemid",
+    "itemno",
+    "item no",
+    "item number",
+    "itemcode",
+    "code",
+  ],
   barcode: ["รหัสบาร์โค้ด", "barcode", "ean", "ean code", "bar code", "บาร์โค้ด"],
-  desc: ["ชื่อสินค้า", "description", "name", "desc", "สินค้า"],
-  qty: ["จำนวนสินค้าคงเหลือ", "qty", "quantity", "soh", "on hand", "จำนวนคงเหลือ", "จำนวน"],
+  desc: ["ชื่อสินค้า", "description", "item name", "name", "desc", "สินค้า"],
+  qty: [
+    "จำนวนสินค้าคงเหลือ",
+    "quantity balance",
+    "qty",
+    "quantity",
+    "soh",
+    "on hand",
+    "จำนวนคงเหลือ",
+    "จำนวน",
+  ],
 };
+
+function sohHeaderMatchesAliases(h, aliases, opts) {
+  opts = opts || {};
+  var n = sohNormHeader(h);
+  if (!n) return false;
+  if (opts.excludeBarcode && sohHeaderLooksLikeBarcode(n)) return false;
+  return (aliases || []).some(function (a) {
+    var al = sohNormHeader(a);
+    return !!al && (n === al || n.indexOf(al) >= 0);
+  });
+}
 
 function guessPosSohMap(header) {
   var map = {};
@@ -1309,10 +1357,9 @@ function guessPosSohMap(header) {
   Object.keys(POS_SOH_HEADERS).forEach(function (k) {
     for (var i = 0; i < header.length; i++) {
       if (used[i]) continue;
-      var h = sohNormHeader(header[i]);
       if (
-        POS_SOH_HEADERS[k].some(function (a) {
-          return h === a || h.indexOf(a) >= 0;
+        sohHeaderMatchesAliases(header[i], POS_SOH_HEADERS[k], {
+          excludeBarcode: k === "sku",
         })
       ) {
         map[k] = i;
@@ -1364,7 +1411,7 @@ export function parsePosInventoryAoa(aoa, fileName) {
   var i;
   for (i = 0; i < Math.min(rows.length, 12); i++) {
     var joined = (rows[i] || []).map(sohNormHeader).join("|");
-    if (/รหัสสินค้า|barcode|\bsku\b/.test(joined) && /จำนวน|qty|soh|on hand/.test(joined)) {
+    if (sohIsInventoryHeaderJoined(joined)) {
       headerI = i;
       break;
     }
@@ -1440,7 +1487,7 @@ var SC_SOH_HEADERS = {
   desc: POS_SOH_HEADERS.desc,
   qty: POS_SOH_HEADERS.qty,
   avgCost: ["ราคาทุนเฉลี่ย", "avg cost", "average cost", "cost"],
-  value: ["มูลค่ารวม", "value", "amount", "มูลค่า"],
+  value: ["มูลค่ารวม", "value", "amount", "มูลค่า", "total"],
 };
 
 function guessStockCountSohMap(header) {
@@ -1449,10 +1496,9 @@ function guessStockCountSohMap(header) {
   Object.keys(SC_SOH_HEADERS).forEach(function (k) {
     for (var i = 0; i < header.length; i++) {
       if (used[i]) continue;
-      var h = sohNormHeader(header[i]);
       if (
-        SC_SOH_HEADERS[k].some(function (a) {
-          return h === a || h.indexOf(a) >= 0;
+        sohHeaderMatchesAliases(header[i], SC_SOH_HEADERS[k], {
+          excludeBarcode: k === "sku",
         })
       ) {
         map[k] = i;
@@ -1474,7 +1520,7 @@ export function parseStockCountSohAoa(aoa, fileName) {
   var i;
   for (i = 0; i < Math.min(rows.length, 12); i++) {
     var joined = (rows[i] || []).map(sohNormHeader).join("|");
-    if (/รหัสสินค้า|barcode|\bsku\b/.test(joined) && /จำนวน|qty|soh|on hand/.test(joined)) {
+    if (sohIsInventoryHeaderJoined(joined)) {
       headerI = i;
       break;
     }
@@ -2248,6 +2294,85 @@ export function stockCountVoidEvent(entry, key, meta) {
     mode: meta.mode || "key",
     user: meta.user || (entry && entry.user) || "",
   };
+}
+
+/**
+ * After a Stock Count scan: never scroll the page to the pinned row while the
+ * camera preview is live (that pushes the camera off-screen on phones).
+ * When the camera is off (manual key entry), scroll only if the row is off-screen.
+ * @param {{cameraLive?:boolean,rowOffScreen?:boolean}} opts
+ */
+export function shouldScrollPinAfterScan(opts) {
+  opts = opts || {};
+  if (opts.cameraLive) return false;
+  return !!opts.rowOffScreen;
+}
+
+/**
+ * While the camera is live, optionally nudge the camera back on-screen
+ * (soft keyboard / layout growth) — never scroll to a list pin.
+ * @param {{cameraLive?:boolean,cameraOffScreen?:boolean}} opts
+ */
+export function shouldScrollCameraIntoViewAfterScan(opts) {
+  opts = opts || {};
+  return !!(opts.cameraLive && opts.cameraOffScreen);
+}
+
+/**
+ * Display-only order for Count นับ list: newest scan first.
+ * Does not mutate stored lines. Forces `lastScanKey` (net key) to index 0 when present.
+ * @param {Array<{key?:string,ts?:string,sku?:string}>} rows
+ * @param {string} [lastScanKey]
+ * @returns {Array}
+ */
+export function stockCountDisplayRowsNewestFirst(rows, lastScanKey) {
+  var list = Array.isArray(rows) ? rows.slice() : [];
+  list.sort(function (a, b) {
+    var tb = stockCountParseTsMs(b && b.ts);
+    var ta = stockCountParseTsMs(a && a.ts);
+    if (tb !== ta) return tb - ta;
+    var ca = String((a && (a.sku || a.key)) || "");
+    var cb = String((b && (b.sku || b.key)) || "");
+    return ca.localeCompare(cb);
+  });
+  var want = String(lastScanKey || "")
+    .trim()
+    .toUpperCase();
+  if (want) {
+    var idx = -1;
+    for (var i = 0; i < list.length; i++) {
+      if (String((list[i] && list[i].key) || "").trim().toUpperCase() === want) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx > 0) {
+      var pin = list.splice(idx, 1)[0];
+      list.unshift(pin);
+    }
+  }
+  return list;
+}
+
+/** True when an element's box is outside the visible viewport (with a small inset). */
+export function elementIsOffScreen(el, inset) {
+  if (!el || typeof el.getBoundingClientRect !== "function") return false;
+  var pad = inset == null ? 8 : inset;
+  var r = el.getBoundingClientRect();
+  var vh =
+    (typeof window !== "undefined" &&
+      window.visualViewport &&
+      window.visualViewport.height) ||
+    (typeof window !== "undefined" && window.innerHeight) ||
+    0;
+  var vw =
+    (typeof window !== "undefined" &&
+      window.visualViewport &&
+      window.visualViewport.width) ||
+    (typeof window !== "undefined" && window.innerWidth) ||
+    0;
+  if (!vh || !vw) return false;
+  return r.bottom < pad || r.top > vh - pad || r.right < pad || r.left > vw - pad;
 }
 
 /** Parse Stock Count `scTime` "dd/MM/yyyy HH:mm[:ss]" → epoch ms (0 if bad). */
@@ -4960,6 +5085,156 @@ export function packingShouldApplyServerBox(serverBox, localRev) {
 }
 
 /**
+ * Skip external get_box/realtime apply while this box's append_pack_ops flush is in-flight.
+ * Flush response itself may still apply (source === "flush").
+ * @param {{flushing?:boolean, flushingBoxNo?: string, boxNo?: string, source?: string}} opts
+ */
+export function packingShouldDeferServerBoxApply(opts) {
+  opts = opts || {};
+  if (!opts.flushing) return false;
+  if (String(opts.source || "") === "flush") return false;
+  var a = String(opts.flushingBoxNo || "")
+    .trim()
+    .toUpperCase();
+  var b = String(opts.boxNo || "")
+    .trim()
+    .toUpperCase();
+  if (!a || !b) return !!opts.flushing;
+  return a === b;
+}
+
+/**
+ * Pending ops safe to overlay onto a server snapshot.
+ * Excludes in-flight / already-acked opIds so we never double-count
+ * when get_box already includes those ops.
+ * @param {Array} pendingOps
+ * @param {{excludeOpIds?: Object|string[]}|null} [opts]
+ * @returns {Array}
+ */
+export function packingPendingOpsForApply(pendingOps, opts) {
+  opts = opts || {};
+  var exclude = {};
+  var raw = opts.excludeOpIds;
+  if (Array.isArray(raw)) {
+    raw.forEach(function (id) {
+      var k = String(id || "").trim();
+      if (k) exclude[k] = 1;
+    });
+  } else if (raw && typeof raw === "object") {
+    Object.keys(raw).forEach(function (k) {
+      if (raw[k]) exclude[String(k).trim()] = 1;
+    });
+  }
+  return (pendingOps || []).filter(function (op) {
+    if (!op) return false;
+    var id = String(op.opId || "").trim();
+    if (id && exclude[id]) return false;
+    return true;
+  });
+}
+
+/** Regenerable catalog cache keys (Price Check + Item Master share origin quota). */
+export var PACKING_LS_CATALOG_KEY_RE = /^(productInfo\.cat|priceCheck\.cat|pc_cat)/i;
+/** Mirror draft prefix — stale ones may be evicted; keep active box mirror. */
+export var PACKING_LS_DRAFT_PREFIX = "productInfo.pack.draft.";
+
+/**
+ * True for QuotaExceededError / common browser quota codes.
+ * @param {*} err
+ */
+export function packingIsStorageQuotaError(err) {
+  if (!err) return false;
+  var name = String(err.name || "");
+  var code = err.code;
+  var msg = String(err.message || "");
+  if (name === "QuotaExceededError" || name === "NS_ERROR_DOM_QUOTA_REACHED") return true;
+  if (code === 22 || code === 1014) return true;
+  if (/quota|storage full/i.test(msg)) return true;
+  return false;
+}
+
+/**
+ * Ordered localStorage keys safe to remove when quota is full.
+ * Catalog caches first, then stale pack.draft.* (never keepKeys / keepMirrorKey).
+ * @param {string[]} allKeys
+ * @param {{keepKeys?: string[], keepMirrorKey?: string, catalogKeyRe?: RegExp, draftPrefix?: string}|null} [opts]
+ * @returns {string[]}
+ */
+export function packingLocalStorageEvictKeys(allKeys, opts) {
+  opts = opts || {};
+  var keep = {};
+  (opts.keepKeys || []).forEach(function (k) {
+    k = String(k || "");
+    if (k) keep[k] = 1;
+  });
+  var keepMirror = String(opts.keepMirrorKey || "");
+  if (keepMirror) keep[keepMirror] = 1;
+  var catalogRe = opts.catalogKeyRe || PACKING_LS_CATALOG_KEY_RE;
+  var draftPrefix =
+    opts.draftPrefix != null ? String(opts.draftPrefix) : PACKING_LS_DRAFT_PREFIX;
+  var catalogs = [];
+  var drafts = [];
+  (allKeys || []).forEach(function (k) {
+    k = String(k || "");
+    if (!k || keep[k]) return;
+    if (catalogRe.test(k)) catalogs.push(k);
+    else if (draftPrefix && k.indexOf(draftPrefix) === 0) drafts.push(k);
+  });
+  return catalogs.concat(drafts);
+}
+
+/**
+ * localStorage.setItem with one quota-eviction retry.
+ * Evicts regenerable catalog caches + stale pack.draft.* only.
+ * @param {{setItem: Function, removeItem?: Function, key?: Function, length?: number}} storage
+ * @param {string} key
+ * @param {string} value
+ * @param {{keepKeys?: string[], keepMirrorKey?: string, keys?: string[]}|null} [opts]
+ * @returns {{ok: boolean, evicted: string[], retried: boolean}}
+ */
+export function packingTrySetLocalStorage(storage, key, value, opts) {
+  opts = opts || {};
+  key = String(key || "");
+  var out = { ok: false, evicted: [], retried: false };
+  if (!storage || typeof storage.setItem !== "function" || !key) return out;
+  try {
+    storage.setItem(key, value);
+    out.ok = true;
+    return out;
+  } catch (e1) {
+    if (!packingIsStorageQuotaError(e1)) {
+      // Still attempt eviction once for any setItem failure during packing persist.
+    }
+  }
+  var allKeys = [];
+  try {
+    if (Array.isArray(opts.keys)) {
+      allKeys = opts.keys.slice();
+    } else if (typeof storage.key === "function" && typeof storage.length === "number") {
+      for (var i = 0; i < storage.length; i++) {
+        var kk = storage.key(i);
+        if (kk != null) allKeys.push(String(kk));
+      }
+    }
+  } catch (eKeys) {}
+  var toEvict = packingLocalStorageEvictKeys(allKeys, opts);
+  toEvict.forEach(function (ek) {
+    try {
+      if (typeof storage.removeItem === "function") storage.removeItem(ek);
+      out.evicted.push(ek);
+    } catch (eRm) {}
+  });
+  out.retried = true;
+  try {
+    storage.setItem(key, value);
+    out.ok = true;
+  } catch (e2) {
+    out.ok = false;
+  }
+  return out;
+}
+
+/**
  * Positive qty diffs (local − server) as seed delta partials (no opId).
  * Used when a boxNo is first assigned or on first contact with a delta-capable server
  * so in-progress draft lines are not wiped by an empty/partial server box.
@@ -6165,6 +6440,10 @@ if (typeof window !== "undefined") {
     stockCountRowCode: stockCountRowCode,
     stockCountNotInMasterBarcode: stockCountNotInMasterBarcode,
     stockCountNetFromLines: stockCountNetFromLines,
+    shouldScrollPinAfterScan: shouldScrollPinAfterScan,
+    shouldScrollCameraIntoViewAfterScan: shouldScrollCameraIntoViewAfterScan,
+    stockCountDisplayRowsNewestFirst: stockCountDisplayRowsNewestFirst,
+    elementIsOffScreen: elementIsOffScreen,
     stockCountNetLookup: stockCountNetLookup,
     stockCountVoidEvent: stockCountVoidEvent,
     stockCountParseTsMs: stockCountParseTsMs,
@@ -6246,6 +6525,13 @@ if (typeof window !== "undefined") {
     packingLineKey: packingLineKey,
     packingLineMapKey: packingLineMapKey,
     packingShouldApplyServerBox: packingShouldApplyServerBox,
+    packingShouldDeferServerBoxApply: packingShouldDeferServerBoxApply,
+    packingPendingOpsForApply: packingPendingOpsForApply,
+    PACKING_LS_CATALOG_KEY_RE: PACKING_LS_CATALOG_KEY_RE,
+    PACKING_LS_DRAFT_PREFIX: PACKING_LS_DRAFT_PREFIX,
+    packingIsStorageQuotaError: packingIsStorageQuotaError,
+    packingLocalStorageEvictKeys: packingLocalStorageEvictKeys,
+    packingTrySetLocalStorage: packingTrySetLocalStorage,
     packingSeedDeltaPartials: packingSeedDeltaPartials,
     applyPackingOps: applyPackingOps,
     packingStaleVersion: packingStaleVersion,
