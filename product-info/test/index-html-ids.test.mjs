@@ -66,7 +66,7 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /packingPresenceShouldSend|pkMaybeSendPresence/);
   assert.match(HTML, /PACKING_FLUSH_DEBOUNCE_MS|pkFlushDebounceMs/);
   assert.doesNotMatch(HTML, /setInterval\(function\(\)\{\s*if\(!pkPackBoxActive/);
-  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261211b/);
+  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261211c/);
   assert.match(HTML, /PACK_BACKEND_DEFAULT="supabase"/);
   assert.match(HTML, /var PACK_BACKEND=PACK_BACKEND_DEFAULT/);
   assert.match(HTML, /pk-backend-badge/);
@@ -85,29 +85,39 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /"v"\+APP_VER\+" · Supabase"/);
   assert.match(HTML, /top-meta\.has-badge \.app-ver-label/);
   assert.match(HTML, /\.bx-no\{[^}]*white-space:\s*nowrap/);
-  assert.match(HTML, /\.bx-t\{[^}]*flex-wrap:\s*nowrap/);
+  assert.match(HTML, /\.bx-no\{[^}]*overflow:\s*visible/);
+  assert.doesNotMatch(HTML, /\.bx-no\{[^}]*text-overflow:\s*ellipsis/);
+  assert.match(HTML, /\.bx-t\{[^}]*flex-wrap:\s*wrap/);
   assert.match(HTML, /\.bx-s\{[^}]*text-overflow:\s*ellipsis/);
   // Prestige Classic theme tokens + solid status badges + taller rows
   assert.match(HTML, /:root\{[\s\S]*--muted:#6b574a/);
   assert.match(HTML, /html\[data-theme="dark"\]\{[\s\S]*--muted:#cbb9a8/);
   assert.match(HTML, /\.chip\.st-open\{[^}]*--status-open-bg/);
   assert.match(HTML, /\.chip\.st-closed\{[^}]*--status-closed-bg/);
+  assert.match(HTML, /\.chip\.st-edited\{[^}]*--status-edited-bg/);
   assert.match(HTML, /\.bx\{[^}]*min-height:\s*56px/);
-  // Qty badge lives in .bx-right, outside truncating .bx-s route line
+  // Qty badge lives in .bx-right, outside truncating .bx-s route line; ชิ้น never ellipsizes
   assert.match(
     HTML,
     /bx-left[\s\S]*?bx-s[\s\S]*?bx-right[\s\S]*?bx-when[\s\S]*?bx-pcs/
   );
-  assert.match(HTML, /class="bx-pcs"/);
+  assert.match(HTML, /bx-pcs-qty/);
+  assert.match(HTML, /bx-pcs-lines/);
   assert.match(HTML, /chip st-open">เปิดอยู่/);
   assert.match(HTML, /chip st-closed">ปิดแล้ว/);
+  assert.match(HTML, /chip st-edited">แก้ไขแล้ว/);
+  // Shared combobox clear (×) — one path in pkComboBind / pkComboSyncClear
+  assert.match(HTML, /function pkComboSyncClear\(/);
+  assert.match(HTML, /className="pk-combo-clear"/);
+  assert.match(HTML, /aria-label","ล้าง · Clear"/);
+  assert.match(HTML, /\.pk-combo-clear\{[^}]*min-width:\s*40px/);
   assert.match(HTML, /refresh\.busy/);
   assert.match(HTML, /@media print\{[^}]*\.app-ver-label/);
   // Camera stop must never blank Packing/Count on tab switch (pending start race)
   assert.match(HTML, /function stopCam\(\)\{[\s\S]*?catch\(e\)/);
   assert.match(HTML, /function setTab\(t,noShow\)\{[\s\S]*?try\{[\s\S]*?camWanted/);
   assert.match(HTML, /SC\.view==="home"[\s\S]*?stopCam\(\)/);
-  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261211b/);
+  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261211c/);
   // Packing editor: back to main keeps draft; dark detail cards
   assert.match(HTML, /id="h-back"/);
   assert.match(HTML, /กลับหน้าหลัก · Back/);
@@ -270,7 +280,7 @@ test("index.html: pinned/hidden from Supabase table with hardcoded fallback", ()
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261211b"/);
+  assert.match(HTML, /APP_VER="20261211c"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
@@ -320,8 +330,8 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
 
 test("root index.html: SOH from Stock Count sessions API + no duplicate ids", () => {
   const rootHtml = readFileSync(join(ROOT, "..", "index.html"), "utf8");
-  assert.match(rootHtml, /APP_VER="20261211b"/);
-  assert.match(rootHtml, /catalog-core\.mjs\?v=20261211b/);
+  assert.match(rootHtml, /APP_VER="20261211c"/);
+  assert.match(rootHtml, /catalog-core\.mjs\?v=20261211c/);
   assert.match(rootHtml, /id="r-lbl"/);
   assert.match(rootHtml, /ราคาปกติ · REGULAR PRICE/);
   assert.match(rootHtml, /priceCheckPriceMode|priceModeOf/);

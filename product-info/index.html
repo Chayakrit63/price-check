@@ -34,6 +34,8 @@
   --status-open-fg:#000;
   --status-closed-bg:#0f7a33;
   --status-closed-fg:#fff;
+  --status-edited-bg:#0d6e6e;
+  --status-edited-fg:#fff;
   --soft:#f1e3cf;
   --danger:#a3161c;
 }
@@ -57,6 +59,8 @@ html[data-theme="dark"]{
   --status-open-fg:#000;
   --status-closed-bg:#3ccf6a;
   --status-closed-fg:#04140a;
+  --status-edited-bg:#3dccc9;
+  --status-edited-fg:#041414;
   --soft:#3d342f;
   --danger:#f28b8b;
 }
@@ -417,19 +421,25 @@ body.typing .tabbar{display:none}
 .pk-list-dense .bx:last-child{border-bottom:0}
 .bx-main{flex:1;min-width:0;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer;font:inherit;color:inherit;min-height:56px;display:flex;flex-direction:row;align-items:center;gap:10px}
 .bx-left{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px}
-.bx-right{flex:none;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:4px;max-width:42%;min-width:4.5em}
+.bx-right{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:4px;max-width:min(52%,14rem);min-width:4.5em;container-type:inline-size}
 .bx-check{display:none;flex:none;width:22px;height:22px;margin:0;accent-color:var(--primary)}
 #pk-home.pk-selecting .bx-check{display:block}
 .bx-del{flex:none;background:#fff;border:1px solid #efc4c4;color:#a3161c;border-radius:10px;padding:6px 9px;font:400 12.5px Prompt;cursor:pointer;white-space:nowrap;min-height:34px;min-width:44px}
 .pk-list-dense .bx:not(.draft) .bx-del{display:none}
-.bx-t{display:flex;flex-wrap:nowrap;align-items:center;gap:6px 8px;min-width:0}
-.bx-no{flex:1 1 auto;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:var(--primary);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal}
-.bx-t .chip{flex:0 0 auto;font-size:11px;padding:3px 8px;font-weight:700}
+.bx-t{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0}
+.bx-no{flex:0 0 auto;min-width:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;color:var(--primary);font-size:14px;white-space:nowrap;overflow:visible;text-overflow:clip;word-break:normal}
+.bx-t .chip{flex:0 1 auto;font-size:11px;padding:3px 8px;font-weight:700}
 .chip.st-open{background:var(--status-open-bg);color:var(--status-open-fg);border:0;font-weight:700}
 .chip.st-closed{background:var(--status-closed-bg);color:var(--status-closed-fg);border:0;font-weight:700}
+.chip.st-edited{background:var(--status-edited-bg);color:var(--status-edited-fg);border:0;font-weight:700}
 .bx-when{font:500 11px Prompt;color:var(--muted);white-space:nowrap;line-height:1.25}
-.bx-pcs{flex:none;font:700 11.5px Prompt;color:var(--chip-text);background:var(--chip-bg);border:1px solid var(--border);border-radius:999px;padding:3px 8px;white-space:nowrap;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.bx-of{flex:0 0 auto;font:600 11px Prompt;color:var(--primary);white-space:nowrap}
+.bx-pcs{flex:none;display:inline-flex;flex-wrap:nowrap;justify-content:flex-end;align-items:center;gap:0;font:700 11.5px Prompt;color:var(--chip-text);background:var(--chip-bg);border:1px solid var(--border);border-radius:999px;padding:3px 8px;line-height:1.2;max-width:100%;overflow:visible;white-space:nowrap;text-overflow:clip}
+.bx-pcs-lines{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.bx-pcs-qty{flex:0 0 auto;white-space:nowrap;overflow:visible;text-overflow:clip}
+@container (max-width: 9.5rem){
+  .bx-pcs-lines{display:none}
+}
+.bx-of{flex:0 1 auto;font:600 11px Prompt;color:var(--primary);white-space:nowrap}
 .bx-s{font-size:12.5px;color:var(--muted);font-weight:300;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bx-m{margin-top:2px;font-size:11.5px;color:var(--muted);font-weight:300;line-height:1.4}
 .pk-sel{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px;flex-wrap:nowrap}
@@ -466,6 +476,11 @@ body.typing .tabbar{display:none}
 .pk-filter-sheet-title{font:600 15px Prompt;color:var(--primary);margin:0 0 10px}
 .pk-filter-sheet .pk-filters-panel{display:flex}
 .pk-combo-wrap{position:relative}
+.pk-combo-wrap input{padding-right:44px!important;box-sizing:border-box}
+.pk-combo-clear{position:absolute;z-index:2;width:40px;height:40px;min-width:40px;min-height:40px;margin:0;padding:0;border:0;border-radius:10px;background:transparent;color:var(--muted);font:600 22px/1 Prompt,sans-serif;cursor:pointer;display:none;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
+.pk-combo-wrap.has-clear .pk-combo-clear{display:flex}
+.pk-combo-clear:active{background:rgba(0,0,0,.06);color:var(--text)}
+html[data-theme="dark"] .pk-combo-clear:active{background:rgba(255,255,255,.08);color:var(--text)}
 /* Panel is position:fixed on body (JS) so sheets/overflow can't clip it and it stays above the keyboard */
 .pk-combo-panel{display:none;position:fixed;z-index:120;max-height:min(60vh,420px);overflow:auto;-webkit-overflow-scrolling:touch;background:#1f1f1f;color:#fff;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.35);padding:6px 0;box-sizing:border-box}
 .pk-combo-panel.open{display:block}
@@ -933,6 +948,7 @@ html[data-theme="dark"] .bx-pcs{background:var(--surface);color:var(--chip-text)
 html[data-theme="dark"] .bx-when{color:var(--muted)}
 html[data-theme="dark"] .chip.st-open{background:var(--status-open-bg);color:var(--status-open-fg)}
 html[data-theme="dark"] .chip.st-closed{background:var(--status-closed-bg);color:var(--status-closed-fg)}
+html[data-theme="dark"] .chip.st-edited{background:var(--status-edited-bg);color:var(--status-edited-fg)}
 html[data-theme="dark"] .bx.st-open{border-left-color:var(--stripe-open)!important}
 html[data-theme="dark"] .bx.st-closed{border-left-color:var(--stripe-closed)!important}
 html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important}
@@ -1352,13 +1368,13 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261211b"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261211b"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261211b"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261211b"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261211b"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261211c"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261211c"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261211c"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261211c"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261211c"></script>
 <script>
-var APP_VER="20261211b";
+var APP_VER="20261211c";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -3894,11 +3910,50 @@ function pkComboBindVv(){
     }
   }catch(e){}
 }
+function pkComboSyncClear(input){
+  if(!input) return;
+  var wrap=input.closest(".pk-combo-wrap");
+  if(!wrap) return;
+  var btn=wrap.querySelector(":scope > .pk-combo-clear");
+  if(!btn){
+    btn=document.createElement("button");
+    btn.type="button";
+    btn.className="pk-combo-clear";
+    btn.setAttribute("aria-label","ล้าง · Clear");
+    btn.setAttribute("tabindex","-1");
+    btn.textContent="×";
+    wrap.appendChild(btn);
+    btn.addEventListener("mousedown", function(ev){ ev.preventDefault(); });
+    btn.addEventListener("click", function(ev){
+      ev.preventDefault();
+      ev.stopPropagation();
+      input.value="";
+      input.focus();
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+      pkComboSyncClear(input);
+      if(typeof input._pkComboOpenNow==="function") input._pkComboOpenNow();
+    });
+  }
+  var has=String(input.value||"").length>0;
+  wrap.classList.toggle("has-clear", has);
+  btn.hidden=!has;
+  try{
+    var wr=wrap.getBoundingClientRect();
+    var ir=input.getBoundingClientRect();
+    var top=Math.round(ir.top-wr.top+(ir.height-40)/2);
+    var right=Math.max(0, Math.round(wr.right-ir.right));
+    btn.style.top=top+"px";
+    btn.style.right=right+"px";
+  }catch(e){}
+}
 function pkComboBind(input, getItems, onPick){
   if(!input) return;
   input._pkComboGetItems=getItems;
   if(onPick) input._pkComboOnPick=onPick;
-  if(input._pkComboBound) return;
+  if(input._pkComboBound){
+    pkComboSyncClear(input);
+    return;
+  }
   input._pkComboBound=1;
   pkComboBindVv();
   input.setAttribute("autocomplete","off");
@@ -3910,17 +3965,22 @@ function pkComboBind(input, getItems, onPick){
     setTimeout(function(){
       if(document.activeElement!==input&&pkComboActive&&pkComboActive.input!==input) return;
       pkComboPaint(input, itemsNow(), -1);
+      pkComboSyncClear(input);
     }, 50);
     pkComboPaint(input, itemsNow(), -1);
+    pkComboSyncClear(input);
   }
+  input._pkComboOpenNow=openNow;
   input.addEventListener("focus", function(){ openNow(); });
   input.addEventListener("click", function(){ openNow(); });
   input.addEventListener("input", function(){
     var items=itemsNow();
     pkComboPaint(input, items, items.length?0:-1);
+    pkComboSyncClear(input);
   });
   input.addEventListener("blur", function(){
     var cb=input._pkComboOnPick; if(cb) setTimeout(function(){ cb(input.value, true); }, 120);
+    setTimeout(function(){ pkComboSyncClear(input); }, 0);
   });
   input.addEventListener("keydown", function(ev){
     if(!pkComboActive||pkComboActive.input!==input){
@@ -3941,10 +4001,16 @@ function pkComboBind(input, getItems, onPick){
       input.value=items[pkComboActive.hi].value;
       input.dispatchEvent(new Event("change",{bubbles:true}));
       var cb=input._pkComboOnPick; if(cb) cb(input.value, true);
-      pkComboCloseAll(); ev.preventDefault();
+      pkComboCloseAll();
+      pkComboSyncClear(input);
+      ev.preventDefault();
     }
   });
-  input.addEventListener("change", function(){ var cb=input._pkComboOnPick; if(cb) cb(input.value, true); });
+  input.addEventListener("change", function(){
+    var cb=input._pkComboOnPick; if(cb) cb(input.value, true);
+    pkComboSyncClear(input);
+  });
+  pkComboSyncClear(input);
 }
 function pkSohCtrComboItems(query){
   return pkFromComboItems(query);
@@ -5526,8 +5592,9 @@ function statusChip(st){
   var s=String(st||"");
   if(s==="Closed") return '<span class="chip st-closed">ปิดแล้ว</span>';
   if(s==="Open") return '<span class="chip st-open">เปิดอยู่</span>';
-  var c=s==="Edited"?"ok":(s==="Cancelled"||s==="Deleted"?"red":"gray");
-  var th=s==="Edited"?"แก้ไขแล้ว":(s==="Cancelled"?"ยกเลิก":(s==="Deleted"?"ลบแล้ว":s));
+  if(s==="Edited") return '<span class="chip st-edited">แก้ไขแล้ว</span>';
+  var c=s==="Cancelled"||s==="Deleted"?"red":"gray";
+  var th=s==="Cancelled"?"ยกเลิก":(s==="Deleted"?"ลบแล้ว":s);
   return '<span class="chip '+c+'">'+esc(th+(s&&th!==s?" · "+s:""))+"</span>";
 }
 function packedByName(){try{return localStorage.getItem(PKNAME)||"";}catch(e){return "";}}
@@ -5757,11 +5824,12 @@ function pkRenderHome(){
       var b=PK.drafts[id], t=pkTotals(b);
       var el=document.createElement("div");el.className="bx draft st-open";
       var route="→ "+(b.shipTo||"—")+(b.from?" · From "+b.from:"")+(b.refNo?" · Ref/GRF "+b.refNo:"")+(b.packedBy?" · "+b.packedBy:"");
-      var pcsBadge=(t.lines?t.lines+" รายการ · ":"")+t.qty+" ชิ้น";
+      var pcsHtml='<span class="bx-pcs">'+(t.lines?'<span class="bx-pcs-lines">'+esc(t.lines+" รายการ · ")+"</span>":"")+
+        '<span class="bx-pcs-qty">'+esc(t.qty+" ชิ้น")+"</span></span>";
       el.innerHTML='<button type="button" class="bx-main"><div class="bx-left"><div class="bx-t"><span class="bx-no">'+esc(b.boxNo||"(รอเลขกล่อง)")+'</span><span class="chip st-open">'+(b.reopened?"กำลังแก้ไข":"เปิดอยู่")+"</span>"+
         (boxCountOf(b)>1?'<span class="bx-of">'+boxCountOf(b)+" กล่อง</span>":"")+"</div>"+
         '<div class="bx-s">'+esc(route)+"</div></div>"+
-        '<div class="bx-right"><div class="bx-when">'+esc(b.created||"")+'</div><span class="bx-pcs">'+esc(pcsBadge)+"</span></div></button>"+
+        '<div class="bx-right"><div class="bx-when">'+esc(b.created||"")+"</div>"+pcsHtml+"</div></button>"+
         '<button type="button" class="bx-del" data-id="'+esc(id)+'" aria-label="Delete draft">ลบ</button>';
       el.querySelector(".bx-main").onclick=function(){PK.cur=id;pkPersist();pkShow("box");};
       el.querySelector(".bx-del").onclick=function(ev){ev.preventDefault();ev.stopPropagation();pkDeleteDraft(id);};
@@ -5774,8 +5842,9 @@ function statusChipDense(st){
   var s=String(st||"");
   if(s==="Closed") return '<span class="chip st-closed">ปิดแล้ว</span>';
   if(s==="Open") return '<span class="chip st-open">เปิดอยู่</span>';
-  var c=s==="Edited"?"ok":(s==="Cancelled"||s==="Deleted"?"red":"gray");
-  var th=s==="Edited"?"แก้ไขแล้ว":(s==="Cancelled"?"ยกเลิก":(s==="Deleted"?"ลบแล้ว":s));
+  if(s==="Edited") return '<span class="chip st-edited">แก้ไขแล้ว</span>';
+  var c=s==="Cancelled"||s==="Deleted"?"red":"gray";
+  var th=s==="Cancelled"?"ยกเลิก":(s==="Deleted"?"ลบแล้ว":s);
   return '<span class="chip '+c+'">'+esc(th)+"</span>";
 }
 function pkRowStripeClass(st){
@@ -5839,8 +5908,8 @@ function pkBoxCard(b){
   var shortFrom=pkShortFrom(b.from||"");
   var when=pkRowWhen(b);
   var route="→ "+(b.shipTo||"—")+(shortFrom?" · "+shortFrom:"")+(b.packedBy?" · "+b.packedBy:"");
-  var pcs=qty+" ชิ้น";
-  if(lines>0) pcs=lines+" รายการ · "+pcs;
+  var pcsHtml='<span class="bx-pcs">'+(lines>0?'<span class="bx-pcs-lines">'+esc(lines+" รายการ · ")+"</span>":"")+
+    '<span class="bx-pcs-qty">'+esc(qty+" ชิ้น")+"</span></span>";
   var stripe=pkRowStripeClass(b.status);
   var el=document.createElement("div");el.className="bx"+(stripe?" "+stripe:"");el.setAttribute("data-no",b.boxNo);
   el.innerHTML='<input type="checkbox" class="bx-check" aria-label="Select '+esc(b.boxNo)+'"'+(pkSel[b.boxNo]?" checked":"")+">"+
@@ -5848,7 +5917,7 @@ function pkBoxCard(b){
     (n>1?'<span class="bx-of">'+n+" กล่อง</span>":"")+"</div>"+
     '<div class="bx-s">'+esc(route)+"</div></div>"+
     '<div class="bx-right">'+(when?'<div class="bx-when">'+esc(when)+"</div>":"")+
-    '<span class="bx-pcs">'+esc(pcs)+"</span></div></button>";
+    pcsHtml+"</div></button>";
   el.querySelector(".bx-check").addEventListener("change",function(){
     if(this.checked) pkSel[b.boxNo]=1; else delete pkSel[b.boxNo];
     if(!pkSelMode&&this.checked) pkEnterSelectMode();
