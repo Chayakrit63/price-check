@@ -1,13 +1,19 @@
 /**
- * Stock Count Supabase helpers (Phase 2 PR A — pure mapping only).
- * Client ?count= switch + apiGet/apiPost wiring land in PR B.
- * Bump VERSION when the module is first wired into APP_VER lockstep.
+ * Stock Count helpers + optional Supabase backend (?count= feature switch).
+ * Mirrors Apps Script SC actions and RPCs from packing_009_stock_count.
+ * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261211f";
+export var VERSION = "20261211g";
 
+/** Default stays Apps Script so merge is a no-op for staff. */
 export var COUNT_BACKEND_DEFAULT = "appscript";
 export var COUNT_BACKEND_LS_KEY = "pk_count_backend";
 export var COUNT_BACKEND_URL_PARAM = "count";
+/** Shared with packing/SOH: ?backend=appscript forces Count Sheet; ?backend=default clears. */
+export var COUNT_BACKEND_FORCE_PARAM = "backend";
+
+/** Multi-phone delta poll interval (no Realtime). */
+export var COUNT_DELTA_POLL_MS = 18000;
 
 export var COUNT_GET_APIS = ["sessions", "session"];
 export var COUNT_POST_ACTIONS = [
@@ -29,6 +35,24 @@ export var COUNT_RPC = {
   replaceSoh: "replace_count_soh",
   setSohGroup: "set_soh_group",
 };
+
+/** Cache store names separated by backend so appscript/supabase never mix. */
+export var COUNT_CACHE_APPSCRIPT = {
+  persistKey: "productInfo.count.v1",
+  listStoreKey: "productInfo.sc.sessions.v1",
+  sessionDbName: "productInfo.sc.open.v1",
+  tombstoneKey: "productInfo.sc.tombstones.v1",
+};
+export var COUNT_CACHE_SUPABASE = {
+  persistKey: "productInfo.count.sb.v1",
+  listStoreKey: "productInfo.sc.sessions.sb.v1",
+  sessionDbName: "productInfo.sc.open.sb.v1",
+  tombstoneKey: "productInfo.sc.tombstones.sb.v1",
+};
+
+export function countCacheKeys(mode) {
+  return mode === "supabase" ? COUNT_CACHE_SUPABASE : COUNT_CACHE_APPSCRIPT;
+}
 
 /** SC-YYMMDD-NNN+ */
 export function isCountSessionNo(no) {
@@ -173,8 +197,8 @@ export function normalizeCountSession(session) {
 
 export function normalizeCountLine(line) {
   line = line || {};
-  return {
-    seq: line.seq != null ? Number(line.seq) : undefined,
+  var seqRaw = line.seq != null ? Number(line.seq) : NaN;
+  var out = {
     line: Number(line.line) || 0,
     eventId: String(line.eventId || line.event_id || "").trim(),
     kind: String(line.kind || "count").trim() || "count",
@@ -190,6 +214,155 @@ export function normalizeCountLine(line) {
     qty: Number(line.qty) || 0,
     flag: String(line.flag || "").trim(),
   };
+  if (isFinite(seqRaw)) out.seq = seqRaw;
+  return out;
+}
+
+function parseSearchParams(search) {
+  var q = String(search == null ? "" : search);
+  if (q.charAt(0) === "?") q = q.slice(1);
+  try {
+    return new URLSearchParams(q);
+  } catch (e) {
+    return new URLSearchParams();
+  }
+}
+
+/**
+ * Strip count= / one-shot backend= override params from the query string.
+ * @returns {{ search: string, changed: boolean }}
+ */
+export function stripCountSwitchParams(search) {
+  var params = parseSearchParams(search);
+  var changed = false;
+  if (params.has(COUNT_BACKEND_URL_PARAM)) {
+    params.delete(COUNT_BACKEND_URL_PARAM);
+    changed = true;
+  }
+  var b = String(params.get(COUNT_BACKEND_FORCE_PARAM) || "")
+    .trim()
+    .toLowerCase();
+  if (
+    b === "appscript" ||
+    b === "appsscript" ||
+    b === "gas" ||
+    b === "default" ||
+    b === "supabase"
+  ) {
+    params.delete(COUNT_BACKEND_FORCE_PARAM);
+    changed = true;
+  }
+  var next = params.toString();
+  return { search: next ? "?" + next : "", changed: changed };
+}
+
+/**
+ * Resolve Stock Count backend.
+ * Precedence (mirrors resolveSohBackend):
+ *   1) ?backend=default or ?count=default → clear stored override → default appscript
+ *   2) ?backend=appscript → force appscript (persist)
+ *   3) ?count=supabase|appscript → that mode (persist)
+ *   4) localStorage override
+ *   5) COUNT_BACKEND_DEFAULT (appscript)
+ *
+ * @returns {{ mode: "appscript"|"supabase", fromUrl: boolean, persisted: boolean, cleared: boolean }}
+ */
+export function resolveCountBackend(opts) {
+  opts = opts || {};
+  var search =
+    opts.search != null
+      ? opts.search
+      : typeof location !== "undefined"
+        ? location.search
+        : "";
+  var getItem =
+    opts.getItem ||
+    function () {
+      return null;
+    };
+  var setItem = opts.setItem || function () {};
+  var removeItem = opts.removeItem || function () {};
+
+  var params = parseSearchParams(search);
+  var countRaw = String(params.get(COUNT_BACKEND_URL_PARAM) || "")
+    .trim()
+    .toLowerCase();
+  var backendRaw = String(params.get(COUNT_BACKEND_FORCE_PARAM) || "")
+    .trim()
+    .toLowerCase();
+  var countNorm = normalizeCountBackend(countRaw);
+  var backendNorm = normalizeCountBackend(backendRaw);
+
+  var cleared = false;
+  if (countRaw === "default" || backendRaw === "default") {
+    try {
+      removeItem(COUNT_BACKEND_LS_KEY);
+    } catch (e) {}
+    cleared = true;
+  }
+
+  var mode = COUNT_BACKEND_DEFAULT;
+  var fromUrl = false;
+  var persisted = false;
+
+  if (backendNorm === "appscript") {
+    mode = "appscript";
+    fromUrl = true;
+    try {
+      setItem(COUNT_BACKEND_LS_KEY, "appscript");
+      persisted = true;
+    } catch (e2) {}
+  } else if (countNorm) {
+    mode = countNorm;
+    fromUrl = true;
+    try {
+      setItem(COUNT_BACKEND_LS_KEY, mode);
+      persisted = true;
+    } catch (e3) {}
+  } else if (!cleared) {
+    var stored = normalizeCountBackend(getItem(COUNT_BACKEND_LS_KEY));
+    if (stored) {
+      mode = stored;
+      persisted = true;
+    }
+  }
+
+  return {
+    mode: mode,
+    fromUrl: fromUrl,
+    persisted: persisted,
+    cleared: cleared,
+  };
+}
+
+/**
+ * Badge for pilot testing. Empty when on silent default Apps Script.
+ * Prefer combinedBackendBadgeText when SOH + Count both may be active.
+ */
+export function countBackendBadgeText(mode, meta) {
+  meta = meta || {};
+  if (mode === "supabase") return "Count · Supabase";
+  if (mode === "appscript" && (meta.fromUrl || meta.persisted)) return "Count · Sheet";
+  return "";
+}
+
+/**
+ * Combine SOH + Count badges. Example: both supabase → "SOH + Count · Supabase".
+ */
+export function combinedBackendBadgeText(sohMode, countMode, sohMeta, countMeta) {
+  sohMeta = sohMeta || {};
+  countMeta = countMeta || {};
+  var sohSb = sohMode === "supabase";
+  var countSb = countMode === "supabase";
+  if (sohSb && countSb) return "SOH + Count · Supabase";
+  if (sohSb) return "SOH · Supabase";
+  if (countSb) return "Count · Supabase";
+
+  var parts = [];
+  if (sohMode === "appscript" && (sohMeta.fromUrl || sohMeta.persisted)) parts.push("SOH · Sheet");
+  if (countMode === "appscript" && (countMeta.fromUrl || countMeta.persisted))
+    parts.push("Count · Sheet");
+  return parts.join(" · ");
 }
 
 export function countGetToRpc(params) {
@@ -321,15 +494,201 @@ export function normalizeGetSessionResponse(res) {
   };
 }
 
+export function normalizeMutateSessionResponse(res) {
+  if (!res || !res.ok) {
+    return {
+      ok: false,
+      error: String((res && res.error) || "error"),
+      session: res && res.session ? normalizeCountSession(res.session) : null,
+      sessionNo: res && res.sessionNo ? String(res.sessionNo) : "",
+      inserted: Number(res && res.inserted) || 0,
+      updated: Number(res && res.updated) || 0,
+      retryable: !!(res && res.retryable),
+    };
+  }
+  return {
+    ok: true,
+    session: res.session ? normalizeCountSession(res.session) : null,
+    sessionNo: String(
+      (res.sessionNo || (res.session && res.session.sessionNo) || "")
+    ),
+    inserted: Number(res.inserted) || 0,
+    updated: Number(res.updated) || 0,
+  };
+}
+
+export function normalizeLinesSinceResponse(res) {
+  if (!res || !res.ok) {
+    return {
+      ok: false,
+      error: String((res && res.error) || "error"),
+      sessionNo: String((res && res.sessionNo) || ""),
+      afterSeq: Number(res && res.afterSeq) || 0,
+      lastSeq: Number(res && res.lastSeq) || 0,
+      lines: [],
+    };
+  }
+  var lines = (Array.isArray(res.lines) ? res.lines : []).map(normalizeCountLine);
+  var last = Number(res.lastSeq);
+  if (!isFinite(last) || last < 0) last = maxCountLineSeq(lines);
+  return {
+    ok: true,
+    sessionNo: String(res.sessionNo || ""),
+    afterSeq: Number(res.afterSeq) || 0,
+    lastSeq: last,
+    lines: lines,
+  };
+}
+
+export function maxCountLineSeq(lines) {
+  var m = 0;
+  (lines || []).forEach(function (l) {
+    var s = Number(l && l.seq) || 0;
+    if (s > m) m = s;
+  });
+  return m;
+}
+
+/**
+ * Merge delta lines into local by eventId (server wins on conflict).
+ * Keeps local-only lines (not yet flushed / no eventId match).
+ * Advances lastSeq to max(local, delta.lastSeq, max seq in merged).
+ */
+export function applyCountDeltaPoll(state, rpcRes) {
+  state = state || {};
+  var local = Array.isArray(state.lines) ? state.lines : [];
+  var prevSeq = Number(state.lastSeq) || 0;
+  var norm = normalizeLinesSinceResponse(rpcRes);
+  if (!norm.ok) {
+    return {
+      ok: false,
+      error: norm.error,
+      lines: local,
+      lastSeq: prevSeq,
+      changed: false,
+      added: 0,
+      scrollSafe: true,
+    };
+  }
+  var incoming = norm.lines || [];
+  if (!incoming.length) {
+    var nextSeqIdle = Math.max(prevSeq, Number(norm.lastSeq) || 0);
+    return {
+      ok: true,
+      lines: local,
+      lastSeq: nextSeqIdle,
+      changed: false,
+      added: 0,
+      scrollSafe: true,
+    };
+  }
+
+  var byId = Object.create(null);
+  var out = [];
+  local.forEach(function (l) {
+    if (!l) return;
+    out.push(l);
+    if (l.eventId) byId[String(l.eventId)] = out.length - 1;
+  });
+
+  var added = 0;
+  incoming.forEach(function (l) {
+    if (!l) return;
+    var id = l.eventId ? String(l.eventId) : "";
+    if (id && byId[id] != null) {
+      // Prefer server copy (has seq) without duplicating
+      out[byId[id]] = Object.assign({}, out[byId[id]], l);
+      return;
+    }
+    out.push(l);
+    if (id) byId[id] = out.length - 1;
+    added++;
+  });
+
+  var nextSeq = Math.max(prevSeq, Number(norm.lastSeq) || 0, maxCountLineSeq(out));
+  return {
+    ok: true,
+    lines: out,
+    lastSeq: nextSeq,
+    changed: added > 0,
+    added: added,
+    scrollSafe: true,
+  };
+}
+
+/** Whether delta polling should run for the current UI state. */
+export function shouldRunCountDeltaPoll(opts) {
+  opts = opts || {};
+  if (opts.countBackend !== "supabase") return false;
+  if (opts.mode !== "count") return false;
+  if (opts.view !== "work") return false;
+  if (!opts.sessionNo) return false;
+  if (opts.hidden) return false;
+  if (opts.online === false) return false;
+  return true;
+}
+
+export async function invokeCountRpc(client, rpc, args) {
+  if (!client || typeof client.rpc !== "function") {
+    throw new Error("supabase client missing");
+  }
+  var res = await client.rpc(rpc, args || {});
+  if (res && res.error) {
+    var err = res.error;
+    var msg =
+      (err && (err.message || err.error_description || err.details)) ||
+      String(err) ||
+      "rpc error";
+    var e = new Error(msg);
+    e.supabase = err;
+    throw e;
+  }
+  var data = res ? res.data : null;
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch (e2) {}
+  }
+  return data;
+}
+
+export async function supabaseCountGet(client, params) {
+  var mapped = countGetToRpc(params);
+  if (!mapped) throw new Error("unknown count get api");
+  var data = await invokeCountRpc(client, mapped.rpc, mapped.args);
+  if (mapped.rpc === COUNT_RPC.list) return normalizeListSessionsResponse(data);
+  return normalizeGetSessionResponse(data);
+}
+
+export async function supabaseCountPost(client, body) {
+  var mapped = countPostToRpc(body);
+  if (!mapped) throw new Error("unknown count post action");
+  var data = await invokeCountRpc(client, mapped.rpc, mapped.args);
+  return normalizeMutateSessionResponse(data);
+}
+
+export async function supabaseCountLinesSince(client, sessionNo, afterSeq) {
+  var data = await invokeCountRpc(client, COUNT_RPC.linesSince, {
+    p_session: String(sessionNo || ""),
+    p_after_seq: Number(afterSeq) || 0,
+  });
+  return normalizeLinesSinceResponse(data);
+}
+
 var StockCountBackend = {
   VERSION: VERSION,
   COUNT_BACKEND_DEFAULT: COUNT_BACKEND_DEFAULT,
   COUNT_BACKEND_LS_KEY: COUNT_BACKEND_LS_KEY,
   COUNT_BACKEND_URL_PARAM: COUNT_BACKEND_URL_PARAM,
+  COUNT_BACKEND_FORCE_PARAM: COUNT_BACKEND_FORCE_PARAM,
+  COUNT_DELTA_POLL_MS: COUNT_DELTA_POLL_MS,
   COUNT_GET_APIS: COUNT_GET_APIS,
   COUNT_POST_ACTIONS: COUNT_POST_ACTIONS,
   COUNT_RPC: COUNT_RPC,
   COUNT_LIMITS: COUNT_LIMITS,
+  COUNT_CACHE_APPSCRIPT: COUNT_CACHE_APPSCRIPT,
+  COUNT_CACHE_SUPABASE: COUNT_CACHE_SUPABASE,
+  countCacheKeys: countCacheKeys,
   isCountSessionNo: isCountSessionNo,
   normalizeCountSessionNo: normalizeCountSessionNo,
   normalizeCountBackend: normalizeCountBackend,
@@ -342,10 +701,23 @@ var StockCountBackend = {
   filterCountSohRows: filterCountSohRows,
   normalizeCountSession: normalizeCountSession,
   normalizeCountLine: normalizeCountLine,
+  stripCountSwitchParams: stripCountSwitchParams,
+  resolveCountBackend: resolveCountBackend,
+  countBackendBadgeText: countBackendBadgeText,
+  combinedBackendBadgeText: combinedBackendBadgeText,
   countGetToRpc: countGetToRpc,
   countPostToRpc: countPostToRpc,
   normalizeListSessionsResponse: normalizeListSessionsResponse,
   normalizeGetSessionResponse: normalizeGetSessionResponse,
+  normalizeMutateSessionResponse: normalizeMutateSessionResponse,
+  normalizeLinesSinceResponse: normalizeLinesSinceResponse,
+  maxCountLineSeq: maxCountLineSeq,
+  applyCountDeltaPoll: applyCountDeltaPoll,
+  shouldRunCountDeltaPoll: shouldRunCountDeltaPoll,
+  invokeCountRpc: invokeCountRpc,
+  supabaseCountGet: supabaseCountGet,
+  supabaseCountPost: supabaseCountPost,
+  supabaseCountLinesSince: supabaseCountLinesSince,
 };
 
 if (typeof globalThis !== "undefined") {
