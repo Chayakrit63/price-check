@@ -3186,10 +3186,22 @@ function pkLoad(){
   pkLoadOpsQueue();
   pkDeviceId();
 }
+function pkTrySetStorage(key, val){
+  var keepMirror="";
+  try{var cb=curBox(); if(cb) keepMirror=pkDraftKey(cb);}catch(e){}
+  if(window.CatalogCore&&CatalogCore.packingTrySetLocalStorage){
+    return !!CatalogCore.packingTrySetLocalStorage(localStorage, key, val, {
+      keepKeys: [PKKEY, PK_OPS_KEY, keepMirror].filter(Boolean),
+      keepMirrorKey: keepMirror
+    }).ok;
+  }
+  try{localStorage.setItem(key, val); return true;}catch(e){return false;}
+}
 function pkPersist(){
   var b=curBox();
   if(b){b.draftSavedAt=Date.now(); if(b.dirty) pkWriteMirrorDraft(b);}
-  try{localStorage.setItem(PKKEY,JSON.stringify(PK));}catch(e){toast("บันทึกในเครื่องไม่ได้ · Storage full","err");}
+  if(!pkTrySetStorage(PKKEY, JSON.stringify(PK)))
+    toast("บันทึกในเครื่องไม่ได้ · Storage full","err");
   pkDot();
 }
 function pkDot(){var n=Object.keys(PK.drafts).length;var d=$("tab-dot");if(d){d.textContent=n;d.classList.toggle("on",n>0);}}
@@ -3315,7 +3327,8 @@ function pkLoadOpsQueue(){
   if(!Array.isArray(PK_DELTA.queue)) PK_DELTA.queue=[];
 }
 function pkSaveOpsQueue(){
-  try{localStorage.setItem(PK_OPS_KEY,JSON.stringify(PK_DELTA.queue||[]));}catch(e){}
+  if(!pkTrySetStorage(PK_OPS_KEY, JSON.stringify(PK_DELTA.queue||[])))
+    toast("บันทึกในเครื่องไม่ได้ · Storage full","err");
 }
 function pkPendingOpsFor(boxNo){
   boxNo=String(boxNo||"").trim().toUpperCase();

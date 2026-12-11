@@ -177,6 +177,11 @@ import {
   packingShouldApplyServerBox,
   packingShouldDeferServerBoxApply,
   packingPendingOpsForApply,
+  packingIsStorageQuotaError,
+  packingLocalStorageEvictKeys,
+  packingTrySetLocalStorage,
+  PACKING_LS_CATALOG_KEY_RE,
+  PACKING_LS_DRAFT_PREFIX,
   packingSeedDeltaPartials,
   formatPackingSohLineDetailed,
   packingSohLineInfoDetailed,
@@ -3236,6 +3241,87 @@ test("stale get_box older rev is ignored (never drops displayed qty)", () => {
     packingShouldApplyServerBox({ supportsDelta: true, rev: 7 }, 6),
     true
   );
+});
+
+test("packingTrySetLocalStorage: quota → evict catalog/stale drafts, keep PKKEY/ops/active mirror", () => {
+  assert.equal(PACKING_LS_DRAFT_PREFIX, "productInfo.pack.draft.");
+  assert.ok(PACKING_LS_CATALOG_KEY_RE.test("productInfo.catalog.v1"));
+  assert.ok(PACKING_LS_CATALOG_KEY_RE.test("priceCheck.cat.v1"));
+  assert.ok(packingIsStorageQuotaError({ name: "QuotaExceededError" }));
+
+  var PKKEY = "productInfo.pack.v1";
+  var PK_OPS_KEY = "productInfo.pack.ops.v1";
+  var activeMirror = "productInfo.pack.draft.PK-261211-005";
+  var keys = packingLocalStorageEvictKeys(
+    [
+      "productInfo.catalog.v1",
+      "priceCheck.cat.v1",
+      "productInfo.pack.draft.OLD",
+      activeMirror,
+      PKKEY,
+      PK_OPS_KEY,
+      "other.stuff",
+    ],
+    { keepKeys: [PKKEY, PK_OPS_KEY], keepMirrorKey: activeMirror }
+  );
+  assert.deepEqual(keys, [
+    "productInfo.catalog.v1",
+    "priceCheck.cat.v1",
+    "productInfo.pack.draft.OLD",
+  ]);
+
+  var store = {
+    data: {
+      "productInfo.catalog.v1": "huge-catalog",
+      "priceCheck.cat.v1": "huge-pc",
+      "productInfo.pack.draft.OLD": "stale",
+      [activeMirror]: "active-draft",
+      [PKKEY]: "old-pk",
+      [PK_OPS_KEY]: "ops",
+      "other.stuff": "keep-me",
+    },
+    throwsLeft: 1,
+    get length() {
+      return Object.keys(this.data).length;
+    },
+    key(i) {
+      return Object.keys(this.data)[i];
+    },
+    getItem(k) {
+      return Object.prototype.hasOwnProperty.call(this.data, k) ? this.data[k] : null;
+    },
+    setItem(k, v) {
+      if (this.throwsLeft > 0) {
+        this.throwsLeft -= 1;
+        var err = new Error("The quota has been exceeded.");
+        err.name = "QuotaExceededError";
+        err.code = 22;
+        throw err;
+      }
+      this.data[k] = String(v);
+    },
+    removeItem(k) {
+      delete this.data[k];
+    },
+  };
+
+  var res = packingTrySetLocalStorage(store, PKKEY, "new-pk-payload", {
+    keepKeys: [PKKEY, PK_OPS_KEY, activeMirror],
+    keepMirrorKey: activeMirror,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.retried, true);
+  assert.ok(res.evicted.indexOf("productInfo.catalog.v1") >= 0);
+  assert.ok(res.evicted.indexOf("productInfo.pack.draft.OLD") >= 0);
+  assert.equal(res.evicted.indexOf(activeMirror), -1);
+  assert.equal(res.evicted.indexOf(PKKEY), -1);
+  assert.equal(res.evicted.indexOf(PK_OPS_KEY), -1);
+  assert.equal(store.data[PKKEY], "new-pk-payload");
+  assert.equal(store.data[PK_OPS_KEY], "ops");
+  assert.equal(store.data[activeMirror], "active-draft");
+  assert.equal(store.data["other.stuff"], "keep-me");
+  assert.equal(store.data["productInfo.catalog.v1"], undefined);
+  assert.equal(store.data["productInfo.pack.draft.OLD"], undefined);
 });
 
 test("packingLineKey: prefer k; N: strips whitespace like index.html norm", () => {

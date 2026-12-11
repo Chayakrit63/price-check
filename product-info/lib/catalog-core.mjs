@@ -5133,6 +5133,107 @@ export function packingPendingOpsForApply(pendingOps, opts) {
   });
 }
 
+/** Regenerable catalog cache keys (Price Check + Item Master share origin quota). */
+export var PACKING_LS_CATALOG_KEY_RE = /^(productInfo\.cat|priceCheck\.cat|pc_cat)/i;
+/** Mirror draft prefix — stale ones may be evicted; keep active box mirror. */
+export var PACKING_LS_DRAFT_PREFIX = "productInfo.pack.draft.";
+
+/**
+ * True for QuotaExceededError / common browser quota codes.
+ * @param {*} err
+ */
+export function packingIsStorageQuotaError(err) {
+  if (!err) return false;
+  var name = String(err.name || "");
+  var code = err.code;
+  var msg = String(err.message || "");
+  if (name === "QuotaExceededError" || name === "NS_ERROR_DOM_QUOTA_REACHED") return true;
+  if (code === 22 || code === 1014) return true;
+  if (/quota|storage full/i.test(msg)) return true;
+  return false;
+}
+
+/**
+ * Ordered localStorage keys safe to remove when quota is full.
+ * Catalog caches first, then stale pack.draft.* (never keepKeys / keepMirrorKey).
+ * @param {string[]} allKeys
+ * @param {{keepKeys?: string[], keepMirrorKey?: string, catalogKeyRe?: RegExp, draftPrefix?: string}|null} [opts]
+ * @returns {string[]}
+ */
+export function packingLocalStorageEvictKeys(allKeys, opts) {
+  opts = opts || {};
+  var keep = {};
+  (opts.keepKeys || []).forEach(function (k) {
+    k = String(k || "");
+    if (k) keep[k] = 1;
+  });
+  var keepMirror = String(opts.keepMirrorKey || "");
+  if (keepMirror) keep[keepMirror] = 1;
+  var catalogRe = opts.catalogKeyRe || PACKING_LS_CATALOG_KEY_RE;
+  var draftPrefix =
+    opts.draftPrefix != null ? String(opts.draftPrefix) : PACKING_LS_DRAFT_PREFIX;
+  var catalogs = [];
+  var drafts = [];
+  (allKeys || []).forEach(function (k) {
+    k = String(k || "");
+    if (!k || keep[k]) return;
+    if (catalogRe.test(k)) catalogs.push(k);
+    else if (draftPrefix && k.indexOf(draftPrefix) === 0) drafts.push(k);
+  });
+  return catalogs.concat(drafts);
+}
+
+/**
+ * localStorage.setItem with one quota-eviction retry.
+ * Evicts regenerable catalog caches + stale pack.draft.* only.
+ * @param {{setItem: Function, removeItem?: Function, key?: Function, length?: number}} storage
+ * @param {string} key
+ * @param {string} value
+ * @param {{keepKeys?: string[], keepMirrorKey?: string, keys?: string[]}|null} [opts]
+ * @returns {{ok: boolean, evicted: string[], retried: boolean}}
+ */
+export function packingTrySetLocalStorage(storage, key, value, opts) {
+  opts = opts || {};
+  key = String(key || "");
+  var out = { ok: false, evicted: [], retried: false };
+  if (!storage || typeof storage.setItem !== "function" || !key) return out;
+  try {
+    storage.setItem(key, value);
+    out.ok = true;
+    return out;
+  } catch (e1) {
+    if (!packingIsStorageQuotaError(e1)) {
+      // Still attempt eviction once for any setItem failure during packing persist.
+    }
+  }
+  var allKeys = [];
+  try {
+    if (Array.isArray(opts.keys)) {
+      allKeys = opts.keys.slice();
+    } else if (typeof storage.key === "function" && typeof storage.length === "number") {
+      for (var i = 0; i < storage.length; i++) {
+        var kk = storage.key(i);
+        if (kk != null) allKeys.push(String(kk));
+      }
+    }
+  } catch (eKeys) {}
+  var toEvict = packingLocalStorageEvictKeys(allKeys, opts);
+  toEvict.forEach(function (ek) {
+    try {
+      if (typeof storage.removeItem === "function") storage.removeItem(ek);
+      out.evicted.push(ek);
+    } catch (eRm) {}
+  });
+  out.retried = true;
+  try {
+    storage.setItem(key, value);
+    out.ok = true;
+  } catch (e2) {
+    out.ok = false;
+  }
+  return out;
+}
+
 /**
  * Positive qty diffs (local − server) as seed delta partials (no opId).
  * Used when a boxNo is first assigned or on first contact with a delta-capable server
@@ -6426,6 +6527,11 @@ if (typeof window !== "undefined") {
     packingShouldApplyServerBox: packingShouldApplyServerBox,
     packingShouldDeferServerBoxApply: packingShouldDeferServerBoxApply,
     packingPendingOpsForApply: packingPendingOpsForApply,
+    PACKING_LS_CATALOG_KEY_RE: PACKING_LS_CATALOG_KEY_RE,
+    PACKING_LS_DRAFT_PREFIX: PACKING_LS_DRAFT_PREFIX,
+    packingIsStorageQuotaError: packingIsStorageQuotaError,
+    packingLocalStorageEvictKeys: packingLocalStorageEvictKeys,
+    packingTrySetLocalStorage: packingTrySetLocalStorage,
     packingSeedDeltaPartials: packingSeedDeltaPartials,
     applyPackingOps: applyPackingOps,
     packingStaleVersion: packingStaleVersion,

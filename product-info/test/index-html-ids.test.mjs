@@ -73,6 +73,12 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /packingPendingOpsForApply/);
   assert.doesNotMatch(HTML, /packingProtectOptimisticQty/);
   assert.match(HTML, /pkApplyServerBox\(curBox\(\),\s*res\.box,\s*true,\s*"flush"\)/);
+  // localStorage quota recovery: evict catalog/stale drafts, toast only if retry fails
+  assert.match(HTML, /function pkTrySetStorage\(/);
+  assert.match(HTML, /packingTrySetLocalStorage/);
+  assert.match(HTML, /function pkPersist\(\)\{[\s\S]{0,400}?pkTrySetStorage\(PKKEY/);
+  assert.match(HTML, /function pkSaveOpsQueue\(\)\{[\s\S]{0,300}?pkTrySetStorage\(PK_OPS_KEY/);
+  assert.match(HTML, /function writeStore\(data\)\{\s*try\{localStorage\.setItem\(STORE/);
   assert.match(HTML, /Soft update: refresh SOH badges only/);
   assert.match(HTML, /function pkRefreshCounterPackedUi\(\)\{[\s\S]{0,600}?querySelectorAll\("\.ln"\)/);
   // NOT-IN-MASTER existing line must enqueue +delta (same as master hits)
