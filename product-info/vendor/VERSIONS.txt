@@ -1,0 +1,9 @@
+Self-hosted camera scanner libs (GitHub Pages safe).
+
+html5-qrcode@2.3.8
+  html5-qrcode/html5-qrcode.min.js
+
+zxing-wasm@3.1.8
+  zxing-wasm/es/reader/index.js
+  zxing-wasm/es/share.js
+  zxing-wasm/reader/zxing_reader.wasm

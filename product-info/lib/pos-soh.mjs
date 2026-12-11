@@ -3,7 +3,7 @@
  * Mirrors Apps Script product-info/app/soh-addon.gs and RPCs from packing_008_pos_soh.
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261211h";
+export var VERSION = "20261211i";
 
 /** Default is Supabase; use ?soh=appscript / ?backend=appscript to roll back to Sheet. */
 export var SOH_BACKEND_DEFAULT = "supabase";
@@ -243,14 +243,14 @@ export function resolveSohBackend(opts) {
 }
 
 /**
- * Badge for backend mode. Supabase (default) shows SOH · Supabase; Sheet only when overridden.
+ * Badge for SOH backend. Empty on default Supabase so #app-ver-label stays visible;
+ * Sheet override shows SOH · Sheet.
  * @param {"appscript"|"supabase"} mode
  * @param {{fromUrl?:boolean,persisted?:boolean}} [meta]
  */
 export function sohBackendBadgeText(mode, meta) {
   meta = meta || {};
-  if (mode === "supabase") return "SOH · Supabase";
-  if (mode === "appscript" && (meta.fromUrl || meta.persisted)) return "SOH · Sheet";
+  if (mode === "appscript") return "SOH · Sheet";
   return "";
 }
 

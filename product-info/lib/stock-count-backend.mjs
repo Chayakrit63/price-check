@@ -3,7 +3,7 @@
  * Mirrors Apps Script SC actions and RPCs from packing_009_stock_count.
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261211h";
+export var VERSION = "20261211i";
 
 /** Default is Supabase; use ?count=appscript / ?backend=appscript to roll back to Sheet. */
 export var COUNT_BACKEND_DEFAULT = "supabase";
@@ -336,31 +336,26 @@ export function resolveCountBackend(opts) {
 }
 
 /**
- * Badge for Count backend. Prefer combinedBackendBadgeText when SOH + Count both active.
+ * Badge for Count backend. Empty on default Supabase; Sheet override shows Count · Sheet.
+ * Prefer combinedBackendBadgeText when SOH + Count both active.
  */
 export function countBackendBadgeText(mode, meta) {
   meta = meta || {};
-  if (mode === "supabase") return "Count · Supabase";
-  if (mode === "appscript" && (meta.fromUrl || meta.persisted)) return "Count · Sheet";
+  if (mode === "appscript") return "Count · Sheet";
   return "";
 }
 
 /**
- * Combine SOH + Count badges. Example: both supabase → "SOH + Count · Supabase".
+ * Combine SOH + Count badges.
+ * Both on default Supabase → "" (lets #app-ver-label show).
+ * Any Sheet override → SOH · Sheet / Count · Sheet / both.
  */
 export function combinedBackendBadgeText(sohMode, countMode, sohMeta, countMeta) {
   sohMeta = sohMeta || {};
   countMeta = countMeta || {};
-  var sohSb = sohMode === "supabase";
-  var countSb = countMode === "supabase";
-  if (sohSb && countSb) return "SOH + Count · Supabase";
-  if (sohSb) return "SOH · Supabase";
-  if (countSb) return "Count · Supabase";
-
   var parts = [];
-  if (sohMode === "appscript" && (sohMeta.fromUrl || sohMeta.persisted)) parts.push("SOH · Sheet");
-  if (countMode === "appscript" && (countMeta.fromUrl || countMeta.persisted))
-    parts.push("Count · Sheet");
+  if (sohMode === "appscript") parts.push("SOH · Sheet");
+  if (countMode === "appscript") parts.push("Count · Sheet");
   return parts.join(" · ");
 }
 
