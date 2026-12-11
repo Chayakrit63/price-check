@@ -256,7 +256,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261211j");
+  assert.equal(VERSION, "20261211k");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -850,6 +850,83 @@ test("POS SOH parse: apostrophe strip, qty!=0, header/as-of", () => {
   assert.equal(r.rows[0].sku, "H0D7010000");
   assert.equal(r.rows[0].barcode, "3700135021143");
   assert.equal(r.rows[1].sku, "H0D7020000");
+});
+
+test("English POS2U Inventory Summary: Item ID / Quantity Balance (Packing + Stock Count)", () => {
+  var aoa = [
+    ["Inventory Summary : Prestige Products : 001 11/12/2026", "", "", "", "11/12/2026 14:20"],
+    [
+      "Item ID",
+      "Barcode ID",
+      "Item Name",
+      "Quantity Balance",
+      "Cost Price Average",
+      "Total",
+    ],
+    ["'06128I", "'8011003612802", "English Item With Barcode", "4", "10", "40"],
+    ["'BLANKBC", "", "In-stock blank Barcode ID", "7", "2", "14"],
+    ["'ZEROEN", "'999", "Zero skip", "0", "1", "0"],
+    // Loose "code" must not steal Barcode ID as SKU — barcode-only row still needs Item ID
+    ["'ONLYSKU", "'8011003999999", "Still maps Item ID as sku", "1", "5", "5"],
+  ];
+
+  var pack = parsePosInventoryAoa(aoa, "export_inventory_summary_all_en.xlsx");
+  assert.equal(pack.ok, true, pack.error || "pack ok");
+  assert.equal(pack.map.sku, 0, "Item ID → sku");
+  assert.equal(pack.map.barcode, 1, "Barcode ID → barcode (not sku)");
+  assert.equal(pack.map.desc, 2);
+  assert.equal(pack.map.qty, 3, "Quantity Balance → qty");
+  assert.equal(pack.zeroSkipped, 1);
+  assert.equal(pack.skuCount, 3);
+  assert.equal(pack.pcs, 4 + 7 + 1);
+  assert.equal(pack.rows[0].sku, "06128I");
+  assert.equal(pack.rows[0].barcode, "8011003612802");
+  assert.equal(pack.rows[1].sku, "BLANKBC");
+  assert.equal(pack.rows[1].barcode, "");
+  assert.equal(pack.rows[1].qty, 7);
+  assert.ok(
+    pack.rows.every(function (x) {
+      return x.sku && x.sku !== "8011003612802" && x.sku !== "8011003999999";
+    }),
+    "barcodes never stored as sku"
+  );
+
+  var sc = parseStockCountSohAoa(aoa, "export_inventory_summary_all_en.xlsx");
+  assert.equal(sc.ok, true, sc.error || "sc ok");
+  assert.equal(sc.map.sku, 0);
+  assert.equal(sc.map.barcode, 1);
+  assert.equal(sc.map.qty, 3);
+  assert.equal(sc.zeroSkipped, 1);
+  assert.equal(sc.skuCount, 3);
+  assert.equal(sc.pcs, 4 + 7 + 1);
+  assert.equal(sc.rows[1].sku, "BLANKBC");
+  assert.equal(sc.rows[1].barcode, "");
+  assert.equal(sc.rows[1].qty, 7);
+});
+
+test("English POS2U header detection rejects cost/total-only rows; SKU|Barcode|Qty still works", () => {
+  var legacy = parsePosInventoryAoa(
+    [
+      ["SKU", "Barcode", "Item Name", "Qty"],
+      ["'A1", "'111", "Legacy EN", "2"],
+    ],
+    "legacy_sku_qty.csv"
+  );
+  assert.equal(legacy.ok, true);
+  assert.equal(legacy.map.sku, 0);
+  assert.equal(legacy.map.barcode, 1);
+  assert.equal(legacy.rows[0].sku, "A1");
+  assert.equal(legacy.rows[0].qty, 2);
+
+  var noHeader = parsePosInventoryAoa(
+    [
+      ["Cost Price Average", "Total", "Amount"],
+      ["10", "20", "30"],
+    ],
+    "not_inventory.xlsx"
+  );
+  assert.equal(noHeader.ok, false);
+  assert.match(String(noHeader.error || ""), /ไม่พบแถวหัวตาราง/);
 });
 
 test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status", () => {
@@ -2618,7 +2695,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261211j");
+  assert.equal(VERSION, "20261211k");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -3243,7 +3320,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261211j");
+  assert.equal(VERSION, "20261211k");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,

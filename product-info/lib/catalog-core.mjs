@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261211j";
+export var VERSION = "20261211k";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -1296,12 +1296,60 @@ function sohNormHeader(h) {
     .toLowerCase();
 }
 
+/** True when a header cell is a barcode/EAN column (must never bind as SKU). */
+function sohHeaderLooksLikeBarcode(h) {
+  var n = sohNormHeader(h);
+  return /barcode|bar code|\bean\b|บาร์โค้ด|รหัสบาร์โค้ด/.test(n);
+}
+
+/**
+ * Detect POS inventory header row (Thai + English POS2U).
+ * Joined cells are already sohNormHeader()'d and "|"-joined.
+ */
+function sohIsInventoryHeaderJoined(joined) {
+  var j = String(joined || "");
+  var hasSku = /รหัสสินค้า|barcode|\bsku\b|item id/.test(j);
+  var hasQty = /จำนวน|qty|quantity|soh|on hand/.test(j);
+  return hasSku && hasQty;
+}
+
 var POS_SOH_HEADERS = {
-  sku: ["รหัสสินค้า", "sku", "itemno", "item no", "item number", "itemcode", "code"],
+  // "item id" before loose "code" — and barcode headers are excluded in the matcher.
+  sku: [
+    "รหัสสินค้า",
+    "sku",
+    "item id",
+    "itemid",
+    "itemno",
+    "item no",
+    "item number",
+    "itemcode",
+    "code",
+  ],
   barcode: ["รหัสบาร์โค้ด", "barcode", "ean", "ean code", "bar code", "บาร์โค้ด"],
-  desc: ["ชื่อสินค้า", "description", "name", "desc", "สินค้า"],
-  qty: ["จำนวนสินค้าคงเหลือ", "qty", "quantity", "soh", "on hand", "จำนวนคงเหลือ", "จำนวน"],
+  desc: ["ชื่อสินค้า", "description", "item name", "name", "desc", "สินค้า"],
+  qty: [
+    "จำนวนสินค้าคงเหลือ",
+    "quantity balance",
+    "qty",
+    "quantity",
+    "soh",
+    "on hand",
+    "จำนวนคงเหลือ",
+    "จำนวน",
+  ],
 };
+
+function sohHeaderMatchesAliases(h, aliases, opts) {
+  opts = opts || {};
+  var n = sohNormHeader(h);
+  if (!n) return false;
+  if (opts.excludeBarcode && sohHeaderLooksLikeBarcode(n)) return false;
+  return (aliases || []).some(function (a) {
+    var al = sohNormHeader(a);
+    return !!al && (n === al || n.indexOf(al) >= 0);
+  });
+}
 
 function guessPosSohMap(header) {
   var map = {};
@@ -1309,10 +1357,9 @@ function guessPosSohMap(header) {
   Object.keys(POS_SOH_HEADERS).forEach(function (k) {
     for (var i = 0; i < header.length; i++) {
       if (used[i]) continue;
-      var h = sohNormHeader(header[i]);
       if (
-        POS_SOH_HEADERS[k].some(function (a) {
-          return h === a || h.indexOf(a) >= 0;
+        sohHeaderMatchesAliases(header[i], POS_SOH_HEADERS[k], {
+          excludeBarcode: k === "sku",
         })
       ) {
         map[k] = i;
@@ -1364,7 +1411,7 @@ export function parsePosInventoryAoa(aoa, fileName) {
   var i;
   for (i = 0; i < Math.min(rows.length, 12); i++) {
     var joined = (rows[i] || []).map(sohNormHeader).join("|");
-    if (/รหัสสินค้า|barcode|\bsku\b/.test(joined) && /จำนวน|qty|soh|on hand/.test(joined)) {
+    if (sohIsInventoryHeaderJoined(joined)) {
       headerI = i;
       break;
     }
@@ -1440,7 +1487,7 @@ var SC_SOH_HEADERS = {
   desc: POS_SOH_HEADERS.desc,
   qty: POS_SOH_HEADERS.qty,
   avgCost: ["ราคาทุนเฉลี่ย", "avg cost", "average cost", "cost"],
-  value: ["มูลค่ารวม", "value", "amount", "มูลค่า"],
+  value: ["มูลค่ารวม", "value", "amount", "มูลค่า", "total"],
 };
 
 function guessStockCountSohMap(header) {
@@ -1449,10 +1496,9 @@ function guessStockCountSohMap(header) {
   Object.keys(SC_SOH_HEADERS).forEach(function (k) {
     for (var i = 0; i < header.length; i++) {
       if (used[i]) continue;
-      var h = sohNormHeader(header[i]);
       if (
-        SC_SOH_HEADERS[k].some(function (a) {
-          return h === a || h.indexOf(a) >= 0;
+        sohHeaderMatchesAliases(header[i], SC_SOH_HEADERS[k], {
+          excludeBarcode: k === "sku",
         })
       ) {
         map[k] = i;
@@ -1474,7 +1520,7 @@ export function parseStockCountSohAoa(aoa, fileName) {
   var i;
   for (i = 0; i < Math.min(rows.length, 12); i++) {
     var joined = (rows[i] || []).map(sohNormHeader).join("|");
-    if (/รหัสสินค้า|barcode|\bsku\b/.test(joined) && /จำนวน|qty|soh|on hand/.test(joined)) {
+    if (sohIsInventoryHeaderJoined(joined)) {
       headerI = i;
       break;
     }

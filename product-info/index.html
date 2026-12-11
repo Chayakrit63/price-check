@@ -1427,16 +1427,16 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261211j"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261211j"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261211j"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261211j"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261211j"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261211j"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261211j"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261211j"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261211k"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261211k"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261211k"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261211k"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261211k"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261211k"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261211k"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261211k"></script>
 <script>
-var APP_VER="20261211j";
+var APP_VER="20261211k";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -9260,13 +9260,15 @@ function scPull(){
 /* ===== POS SOH parser ===== */
 function scStripTick(s){return String(s==null?"":s).replace(/^['\u2018\u2019]+/,"").trim();}
 function scNormH(h){return String(h||"").replace(/\s+/g," ").trim().toLowerCase();}
-var SC_AL={sku:["รหัสสินค้า","sku","itemno","item no","item number","itemcode","code"],barcode:["รหัสบาร์โค้ด","barcode","ean","ean code","bar code","บาร์โค้ด"],brand:["หมวดหมู่","brand","category","หมวด"],desc:["ชื่อสินค้า","description","name","desc","สินค้า"],qty:["จำนวนสินค้าคงเหลือ","qty","quantity","soh","on hand","จำนวนคงเหลือ","จำนวน"],avgCost:["ราคาทุนเฉลี่ย","avg cost","average cost","cost"],value:["มูลค่ารวม","value","amount","มูลค่า"]};
+var SC_AL={sku:["รหัสสินค้า","sku","item id","itemid","itemno","item no","item number","itemcode","code"],barcode:["รหัสบาร์โค้ด","barcode","ean","ean code","bar code","บาร์โค้ด"],brand:["หมวดหมู่","brand","category","หมวด"],desc:["ชื่อสินค้า","description","item name","name","desc","สินค้า"],qty:["จำนวนสินค้าคงเหลือ","quantity balance","qty","quantity","soh","on hand","จำนวนคงเหลือ","จำนวน"],avgCost:["ราคาทุนเฉลี่ย","avg cost","average cost","cost"],value:["มูลค่ารวม","value","amount","มูลค่า","total"]};
+function scHeaderLooksLikeBarcode(h){return /barcode|bar code|\bean\b|บาร์โค้ด|รหัสบาร์โค้ด/.test(scNormH(h));}
 function scGuessMap(header){
   var map={}, used={};
   Object.keys(SC_AL).forEach(function(k){
     for(var i=0;i<header.length;i++){
       if(used[i]) continue;
       var h=scNormH(header[i]);
+      if(k==="sku"&&scHeaderLooksLikeBarcode(h)) continue;
       if(SC_AL[k].some(function(a){return h===a||h.indexOf(a)>=0;})){map[k]=i;used[i]=1;return;}
     }
   });
@@ -9315,7 +9317,7 @@ function scRowsToSoh(rows, fileName){
   var headerI=-1, i, j;
   for(i=0;i<Math.min(rows.length,8);i++){
     var joined=rows[i].map(scNormH).join("|");
-    if(/รหัสสินค้า|barcode|\bsku\b/.test(joined)&&(/จำนวน|qty|soh|on hand/.test(joined))){headerI=i;break;}
+    if(/รหัสสินค้า|barcode|\bsku\b|item id/.test(joined)&&(/จำนวน|qty|quantity|soh|on hand/.test(joined))){headerI=i;break;}
   }
   if(headerI<0) return {ok:false,error:"ไม่พบแถวหัวตาราง SKU/จำนวน",fileName:fileName,rows:[],header:[],map:{},title:"",asOf:"",brands:[],zeroSkipped:0};
   var header=rows[headerI].map(function(h){return String(h||"").replace(/\s+/g," ").trim();});
