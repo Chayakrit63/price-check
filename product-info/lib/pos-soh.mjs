@@ -3,13 +3,13 @@
  * Mirrors Apps Script product-info/app/soh-addon.gs and RPCs from packing_008_pos_soh.
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261211g";
+export var VERSION = "20261211h";
 
-/** Default stays Apps Script so merge is a no-op for staff. */
-export var SOH_BACKEND_DEFAULT = "appscript";
+/** Default is Supabase; use ?soh=appscript / ?backend=appscript to roll back to Sheet. */
+export var SOH_BACKEND_DEFAULT = "supabase";
 export var SOH_BACKEND_LS_KEY = "pk_soh_backend";
 export var SOH_BACKEND_URL_PARAM = "soh";
-/** Shared with packing: ?backend=appscript forces SOH Sheet; ?backend=default clears. */
+/** Shared with packing/Count: ?backend=appscript|supabase forces; ?backend=default clears. */
 export var SOH_BACKEND_FORCE_PARAM = "backend";
 
 export var POS_SOH_RPC = {
@@ -166,11 +166,11 @@ export function stripSohSwitchParams(search) {
 /**
  * Resolve POS SOH backend.
  * Precedence:
- *   1) ?backend=default or ?soh=default → clear stored override → default appscript
- *   2) ?backend=appscript → force appscript (persist)
+ *   1) ?backend=default or ?soh=default → clear stored override → SOH_BACKEND_DEFAULT (supabase)
+ *   2) ?backend=appscript|supabase → force that mode (persist)
  *   3) ?soh=supabase|appscript → that mode (persist)
  *   4) localStorage override
- *   5) SOH_BACKEND_DEFAULT (appscript)
+ *   5) SOH_BACKEND_DEFAULT (supabase)
  *
  * @returns {{ mode: "appscript"|"supabase", fromUrl: boolean, persisted: boolean, cleared: boolean }}
  */
@@ -212,11 +212,11 @@ export function resolveSohBackend(opts) {
   var fromUrl = false;
   var persisted = false;
 
-  if (backendNorm === "appscript") {
-    mode = "appscript";
+  if (backendNorm === "appscript" || backendNorm === "supabase") {
+    mode = backendNorm;
     fromUrl = true;
     try {
-      setItem(SOH_BACKEND_LS_KEY, "appscript");
+      setItem(SOH_BACKEND_LS_KEY, mode);
       persisted = true;
     } catch (e2) {}
   } else if (sohNorm) {
@@ -243,7 +243,7 @@ export function resolveSohBackend(opts) {
 }
 
 /**
- * Badge for pilot testing. Empty when on silent default Apps Script.
+ * Badge for backend mode. Supabase (default) shows SOH · Supabase; Sheet only when overridden.
  * @param {"appscript"|"supabase"} mode
  * @param {{fromUrl?:boolean,persisted?:boolean}} [meta]
  */

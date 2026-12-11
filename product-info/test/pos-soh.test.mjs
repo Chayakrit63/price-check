@@ -53,7 +53,8 @@ function memStore(seed) {
 test("PosSoh VERSION lockstep placeholder (bumped with APP_VER)", () => {
   assert.equal(typeof VERSION, "string");
   assert.ok(VERSION.length >= 4);
-  assert.equal(SOH_BACKEND_DEFAULT, "appscript");
+  assert.equal(VERSION, "20261211h");
+  assert.equal(SOH_BACKEND_DEFAULT, "supabase");
 });
 
 test("posSohCounterKey / cleanText match Apps Script normalization", () => {
@@ -116,48 +117,53 @@ test("normalizeSohBackend + stripSohSwitchParams", () => {
   assert.equal(c.changed, false);
 });
 
-test("resolveSohBackend: default appscript; ?soh= persists; ?soh=default clears", () => {
+test("resolveSohBackend: default supabase; ?soh=appscript rollback; ?soh=default clears to supabase", () => {
   var mem = memStore();
   var d = resolveSohBackend({ search: "", ...mem });
-  assert.equal(d.mode, "appscript");
+  assert.equal(d.mode, "supabase");
   assert.equal(d.persisted, false);
-  assert.equal(sohBackendBadgeText(d.mode, d), "");
+  assert.equal(sohBackendBadgeText(d.mode, d), "SOH · Supabase");
+
+  var sheet = resolveSohBackend({ search: "?soh=appscript", ...mem });
+  assert.equal(sheet.mode, "appscript");
+  assert.equal(sheet.fromUrl, true);
+  assert.equal(sheet.persisted, true);
+  assert.equal(mem.getItem(SOH_BACKEND_LS_KEY), "appscript");
+  assert.equal(sohBackendBadgeText(sheet.mode, sheet), "SOH · Sheet");
+
+  // Persist survives without URL
+  var again = resolveSohBackend({ search: "", ...mem });
+  assert.equal(again.mode, "appscript");
+  assert.equal(again.persisted, true);
 
   var pilot = resolveSohBackend({ search: "?soh=supabase&v=9", ...mem });
   assert.equal(pilot.mode, "supabase");
   assert.equal(pilot.fromUrl, true);
-  assert.equal(pilot.persisted, true);
   assert.equal(mem.getItem(SOH_BACKEND_LS_KEY), "supabase");
   assert.equal(sohBackendBadgeText(pilot.mode, pilot), "SOH · Supabase");
 
-  // Persist survives without URL
-  var again = resolveSohBackend({ search: "", ...mem });
-  assert.equal(again.mode, "supabase");
-  assert.equal(again.persisted, true);
-
-  var sheet = resolveSohBackend({ search: "?soh=appscript", ...mem });
-  assert.equal(sheet.mode, "appscript");
-  assert.equal(mem.getItem(SOH_BACKEND_LS_KEY), "appscript");
-  assert.equal(sohBackendBadgeText(sheet.mode, sheet), "SOH · Sheet");
-
   var cleared = resolveSohBackend({ search: "?soh=default", ...mem });
-  assert.equal(cleared.mode, "appscript");
+  assert.equal(cleared.mode, "supabase");
   assert.equal(cleared.cleared, true);
   assert.equal(mem.getItem(SOH_BACKEND_LS_KEY), null);
-  assert.equal(sohBackendBadgeText(cleared.mode, cleared), "");
+  assert.equal(sohBackendBadgeText(cleared.mode, cleared), "SOH · Supabase");
 });
 
-test("resolveSohBackend: ?backend=appscript forces Sheet; ?backend=default clears", () => {
+test("resolveSohBackend: ?backend=appscript rollback; ?backend=supabase; ?backend=default clears", () => {
   var mem = memStore();
-  mem.setItem(SOH_BACKEND_LS_KEY, "supabase");
   var forced = resolveSohBackend({ search: "?backend=appscript", ...mem });
   assert.equal(forced.mode, "appscript");
   assert.equal(forced.fromUrl, true);
   assert.equal(mem.getItem(SOH_BACKEND_LS_KEY), "appscript");
+  assert.equal(sohBackendBadgeText(forced.mode, forced), "SOH · Sheet");
 
-  mem.setItem(SOH_BACKEND_LS_KEY, "supabase");
+  var toSb = resolveSohBackend({ search: "?backend=supabase", ...mem });
+  assert.equal(toSb.mode, "supabase");
+  assert.equal(mem.getItem(SOH_BACKEND_LS_KEY), "supabase");
+
+  mem.setItem(SOH_BACKEND_LS_KEY, "appscript");
   var cleared = resolveSohBackend({ search: "?backend=default", ...mem });
-  assert.equal(cleared.mode, "appscript");
+  assert.equal(cleared.mode, "supabase");
   assert.equal(cleared.cleared, true);
   assert.equal(mem.getItem(SOH_BACKEND_LS_KEY), null);
 });
@@ -288,10 +294,12 @@ test("POS_SOH_RPC names match migration + index wires ?soh=", () => {
   assert.match(MIGRATION, /create or replace function public\.list_pos_soh\(\)/);
   assert.match(MIGRATION, /replace_pos_soh/);
   assert.match(MIGRATION, /delete_pos_soh/);
-  assert.match(HTML, /lib\/pos-soh\.mjs\?v=/);
+  assert.match(HTML, /lib\/pos-soh\.mjs\?v=20261211h/);
   assert.match(HTML, /function pkIsSohSupabase\(/);
   assert.match(HTML, /resolveSohBackend/);
   assert.match(HTML, /PosSoh\.supabaseSohGet/);
   assert.match(HTML, /PosSoh\.supabaseSohPost/);
   assert.match(HTML, /SOH_BACKEND/);
+  assert.match(HTML, /SOH_BACKEND_DEFAULT="supabase"/);
+  assert.match(HTML, /COUNT_BACKEND_DEFAULT="supabase"/);
 });

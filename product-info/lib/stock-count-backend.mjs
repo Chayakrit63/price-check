@@ -3,13 +3,13 @@
  * Mirrors Apps Script SC actions and RPCs from packing_009_stock_count.
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261211g";
+export var VERSION = "20261211h";
 
-/** Default stays Apps Script so merge is a no-op for staff. */
-export var COUNT_BACKEND_DEFAULT = "appscript";
+/** Default is Supabase; use ?count=appscript / ?backend=appscript to roll back to Sheet. */
+export var COUNT_BACKEND_DEFAULT = "supabase";
 export var COUNT_BACKEND_LS_KEY = "pk_count_backend";
 export var COUNT_BACKEND_URL_PARAM = "count";
-/** Shared with packing/SOH: ?backend=appscript forces Count Sheet; ?backend=default clears. */
+/** Shared with packing/SOH: ?backend=appscript|supabase forces; ?backend=default clears. */
 export var COUNT_BACKEND_FORCE_PARAM = "backend";
 
 /** Multi-phone delta poll interval (no Realtime). */
@@ -259,11 +259,11 @@ export function stripCountSwitchParams(search) {
 /**
  * Resolve Stock Count backend.
  * Precedence (mirrors resolveSohBackend):
- *   1) ?backend=default or ?count=default → clear stored override → default appscript
- *   2) ?backend=appscript → force appscript (persist)
+ *   1) ?backend=default or ?count=default → clear stored override → COUNT_BACKEND_DEFAULT (supabase)
+ *   2) ?backend=appscript|supabase → force that mode (persist)
  *   3) ?count=supabase|appscript → that mode (persist)
  *   4) localStorage override
- *   5) COUNT_BACKEND_DEFAULT (appscript)
+ *   5) COUNT_BACKEND_DEFAULT (supabase)
  *
  * @returns {{ mode: "appscript"|"supabase", fromUrl: boolean, persisted: boolean, cleared: boolean }}
  */
@@ -305,11 +305,11 @@ export function resolveCountBackend(opts) {
   var fromUrl = false;
   var persisted = false;
 
-  if (backendNorm === "appscript") {
-    mode = "appscript";
+  if (backendNorm === "appscript" || backendNorm === "supabase") {
+    mode = backendNorm;
     fromUrl = true;
     try {
-      setItem(COUNT_BACKEND_LS_KEY, "appscript");
+      setItem(COUNT_BACKEND_LS_KEY, mode);
       persisted = true;
     } catch (e2) {}
   } else if (countNorm) {
@@ -336,8 +336,7 @@ export function resolveCountBackend(opts) {
 }
 
 /**
- * Badge for pilot testing. Empty when on silent default Apps Script.
- * Prefer combinedBackendBadgeText when SOH + Count both may be active.
+ * Badge for Count backend. Prefer combinedBackendBadgeText when SOH + Count both active.
  */
 export function countBackendBadgeText(mode, meta) {
   meta = meta || {};

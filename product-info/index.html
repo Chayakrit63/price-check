@@ -1370,15 +1370,15 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261211g"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261211g"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261211g"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261211g"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261211g"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261211g"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261211g"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261211h"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261211h"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261211h"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261211h"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261211h"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261211h"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261211h"></script>
 <script>
-var APP_VER="20261211g";
+var APP_VER="20261211h";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -1418,15 +1418,15 @@ function pkStaleCoreHtml(btnId){
 var API="https://script.google.com/macros/s/AKfycbwk305ikcfnVjLh4JbCRdgKUZI2W5FDYt0rxt1aQqF0IhrQgtLKO_3Ggg5gXePFEg/exec";
 /* Packing backend locked to Supabase. Ignore ?backend= and stored pk_backend (self-heal).
    Keep in sync with lib/packing-backend.mjs resolvePackBackend.
-   POS SOH uses a separate ?soh= switch (default appscript) — see lib/pos-soh.mjs resolveSohBackend.
-   Stock Count uses a separate ?count= switch (default appscript) — see lib/stock-count-backend.mjs.
-   ?backend=appscript still forces SOH+Count to Sheet; ?backend=default clears both overrides. */
+   POS SOH uses a separate ?soh= switch (default supabase) — see lib/pos-soh.mjs resolveSohBackend.
+   Stock Count uses a separate ?count= switch (default supabase) — see lib/stock-count-backend.mjs.
+   ?backend=appscript forces SOH+Count to Sheet; ?backend=supabase forces Supabase; ?backend=default clears overrides. */
 var PACK_BACKEND_DEFAULT="supabase";
 var PACK_BACKEND=PACK_BACKEND_DEFAULT;
-var SOH_BACKEND_DEFAULT="appscript";
+var SOH_BACKEND_DEFAULT="supabase";
 var SOH_BACKEND=SOH_BACKEND_DEFAULT;
 var SOH_BACKEND_META={fromUrl:false,persisted:false};
-var COUNT_BACKEND_DEFAULT="appscript";
+var COUNT_BACKEND_DEFAULT="supabase";
 var COUNT_BACKEND=COUNT_BACKEND_DEFAULT;
 var COUNT_BACKEND_META={fromUrl:false,persisted:false};
 var pkSbClient=null;
@@ -1498,6 +1498,10 @@ var pkSbSyncDirty=false;
         COUNT_BACKEND="appscript";
         COUNT_BACKEND_META={fromUrl:true,persisted:true};
         try{ localStorage.setItem("pk_count_backend","appscript"); }catch(eSet){}
+      }else if(earlyBackend==="supabase"){
+        COUNT_BACKEND="supabase";
+        COUNT_BACKEND_META={fromUrl:true,persisted:true};
+        try{ localStorage.setItem("pk_count_backend","supabase"); }catch(eSetSb){}
       }else if(earlyCount==="supabase"||earlyCount==="appscript"){
         COUNT_BACKEND=earlyCount;
         COUNT_BACKEND_META={fromUrl:true,persisted:true};
