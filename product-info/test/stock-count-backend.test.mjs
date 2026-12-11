@@ -76,9 +76,9 @@ function memStore(seed) {
   };
 }
 
-test("StockCountBackend VERSION lockstep 20261211g", () => {
-  assert.equal(VERSION, "20261211g");
-  assert.equal(COUNT_BACKEND_DEFAULT, "appscript");
+test("StockCountBackend VERSION lockstep 20261211h", () => {
+  assert.equal(VERSION, "20261211h");
+  assert.equal(COUNT_BACKEND_DEFAULT, "supabase");
   assert.equal(COUNT_BACKEND_LS_KEY, "pk_count_backend");
   assert.equal(COUNT_BACKEND_URL_PARAM, "count");
   assert.equal(COUNT_BACKEND_FORCE_PARAM, "backend");
@@ -107,11 +107,34 @@ test("normalizeCountBackend aliases", () => {
   assert.equal(normalizeCountBackend("default"), null);
 });
 
-test("resolveCountBackend: default appscript; ?count= persists; ?count=default clears", () => {
+test("resolveCountBackend: default supabase; ?count=appscript rollback; ?count=default clears", () => {
   var mem = memStore();
   var a = resolveCountBackend({ search: "", getItem: mem.getItem, setItem: mem.setItem, removeItem: mem.removeItem });
-  assert.equal(a.mode, "appscript");
+  assert.equal(a.mode, "supabase");
   assert.equal(a.fromUrl, false);
+  assert.equal(countBackendBadgeText(a.mode, a), "Count · Supabase");
+  assert.equal(countCacheKeys(a.mode).persistKey, COUNT_CACHE_SUPABASE.persistKey);
+
+  var sheet = resolveCountBackend({
+    search: "?count=appscript",
+    getItem: mem.getItem,
+    setItem: mem.setItem,
+    removeItem: mem.removeItem,
+  });
+  assert.equal(sheet.mode, "appscript");
+  assert.equal(sheet.fromUrl, true);
+  assert.equal(sheet.persisted, true);
+  assert.equal(mem.getItem(COUNT_BACKEND_LS_KEY), "appscript");
+  assert.equal(countCacheKeys(sheet.mode).persistKey, COUNT_CACHE_APPSCRIPT.persistKey);
+
+  var c = resolveCountBackend({
+    search: "",
+    getItem: mem.getItem,
+    setItem: mem.setItem,
+    removeItem: mem.removeItem,
+  });
+  assert.equal(c.mode, "appscript");
+  assert.equal(c.persisted, true);
 
   var b = resolveCountBackend({
     search: "?count=supabase&v=1",
@@ -121,17 +144,7 @@ test("resolveCountBackend: default appscript; ?count= persists; ?count=default c
   });
   assert.equal(b.mode, "supabase");
   assert.equal(b.fromUrl, true);
-  assert.equal(b.persisted, true);
   assert.equal(mem.getItem(COUNT_BACKEND_LS_KEY), "supabase");
-
-  var c = resolveCountBackend({
-    search: "",
-    getItem: mem.getItem,
-    setItem: mem.setItem,
-    removeItem: mem.removeItem,
-  });
-  assert.equal(c.mode, "supabase");
-  assert.equal(c.persisted, true);
 
   var d = resolveCountBackend({
     search: "?count=default",
@@ -139,13 +152,13 @@ test("resolveCountBackend: default appscript; ?count= persists; ?count=default c
     setItem: mem.setItem,
     removeItem: mem.removeItem,
   });
-  assert.equal(d.mode, "appscript");
+  assert.equal(d.mode, "supabase");
   assert.equal(d.cleared, true);
   assert.equal(mem.getItem(COUNT_BACKEND_LS_KEY), null);
 });
 
-test("resolveCountBackend: ?backend=appscript forces; ?backend=default clears Count override", () => {
-  var mem = memStore({ pk_count_backend: "supabase" });
+test("resolveCountBackend: ?backend=appscript rollback; ?backend=supabase; ?backend=default clears", () => {
+  var mem = memStore();
   var a = resolveCountBackend({
     search: "?backend=appscript",
     getItem: mem.getItem,
@@ -155,14 +168,23 @@ test("resolveCountBackend: ?backend=appscript forces; ?backend=default clears Co
   assert.equal(a.mode, "appscript");
   assert.equal(mem.getItem(COUNT_BACKEND_LS_KEY), "appscript");
 
-  mem.setItem(COUNT_BACKEND_LS_KEY, "supabase");
+  var toSb = resolveCountBackend({
+    search: "?backend=supabase",
+    getItem: mem.getItem,
+    setItem: mem.setItem,
+    removeItem: mem.removeItem,
+  });
+  assert.equal(toSb.mode, "supabase");
+  assert.equal(mem.getItem(COUNT_BACKEND_LS_KEY), "supabase");
+
+  mem.setItem(COUNT_BACKEND_LS_KEY, "appscript");
   var b = resolveCountBackend({
     search: "?backend=default",
     getItem: mem.getItem,
     setItem: mem.setItem,
     removeItem: mem.removeItem,
   });
-  assert.equal(b.mode, "appscript");
+  assert.equal(b.mode, "supabase");
   assert.equal(b.cleared, true);
   assert.equal(mem.getItem(COUNT_BACKEND_LS_KEY), null);
 });
@@ -178,7 +200,7 @@ test("stripCountSwitchParams removes count= and backend= override", () => {
   assert.equal(c.changed, false);
 });
 
-test("combinedBackendBadgeText: SOH + Count · Supabase", () => {
+test("combinedBackendBadgeText: default both supabase → SOH + Count · Supabase", () => {
   assert.equal(combinedBackendBadgeText("supabase", "supabase"), "SOH + Count · Supabase");
   assert.equal(combinedBackendBadgeText("supabase", "appscript"), "SOH · Supabase");
   assert.equal(combinedBackendBadgeText("appscript", "supabase"), "Count · Supabase");
@@ -192,6 +214,18 @@ test("combinedBackendBadgeText: SOH + Count · Supabase", () => {
     combinedBackendBadgeText("appscript", "appscript", { persisted: true }, { fromUrl: true }),
     "SOH · Sheet · Count · Sheet"
   );
+  // Default flip: empty resolve → supabase caches (.sb.v1), not Apps Script .v1
+  var empty = resolveCountBackend({
+    search: "",
+    getItem: function () {
+      return null;
+    },
+    setItem: function () {},
+    removeItem: function () {},
+  });
+  assert.equal(empty.mode, COUNT_BACKEND_DEFAULT);
+  assert.equal(countCacheKeys(empty.mode).listStoreKey, COUNT_CACHE_SUPABASE.listStoreKey);
+  assert.notEqual(countCacheKeys(empty.mode).listStoreKey, COUNT_CACHE_APPSCRIPT.listStoreKey);
 });
 
 test("countCacheKeys separate appscript vs supabase stores", () => {
@@ -498,7 +532,7 @@ test("COUNT_RPC names match migration + HTML wires ?count=", () => {
   for (var i = 0; i < rpcs.length; i++) {
     assert.match(MIGRATION, new RegExp("create or replace function public\\." + rpcs[i] + "\\("));
   }
-  assert.match(HTML, /lib\/stock-count-backend\.mjs\?v=20261211g/);
+  assert.match(HTML, /lib\/stock-count-backend\.mjs\?v=20261211h/);
   assert.match(HTML, /COUNT_BACKEND/);
   assert.match(HTML, /resolveCountBackend/);
   assert.match(HTML, /pkIsCountSupabase/);
@@ -506,7 +540,8 @@ test("COUNT_RPC names match migration + HTML wires ?count=", () => {
   assert.match(HTML, /supabaseCountPost/);
   assert.match(HTML, /supabaseCountLinesSince|scDeltaPollTick|SC_DELTA/);
   assert.match(HTML, /combinedBackendBadgeText|SOH \+ Count · Supabase/);
-  assert.match(HTML, /COUNT_BACKEND_DEFAULT="appscript"/);
+  assert.match(HTML, /COUNT_BACKEND_DEFAULT="supabase"/);
+  assert.match(HTML, /SOH_BACKEND_DEFAULT="supabase"/);
   assert.match(HTML, /scFetchSessionProgress[\s\S]*pkIsCountSupabase/);
   assert.match(HTML, /setScCacheStoreNames/);
   assert.match(HTML, /productInfo\.count\.sb\.v1/);
