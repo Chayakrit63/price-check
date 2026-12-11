@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261211d";
+export var VERSION = "20261211e";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -2248,6 +2248,85 @@ export function stockCountVoidEvent(entry, key, meta) {
     mode: meta.mode || "key",
     user: meta.user || (entry && entry.user) || "",
   };
+}
+
+/**
+ * After a Stock Count scan: never scroll the page to the pinned row while the
+ * camera preview is live (that pushes the camera off-screen on phones).
+ * When the camera is off (manual key entry), scroll only if the row is off-screen.
+ * @param {{cameraLive?:boolean,rowOffScreen?:boolean}} opts
+ */
+export function shouldScrollPinAfterScan(opts) {
+  opts = opts || {};
+  if (opts.cameraLive) return false;
+  return !!opts.rowOffScreen;
+}
+
+/**
+ * While the camera is live, optionally nudge the camera back on-screen
+ * (soft keyboard / layout growth) — never scroll to a list pin.
+ * @param {{cameraLive?:boolean,cameraOffScreen?:boolean}} opts
+ */
+export function shouldScrollCameraIntoViewAfterScan(opts) {
+  opts = opts || {};
+  return !!(opts.cameraLive && opts.cameraOffScreen);
+}
+
+/**
+ * Display-only order for Count นับ list: newest scan first.
+ * Does not mutate stored lines. Forces `lastScanKey` (net key) to index 0 when present.
+ * @param {Array<{key?:string,ts?:string,sku?:string}>} rows
+ * @param {string} [lastScanKey]
+ * @returns {Array}
+ */
+export function stockCountDisplayRowsNewestFirst(rows, lastScanKey) {
+  var list = Array.isArray(rows) ? rows.slice() : [];
+  list.sort(function (a, b) {
+    var tb = stockCountParseTsMs(b && b.ts);
+    var ta = stockCountParseTsMs(a && a.ts);
+    if (tb !== ta) return tb - ta;
+    var ca = String((a && (a.sku || a.key)) || "");
+    var cb = String((b && (b.sku || b.key)) || "");
+    return ca.localeCompare(cb);
+  });
+  var want = String(lastScanKey || "")
+    .trim()
+    .toUpperCase();
+  if (want) {
+    var idx = -1;
+    for (var i = 0; i < list.length; i++) {
+      if (String((list[i] && list[i].key) || "").trim().toUpperCase() === want) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx > 0) {
+      var pin = list.splice(idx, 1)[0];
+      list.unshift(pin);
+    }
+  }
+  return list;
+}
+
+/** True when an element's box is outside the visible viewport (with a small inset). */
+export function elementIsOffScreen(el, inset) {
+  if (!el || typeof el.getBoundingClientRect !== "function") return false;
+  var pad = inset == null ? 8 : inset;
+  var r = el.getBoundingClientRect();
+  var vh =
+    (typeof window !== "undefined" &&
+      window.visualViewport &&
+      window.visualViewport.height) ||
+    (typeof window !== "undefined" && window.innerHeight) ||
+    0;
+  var vw =
+    (typeof window !== "undefined" &&
+      window.visualViewport &&
+      window.visualViewport.width) ||
+    (typeof window !== "undefined" && window.innerWidth) ||
+    0;
+  if (!vh || !vw) return false;
+  return r.bottom < pad || r.top > vh - pad || r.right < pad || r.left > vw - pad;
 }
 
 /** Parse Stock Count `scTime` "dd/MM/yyyy HH:mm[:ss]" → epoch ms (0 if bad). */
@@ -6165,6 +6244,10 @@ if (typeof window !== "undefined") {
     stockCountRowCode: stockCountRowCode,
     stockCountNotInMasterBarcode: stockCountNotInMasterBarcode,
     stockCountNetFromLines: stockCountNetFromLines,
+    shouldScrollPinAfterScan: shouldScrollPinAfterScan,
+    shouldScrollCameraIntoViewAfterScan: shouldScrollCameraIntoViewAfterScan,
+    stockCountDisplayRowsNewestFirst: stockCountDisplayRowsNewestFirst,
+    elementIsOffScreen: elementIsOffScreen,
     stockCountNetLookup: stockCountNetLookup,
     stockCountVoidEvent: stockCountVoidEvent,
     stockCountParseTsMs: stockCountParseTsMs,

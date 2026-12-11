@@ -76,6 +76,10 @@ import {
   stockCountNetLookup,
   stockCountVoidEvent,
   stockCountParseTsMs,
+  shouldScrollPinAfterScan,
+  shouldScrollCameraIntoViewAfterScan,
+  stockCountDisplayRowsNewestFirst,
+  elementIsOffScreen,
   stockCountFormatLogClock,
   stockCountModeLabel,
   stockCountAnnotateLogLines,
@@ -252,7 +256,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261211d");
+  assert.equal(VERSION, "20261211e");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -1178,6 +1182,43 @@ test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status"
   assert.ok(stockCountNetLookup(spacedNet, spacedKey));
   var spacedVoid = stockCountVoidEvent(spacedNet[spacedKey], spacedKey, {});
   assert.equal(stockCountNetFromLines(spacedLines.concat([spacedVoid]))[spacedKey].qty, 0);
+
+  // —— Count list display: newest-first + no scroll while camera live ——
+  assert.equal(shouldScrollPinAfterScan({ cameraLive: true, rowOffScreen: true }), false);
+  assert.equal(shouldScrollPinAfterScan({ cameraLive: false, rowOffScreen: true }), true);
+  assert.equal(shouldScrollPinAfterScan({ cameraLive: false, rowOffScreen: false }), false);
+  assert.equal(
+    shouldScrollCameraIntoViewAfterScan({ cameraLive: true, cameraOffScreen: true }),
+    true
+  );
+  assert.equal(
+    shouldScrollCameraIntoViewAfterScan({ cameraLive: true, cameraOffScreen: false }),
+    false
+  );
+  assert.equal(
+    shouldScrollCameraIntoViewAfterScan({ cameraLive: false, cameraOffScreen: true }),
+    false
+  );
+  var disp = stockCountDisplayRowsNewestFirst(
+    [
+      { key: "AAA", sku: "AAA", ts: "11/12/2026 10:00:01" },
+      { key: "BBB", sku: "BBB", ts: "11/12/2026 10:00:05" },
+      { key: "CCC", sku: "CCC", ts: "11/12/2026 10:00:03" },
+    ],
+    "CCC"
+  );
+  assert.equal(disp[0].key, "CCC");
+  assert.equal(disp[1].key, "BBB");
+  assert.equal(disp[2].key, "AAA");
+  var disp2 = stockCountDisplayRowsNewestFirst(
+    [
+      { key: "AAA", sku: "AAA", ts: "11/12/2026 10:00:01" },
+      { key: "BBB", sku: "BBB", ts: "11/12/2026 10:00:05" },
+    ],
+    ""
+  );
+  assert.equal(disp2[0].key, "BBB");
+  assert.equal(elementIsOffScreen(null), false);
 
   // —— Scan log: newest-first, per-event void/edit, filters ——
   assert.ok(stockCountParseTsMs("04/12/2026 14:00:05") > stockCountParseTsMs("04/12/2026 14:00:01"));
@@ -2577,7 +2618,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261211d");
+  assert.equal(VERSION, "20261211e");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -3202,7 +3243,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261211d");
+  assert.equal(VERSION, "20261211e");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
