@@ -4,7 +4,7 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261211a`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
+Client version string: **`20261211c`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION`).
 
 ## Camera scan (iOS)
 
@@ -51,7 +51,7 @@ Offline queue / retry / `STALE_VERSION` / `save_id` replay / `opId` idempotency 
 
 ## Theme (light / dark)
 
-Default is **light**. Tap the moon/sun control (top-left of the Prestige header) to toggle. Choice is stored in `localStorage` key `pi_theme` (`light` | `dark`) and applied in `<head>` before first paint. Print / packing labels stay light.
+**Prestige Classic** tokens live in `:root` / `html[data-theme="dark"]` CSS variables (`--bg`, `--surface`, `--header`, `--muted` `#6b574a` light / `#cbb9a8` dark, `--primary`, `--border`, status/stripe). Default is **light**. Tap the moon/sun control (top-left of the Prestige header) to toggle. Choice is stored in `localStorage` key `pi_theme` (`light` | `dark`) and applied in `<head>` before first paint. Print / packing labels stay light. Recent-box rows use solid Open/Closed badges (เปิดอยู่ / ปิดแล้ว), a left status stripe, ≥56px tap height, and a right-column qty badge so only the route line ellipsizes.
 
 ## Tests
 
