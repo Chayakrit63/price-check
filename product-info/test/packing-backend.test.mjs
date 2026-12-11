@@ -30,8 +30,8 @@ import {
 } from "../lib/packing-backend.mjs";
 
 test("packing-backend: defaults and public config", () => {
+  assert.equal(VERSION, "20261211o");
   assert.equal(PACK_BACKEND_DEFAULT, "supabase");
-  assert.equal(VERSION, "20261211n");
   assert.equal(PACKING_SUPABASE_FALLBACK_POLL_MS, 60000);
   assert.equal(PACKING_TOTALS_DEBOUNCE_MS, 500);
   assert.equal(SUPABASE_URL, "https://jvuelhfekapjvjroxeby.supabase.co");

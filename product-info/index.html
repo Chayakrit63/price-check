@@ -711,6 +711,14 @@ html[data-theme="dark"] .pk-combo-clear:active{background:rgba(255,255,255,.08);
 .sheet-card p{margin:0 0 12px;color:var(--muted);font-size:12.5px;font-weight:300;word-break:break-all}
 .sheet-card .sug-item{border:1px solid var(--border);border-radius:14px;background:var(--surface);margin-bottom:8px}
 .sheet-card .btn,.sheet-card .btn2{margin:8px 0 0;width:100%}
+.grf-modal-card{max-width:480px}
+.grf-form{display:flex;flex-direction:column;gap:10px;margin:0 0 14px}
+.grf-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.grf-form input{padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface);font-size:15px;color:var(--text)}
+.grf-form-hint{margin:0 0 8px;font-size:13px;color:var(--muted)}
+.grf-modal-actions{display:flex;flex-direction:column;gap:8px}
+.pk-sel-actions{display:flex;flex-wrap:wrap;gap:8px}
+.pk-sel-actions .btn2{flex:1 1 140px;margin:0}
 .toast{position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);max-width:92vw;background:var(--text);color:#fff;padding:10px 16px;border-radius:14px;font-size:13.5px;z-index:90;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;text-align:center}
 .toast.show{opacity:.96;transform:translateX(-50%) translateY(0)}
 .toast.ok{background:#2e7d32}
@@ -1191,6 +1199,7 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
     <button type="button" role="menuitem" id="pk-more-soh">📥 Import SOH (POS)</button>
     <button type="button" role="menuitem" id="pk-more-ctr">🔎 ตรวจภาพรวม · Counter check</button>
     <button type="button" role="menuitem" id="pk-csv-all">⬇ Export CSV ทุกกล่อง · All</button>
+    <button type="button" role="menuitem" id="pk-grf-all">⬇ Export GRF (.xlsx) · All</button>
   </div>
   <div class="pk-search-row">
     <div class="in pk-search-in"><input id="pk-q" type="search" autocomplete="off" placeholder="ค้นหาเลขกล่อง / ปลายทาง / Ref" enterkeyhint="search"></div>
@@ -1252,7 +1261,8 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
   </div>
   <div id="pk-list" class="pk-list-dense"></div>
   <div class="pk-sel-actions hidden" id="pk-sel-actions">
-    <button type="button" class="btn2" id="pk-csv-sel" disabled>⬇ Export (0)</button>
+    <button type="button" class="btn2" id="pk-csv-sel" disabled>⬇ Export CSV (0)</button>
+    <button type="button" class="btn2" id="pk-grf-sel" disabled>⬇ GRF .xlsx (0)</button>
     <button type="button" class="btn2 danger" id="pk-del-sel" disabled>ลบ (0)</button>
   </div>
 </div>
@@ -1334,6 +1344,23 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
     <p id="sh-p"></p>
     <div id="sh-body"></div>
     <button type="button" class="btn2" id="sh-cancel">ยกเลิก · Cancel</button>
+  </div>
+</div>
+<div class="sheet hidden" id="grf-modal" role="dialog" aria-modal="true" aria-labelledby="grf-modal-title">
+  <div class="sheet-card grf-modal-card">
+    <h4 id="grf-modal-title">Export GRF (.xlsx)</h4>
+    <p class="grf-form-hint" id="grf-count">0 boxes</p>
+    <form class="grf-form" id="grf-form" onsubmit="return false">
+      <label>GRF No. <input type="text" id="grf-grf-no" autocomplete="off" placeholder="Optional"></label>
+      <label>Pull Back FROM <input type="text" id="grf-from" autocomplete="off"></label>
+      <label>Pull Back By <input type="text" id="grf-by" value="Logistics" autocomplete="off"></label>
+      <label>Doc Date <input type="text" id="grf-date" autocomplete="off" placeholder="DD-MMM-YYYY"></label>
+      <label>Remarks <input type="text" id="grf-remarks" autocomplete="off" placeholder="e.g. PULL BACK EMPTY TESTER"></label>
+    </form>
+    <div class="grf-modal-actions">
+      <button type="button" class="btn" id="grf-download">Download GRF (.xlsx)</button>
+      <button type="button" class="btn2" id="grf-cancel">Cancel</button>
+    </div>
   </div>
 </div>
 <div id="sc-thin-bar" class="sc-thin-bar hidden" aria-hidden="true"><div id="sc-thin-fill"></div></div>
@@ -1466,17 +1493,18 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 <style id="page-size">@page{size:A5 portrait;margin:8mm}</style>
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261211n"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261211n"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261211n"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261211n"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261211n"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261211n"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261211n"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261211n"></script>
+<!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / GrfExport.VERSION on every release -->
+<script type="module" src="lib/catalog-core.mjs?v=20261211o"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261211o"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261211o"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261211o"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261211o"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261211o"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261211o"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261211o"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261211o"></script>
 <script>
-var APP_VER="20261211n";
+var APP_VER="20261211o";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -5073,6 +5101,158 @@ function pkExportCounterCheckXlsx(opts){
     return data;
   });
 }
+var pkGrfCtx=null;
+function buildGrfExcelDataFn(opts){
+  if(window.GrfExport&&GrfExport.buildGrfExcelData) return GrfExport.buildGrfExcelData(opts);
+  return null;
+}
+function pkGrfBucketOpts(){
+  return {bucketFn:catalogRowBucket, lookupMaster:lookup};
+}
+function exportResToGrfBoxes(res){
+  if(window.GrfExport&&GrfExport.boxesFromExportRows) return GrfExport.boxesFromExportRows(res.rows, res.cols||CSV_COLS);
+  return [];
+}
+function pkApplyGrfSheet(ws, sheet){
+  if(!ws||!sheet) return;
+  var aoa=sheet.aoa||[];
+  (sheet.merges||[]).forEach(function(m){
+    if(!ws["!merges"]) ws["!merges"]=[];
+    ws["!merges"].push(m);
+  });
+  (sheet.formulas||[]).forEach(function(fc){
+    var addr=XLSX.utils.encode_cell({r:fc.r,c:fc.c});
+    ws[addr]={t:"n",f:fc.f};
+  });
+  aoa.forEach(function(row, r){
+    (row||[]).forEach(function(cell, c){
+      if(cell&&typeof cell==="object"&&cell.f){
+        var addr=XLSX.utils.encode_cell({r:r,c:c});
+        ws[addr]={t:"n",f:cell.f};
+      }
+    });
+  });
+  (sheet.textCells||[]).forEach(function(tc){
+    var addr=XLSX.utils.encode_cell({r:tc.r,c:tc.c});
+    if(!ws[addr]) ws[addr]={};
+    ws[addr].t="s";
+    ws[addr].v=String(tc.v==null?"":tc.v);
+    ws[addr].z="@";
+  });
+  if(sheet.cols&&sheet.cols.length){
+    ws["!cols"]=sheet.cols.map(function(w){return w?{wch:w}:{wch:10};});
+  }
+}
+function pkExportGrfXlsx(opts){
+  var data=buildGrfExcelDataFn(opts);
+  if(!data) return Promise.reject(new Error("สร้าง GRF Excel ไม่ได้ · GRF export module missing"));
+  return pkLoadXlsxForWrite().then(function(){
+    var wb=XLSX.utils.book_new();
+    data.sheets.forEach(function(sheet){
+      var flat=(sheet.aoa||[]).map(function(row){
+        return (row||[]).map(function(cell){
+          if(cell&&typeof cell==="object"&&cell.f) return "";
+          return cell;
+        });
+      });
+      var ws=XLSX.utils.aoa_to_sheet(flat);
+      pkApplyGrfSheet(ws, sheet);
+      XLSX.utils.book_append_sheet(wb, ws, String(sheet.name||"Sheet").slice(0,31));
+    });
+    var out=XLSX.write(wb,{bookType:"xlsx",type:"array",cellStyles:true});
+    var blob=new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+    pkDownloadBlob(blob, data.fileName);
+    return data;
+  });
+}
+function pkCloseGrfModal(){
+  var m=$("grf-modal"); if(m) m.classList.add("hidden");
+  pkGrfCtx=null;
+}
+function pkShowGrfModal(boxes){
+  boxes=(boxes||[]).filter(function(b){return b&&b.status!=="Deleted";});
+  if(!boxes.length){toast("ไม่มีกล่องสำหรับ export · No boxes","err");return;}
+  pkGrfCtx={boxes:boxes};
+  var cnt=$("grf-count");
+  if(cnt) cnt.textContent=boxes.length+" box(es) · "+boxes.reduce(function(n,b){return n+(b.items||b.lines||[]).length;},0)+" lines";
+  var fromEl=$("grf-from");
+  if(fromEl) fromEl.value=(window.GrfExport&&GrfExport.pullBackFromBoxes)?GrfExport.pullBackFromBoxes(boxes):pullBackFromBoxesFallback(boxes);
+  var dateEl=$("grf-date");
+  if(dateEl) dateEl.value=(window.GrfExport&&GrfExport.formatGrfDocDateBangkok)?GrfExport.formatGrfDocDateBangkok():formatGrfDocDateFallback();
+  var byEl=$("grf-by"); if(byEl&&!byEl.value.trim()) byEl.value="Logistics";
+  var gno=$("grf-grf-no"); if(gno) gno.value="";
+  var rem=$("grf-remarks"); if(rem) rem.value="";
+  var m=$("grf-modal"); if(m) m.classList.remove("hidden");
+}
+function pullBackFromBoxesFallback(boxes){
+  var set={};
+  (boxes||[]).forEach(function(b){var f=String((b&&b.from)||"").trim();if(f) set[f]=1;});
+  return Object.keys(set).sort().join(", ");
+}
+function formatGrfDocDateFallback(){
+  try{
+    var fmt=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit"});
+    var parts={}; fmt.formatToParts(new Date()).forEach(function(p){if(p.type!=="literal") parts[p.type]=p.value;});
+    var mon=["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+    return parts.day+"-"+mon[Number(parts.month)-1]+"-"+parts.year;
+  }catch(e){return "";}
+}
+function pkOpenGrfModal(boxesP){
+  var p=boxesP&&typeof boxesP.then==="function"?boxesP:Promise.resolve(boxesP);
+  return p.then(function(boxes){pkShowGrfModal(boxes);}).catch(function(err){
+    toast("โหลดกล่องไม่สำเร็จ · "+((err&&err.message)||err),"err");
+  });
+}
+function fetchBoxesForGrf(nos){
+  return apiPost({action:"export",nos:nos}).then(function(res){
+    if(res&&res.ok) return exportResToGrfBoxes(res);
+    return pkBatchExportNos(nos).then(exportResToGrfBoxes);
+  }).catch(function(){return pkBatchExportNos(nos).then(exportResToGrfBoxes);});
+}
+function pkGrfAll(){
+  var btn=$("pk-grf-all"); if(!btn) return;
+  btn.disabled=true; var old=btn.textContent; btn.textContent="กำลังโหลด… · Loading…";
+  var fac=pkActiveFilterCount()>0||String(($("pk-q")&&$("pk-q").value)||"").trim();
+  var load=fac
+    ?pkBatchExportNos(filteredBoxes().filter(function(b){return b&&b.status!=="Deleted"&&b.boxNo;}).map(function(b){return b.boxNo;}))
+        .then(exportResToGrfBoxes)
+    :apiGet({api:"export"}).then(function(res){
+        if(!res||!res.ok) throw new Error((res&&res.error)||"export failed");
+        return exportResToGrfBoxes(res);
+      });
+  pkOpenGrfModal(load).finally(function(){btn.disabled=false;btn.textContent=old;});
+}
+function pkGrfSel(){
+  var nos=selectedNos();
+  if(!nos.length){toast("เลือกกล่องก่อน · Select boxes first","err");return;}
+  var btn=$("pk-grf-sel"); if(btn){btn.disabled=true;}
+  var old=btn&&btn.textContent;
+  if(btn) btn.textContent="กำลังโหลด… · Loading…";
+  pkOpenGrfModal(fetchBoxesForGrf(nos)).finally(function(){
+    if(btn){btn.disabled=!selectedNos().length;btn.textContent=old||"⬇ GRF .xlsx";}
+    pkSyncSel();
+  });
+}
+function pkGrfDownload(){
+  if(!pkGrfCtx||!pkGrfCtx.boxes||!pkGrfCtx.boxes.length){toast("ไม่มีข้อมูลกล่อง","err");return;}
+  var btn=$("grf-download"); if(btn) btn.disabled=true;
+  var meta={
+    boxes:pkGrfCtx.boxes,
+    grfNo:String(($("grf-grf-no")&&$("grf-grf-no").value)||"").trim(),
+    pullBackFrom:String(($("grf-from")&&$("grf-from").value)||"").trim(),
+    pullBackBy:String(($("grf-by")&&$("grf-by").value)||"").trim()||"Logistics",
+    docDate:String(($("grf-date")&&$("grf-date").value)||"").trim(),
+    remarks:String(($("grf-remarks")&&$("grf-remarks").value)||"").trim(),
+    bucketFn:catalogRowBucket,
+    lookupMaster:lookup
+  };
+  pkExportGrfXlsx(meta).then(function(data){
+    toast("GRF exported · "+data.fileName,"ok");
+    pkCloseGrfModal();
+  }).catch(function(err){
+    toast("Export GRF ไม่สำเร็จ · "+((err&&err.message)||err),"err");
+  }).then(function(){if(btn) btn.disabled=false;});
+}
 function pkExportRowsToLines(res){
   var cols=res.cols||CSV_COLS, idx={};
   cols.forEach(function(c,i){idx[String(c)]=i;});
@@ -6284,10 +6464,11 @@ function pkSyncSel(){
   var list=filteredBoxes();
   var nos=selectedNos();
   var n=nos.length;
-  var bar=$("pk-sel"), all=$("pk-all"), btn=$("pk-csv-sel"), del=$("pk-del-sel"), actions=$("pk-sel-actions");
+  var bar=$("pk-sel"), all=$("pk-all"), btn=$("pk-csv-sel"), grfBtn=$("pk-grf-sel"), del=$("pk-del-sel"), actions=$("pk-sel-actions");
   if(bar) show(bar, !!pkSelMode);
   if(actions) show(actions, !!pkSelMode);
-  if(btn){btn.disabled=!n;btn.textContent="⬇ Export ("+n+")";}
+  if(btn){btn.disabled=!n;btn.textContent="⬇ Export CSV ("+n+")";}
+  if(grfBtn){grfBtn.disabled=!n;grfBtn.textContent="⬇ GRF .xlsx ("+n+")";}
   if(del){del.disabled=!n;del.textContent="ลบ ("+n+")";}
   if(all){
     var vis=list.filter(function(b){return pkSel[b.boxNo];}).length;
@@ -10748,7 +10929,13 @@ function pkInit(){
   $("pk-q").addEventListener("input",function(){pkRenderList();clearTimeout(pkInit.qt);pkInit.qt=setTimeout(function(){pkRefreshList($("pk-q").value.trim());},600);});
   $("pk-q").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();var v=$("pk-q").value.trim();var pksc=parsePackScan(v);if(pksc){pkOpenView(pksc.boxNo,pksc.boxSeq||0);return;}pkRefreshList(v);}});
   if($("pk-csv-all")) $("pk-csv-all").onclick=function(){ pkCloseHomeMore(); allCsv(); };
+  if($("pk-grf-all")) $("pk-grf-all").onclick=function(){ pkCloseHomeMore(); pkGrfAll(); };
   if($("pk-csv-sel")) $("pk-csv-sel").onclick=selectedCsv;
+  if($("pk-grf-sel")) $("pk-grf-sel").onclick=pkGrfSel;
+  if($("grf-cancel")) $("grf-cancel").onclick=pkCloseGrfModal;
+  if($("grf-download")) $("grf-download").onclick=pkGrfDownload;
+  var grfModal=$("grf-modal");
+  if(grfModal) grfModal.addEventListener("click", function(ev){if(ev.target===grfModal) pkCloseGrfModal();});
   if($("pk-del-sel")) $("pk-del-sel").onclick=pkDeleteSelected;
   if($("pk-all")) $("pk-all").onchange=pkToggleSelectAll;
   if($("pk-sel-cancel")) $("pk-sel-cancel").onclick=function(){ pkExitSelectMode(); };
