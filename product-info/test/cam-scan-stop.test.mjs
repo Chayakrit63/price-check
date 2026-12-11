@@ -7,8 +7,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createCamController, CamScan, isIosLikeUa } from "../lib/cam-scan.mjs";
 
-test("CamScan VERSION stays 20261210a", () => {
-  assert.equal(CamScan.VERSION, "20261210a");
+test("CamScan VERSION stays 20261211o", () => {
+  assert.equal(CamScan.VERSION, "20261211o");
 });
 
 test("isIosLikeUa detects iPhone / iPadOS desktop UA", () => {
