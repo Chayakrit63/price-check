@@ -1368,13 +1368,13 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261211c"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261211c"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261211c"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261211c"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261211c"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261211d"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261211d"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261211d"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261211d"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261211d"></script>
 <script>
-var APP_VER="20261211c";
+var APP_VER="20261211d";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -10012,23 +10012,29 @@ function scLogFiltChanged(){
 }
 function scExport(kind){
   if(!SC.sess){toast("ยังไม่มีเซสชัน");return;}
-  var no=SC.sess.sessionNo, rows=[], name=no+"_";
-  if(kind==="rec"){
-    name+="reconcile.csv";
-    rows=[["SKU","Barcode","Brand","Description","POS SOH","Counted","Diff","Status"]].concat(scReconcile().map(function(r){return [r.sku,r.barcode,r.brand,r.desc,r.pos,r.counted,r.diff,r.status];}));
-  } else if(kind==="log"){
-    name+="Check1stStep_log.csv";
-    var lines=(SC.sess.lines||[]).filter(function(l){return scPassFilters({sku:l.sku,barcode:l.barcode,desc:l.desc,brand:(scFindSoh(l.sku,l.barcode)||{}).brand,group:(scFindSoh(l.sku,l.barcode)||{}).group,groupOverride:(scFindSoh(l.sku,l.barcode)||{}).groupOverride});});
-    rows=[SC_C1H.concat(["Mode"])].concat(lines.map(function(l,i){var rec=scFindSoh(l.sku,l.barcode)||{}; return [i+1,l.sku||l.scanned,l.barcode||"",l.qty,l.location||"",l.barcode||"",l.sku||"",l.desc||"",scRowBucket({sku:l.sku,desc:l.desc,group:rec.group,groupOverride:rec.groupOverride}),"","",l.ts||"",l.mode||""];}));
-  } else {
-    name+="Check1stStep.csv";
-    var net=scNet(), keys=Object.keys(net).filter(function(k){
-      var n=net[k], rec=scFindSoh(n.sku,n.barcode)||n;
-      return net[k].qty!==0 && scPassFilters({sku:n.sku,barcode:n.barcode,desc:n.desc,brand:rec.brand,group:rec.group,groupOverride:rec.groupOverride});
-    });
-    rows=[SC_C1H].concat(keys.map(function(k,i){var n=net[k], rec=scFindSoh(n.sku,n.barcode)||{}; return [i+1,n.sku||k,n.barcode||"",n.qty,n.location||"",n.barcode||"",n.sku||"",n.desc||"",scRowBucket({sku:n.sku,desc:n.desc,group:rec.group,groupOverride:rec.groupOverride}),"","",n.ts||""];}));
+  try{
+    var no=SC.sess.sessionNo, rows=[], name=no+"_";
+    if(kind==="rec"){
+      name+="reconcile.csv";
+      rows=[["SKU","Barcode","Brand","Description","POS SOH","Counted","Diff","Status"]].concat(scReconcile().map(function(r){return [r.sku,r.barcode,r.brand,r.desc,r.pos,r.counted,r.diff,r.status];}));
+    } else if(kind==="log"){
+      name+="Check1stStep_log.csv";
+      var lines=(SC.sess.lines||[]).filter(function(l){return scPassFilters({sku:l.sku,barcode:l.barcode,desc:l.desc,brand:(scFindSoh(l.sku,l.barcode)||{}).brand,group:(scFindSoh(l.sku,l.barcode)||{}).group,groupOverride:(scFindSoh(l.sku,l.barcode)||{}).groupOverride});});
+      rows=[SC_C1H.concat(["Mode"])].concat(lines.map(function(l,i){var rec=scFindSoh(l.sku,l.barcode)||{}; return [i+1,l.sku||l.scanned,l.barcode||"",l.qty,l.location||"",l.barcode||"",l.sku||"",l.desc||"",scRowBucket({sku:l.sku,desc:l.desc,group:rec.group,groupOverride:rec.groupOverride}),"","",l.ts||"",l.mode||""];}));
+    } else {
+      name+="Check1stStep.csv";
+      var net=scNet(), keys=Object.keys(net).filter(function(k){
+        var n=net[k], rec=scFindSoh(n.sku,n.barcode)||n;
+        return net[k].qty!==0 && scPassFilters({sku:n.sku,barcode:n.barcode,desc:n.desc,brand:rec.brand,group:rec.group,groupOverride:rec.groupOverride});
+      });
+      rows=[SC_C1H].concat(keys.map(function(k,i){var n=net[k], rec=scFindSoh(n.sku,n.barcode)||{}; return [i+1,n.sku||k,n.barcode||"",n.qty,n.location||"",n.barcode||"",n.sku||"",n.desc||"",scRowBucket({sku:n.sku,desc:n.desc,group:rec.group,groupOverride:rec.groupOverride}),"","",n.ts||""];}));
+    }
+    // downloadCsv(name, cols, rows) — header is rows[0]; do not pass the whole matrix as cols
+    downloadCsv(name, rows[0], rows.slice(1));
+    toast(rows.slice(1).length+" แถว · rows exported","ok");
+  }catch(err){
+    toast("Export ไม่สำเร็จ · "+((err&&err.message)||err),"err");
   }
-  downloadCsv(name, rows);
 }
 
 function pkInit(){
