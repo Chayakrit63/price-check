@@ -349,8 +349,32 @@ table.sc-over-br tbody tr:active{background:#f8efe3}
 .sc-log-acts .pk-ib{padding:5px 8px;font-size:12px}
 body.typing .tabbar{display:none}
 .pk-h{margin:14px 18px 0;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:12px 14px}
-.pk-back{display:inline-flex;align-items:center;gap:4px;margin:0 0 10px;padding:0;border:0;background:none;color:var(--primary);font:500 13.5px Prompt;cursor:pointer;text-align:left;line-height:1.3}
-.pk-back:active{opacity:.7}
+.pk-back{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  margin:0 0 12px;max-width:100%;box-sizing:border-box;
+  padding:8px 14px;min-height:40px;border-radius:12px;
+  border:1.5px solid var(--primary);
+  background:rgba(122,31,31,.10);color:var(--primary);
+  font:600 14px Prompt;cursor:pointer;text-align:left;line-height:1.3;
+  box-shadow:0 1px 0 rgba(42,26,23,.06),0 0 0 0 rgba(139,15,20,.28);
+  animation:pkBackPulse 2.2s ease-in-out infinite;
+  -webkit-tap-highlight-color:transparent
+}
+.pk-back:active{
+  opacity:1;transform:scale(.97);
+  background:rgba(122,31,31,.18);
+  box-shadow:0 0 0 0 rgba(139,15,20,0)
+}
+@keyframes pkBackPulse{
+  0%,100%{box-shadow:0 1px 0 rgba(42,26,23,.06),0 0 0 0 rgba(139,15,20,.30)}
+  50%{box-shadow:0 1px 0 rgba(42,26,23,.06),0 0 0 6px rgba(139,15,20,.10)}
+}
+@media (prefers-reduced-motion: reduce){
+  .pk-back{animation:none}
+}
+@media print{
+  .pk-back{animation:none!important;box-shadow:none!important}
+}
 .pk-h .row1{display:flex;align-items:center;gap:8px}
 .pk-no{flex:1;min-width:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:19px;font-weight:700;color:var(--primary);letter-spacing:.3px;word-break:break-all}
 .pk-no.tmp{font:400 13.5px Prompt;color:#9a5b00}
@@ -916,7 +940,23 @@ html[data-theme="dark"] .kv2 .k{color:#cbb9a8}
 html[data-theme="dark"] .kv2 .v{color:#f3ebe4}
 html[data-theme="dark"] .vt th{background:#3d342f;color:#f3ebe4}
 html[data-theme="dark"] .vt td{border-top-color:#3d342f;color:#f3ebe4}
-html[data-theme="dark"] .pk-back{color:#f0a8a8}
+html[data-theme="dark"] .pk-back{
+  color:#f0a8a8;border-color:#f0a8a8;
+  background:rgba(240,168,168,.12);
+  box-shadow:0 1px 0 rgba(0,0,0,.25),0 0 0 0 rgba(240,168,168,.35);
+  animation-name:pkBackPulseDark
+}
+html[data-theme="dark"] .pk-back:active{
+  background:rgba(240,168,168,.22);
+  box-shadow:0 0 0 0 rgba(240,168,168,0)
+}
+@keyframes pkBackPulseDark{
+  0%,100%{box-shadow:0 1px 0 rgba(0,0,0,.25),0 0 0 0 rgba(240,168,168,.38)}
+  50%{box-shadow:0 1px 0 rgba(0,0,0,.25),0 0 0 6px rgba(240,168,168,.12)}
+}
+@media (prefers-reduced-motion: reduce){
+  html[data-theme="dark"] .pk-back{animation:none}
+}
 html[data-theme="dark"] .pk-filter-btn,html[data-theme="dark"] .pk-achip{background:#2a2320;border-color:#5a4c44;color:#f0a8a8}
 html[data-theme="dark"] .pk-filter-badge{background:#c45a5a;color:#1a1412}
 html[data-theme="dark"] .pk-achip button,html[data-theme="dark"] .pk-achip-clear,html[data-theme="dark"] .pk-select-tog,html[data-theme="dark"] .pk-sel-cancel{color:#f0a8a8}
@@ -1427,16 +1467,16 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261211k"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261211k"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261211k"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261211k"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261211k"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261211k"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261211k"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261211k"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261211l"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261211l"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261211l"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261211l"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261211l"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261211l"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261211l"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261211l"></script>
 <script>
-var APP_VER="20261211k";
+var APP_VER="20261211l";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]

@@ -42,8 +42,8 @@ function memStorage(seed) {
   };
 }
 
-test("PackingActiveCounter VERSION lockstep 20261211k", () => {
-  assert.equal(VERSION, "20261211k");
+test("PackingActiveCounter VERSION lockstep 20261211l", () => {
+  assert.equal(VERSION, "20261211l");
   assert.equal(PK_ACTIVE_COUNTER_KEY, "productInfo.pk.activeCounter.v1");
   assert.equal(PK_ACTIVE_COUNTER_ALL, "__ALL__");
 });
@@ -203,9 +203,9 @@ test("filterActiveCounterPickerItems keeps order + searches code/name", () => {
   assert.equal(filterActiveCounterPickerItems(items, "zzz").length, 0);
 });
 
-test("index.html wires counter-first Packing UX + APP_VER 20261211k", () => {
-  assert.match(HTML, /APP_VER="20261211k"/);
-  assert.match(HTML, /lib\/packing-active-counter\.mjs\?v=20261211k/);
+test("index.html wires counter-first Packing UX + APP_VER 20261211l", () => {
+  assert.match(HTML, /APP_VER="20261211l"/);
+  assert.match(HTML, /lib\/packing-active-counter\.mjs\?v=20261211l/);
   assert.match(HTML, /id="pk-ctr-gate"/);
   assert.match(HTML, /id="pk-ctr-bar"/);
   assert.match(HTML, /id="pk-ctr-change"/);
@@ -224,5 +224,5 @@ test("index.html wires counter-first Packing UX + APP_VER 20261211k", () => {
   assert.equal((HTML.match(/id="pk-ctr-gate"/g) || []).length, 1);
   assert.equal((HTML.match(/id="pk-ctr-bar"/g) || []).length, 1);
   assert.equal((HTML.match(/id="pk-ctr-pick-all"/g) || []).length, 1);
-  assert.match(ROOT_HTML, /APP_VER="20261211k"/);
+  assert.match(ROOT_HTML, /APP_VER="20261211l"/);
 });
