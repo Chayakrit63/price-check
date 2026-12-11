@@ -636,6 +636,65 @@ html[data-theme="dark"] .pk-combo-clear:active{background:rgba(255,255,255,.08);
 .ctr-check-pks{font:400 11.5px Prompt;color:var(--primary);margin-top:4px;word-break:break-word}
 .ctr-check-err{padding:16px 8px;color:#a3161c;font:400 13.5px Prompt;text-align:center;line-height:1.45}
 .ctr-check-err .btn{margin-top:12px}
+.ctr-check-toolbar{display:flex;flex-direction:row;flex-wrap:nowrap;gap:8px;align-items:stretch;margin:0 0 10px!important}
+.ctr-check-toolbar .btn{flex:1;min-width:0;margin:0!important;border-radius:999px}
+.ctr-check-toolbar .ctr-check-ic{flex:0 0 44px;width:44px;min-width:44px;padding:0!important;margin:0!important;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:1;border-radius:12px}
+.ctr-check-toolbar .ctr-check-side{flex:0 0 auto;width:auto!important;margin:0!important;padding:8px 12px;font-size:12px}
+@media (max-width:329px){.ctr-check-toolbar{flex-wrap:wrap}.ctr-check-toolbar .btn{flex:1 1 100%}}
+.ctr-check-meta-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
+.ctr-check-meta{font:500 12.5px Prompt;color:var(--chip-text);line-height:1.35;flex:1;min-width:0}
+.ctr-check-meta b{color:var(--text);font-weight:600}
+.ctr-check-charts-tog{flex:0 0 auto;border:1px solid var(--border);background:var(--surface);color:var(--primary);border-radius:999px;padding:5px 10px;font:500 11px Prompt;cursor:pointer;white-space:nowrap}
+.ctr-check-tot-legacy{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.ctr-check-dash{display:flex;flex-direction:column;gap:10px;margin:0 0 10px}
+.ctr-check-dash.collapsed{display:none}
+.ctr-check-pbi-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 12px 10px;box-shadow:0 1px 4px rgba(35,24,18,.06)}
+.ctr-check-pbi-hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 10px;font:600 13px Prompt;color:var(--text)}
+.ctr-check-pbi-hd .hint{font:400 11px Prompt;color:var(--muted);font-weight:400}
+.ctr-check-donut-grid{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center}
+.ctr-check-donut-wrap{width:120px;height:120px;position:relative;flex-shrink:0}
+.ctr-check-donut-svg{display:block;width:120px;height:120px}
+.ctr-check-donut-arc{fill:none;stroke-linecap:butt}
+.ctr-check-donut-arc--done{stroke:#1f7a4c}
+.ctr-check-donut-arc--partial{stroke:#d97706}
+.ctr-check-donut-arc--notStarted{stroke:#b91c1c}
+.ctr-check-donut-arc--over{stroke:#7c3aed}
+.ctr-check-donut-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;padding:8px}
+.ctr-check-donut-pct{font:700 20px Prompt;color:var(--text);line-height:1.05}
+.ctr-check-donut-sub{font:400 10.5px Prompt;color:var(--muted);margin-top:2px;line-height:1.25}
+.ctr-check-st-rows{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ctr-check-st-row{display:flex;align-items:center;gap:8px;width:100%;border:1px solid transparent;border-radius:10px;padding:7px 8px;background:transparent;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.ctr-check-st-row:hover{background:rgba(163,22,28,.04)}
+.ctr-check-st-row.on{border-color:var(--primary);background:rgba(163,22,28,.06)}
+.ctr-check-st-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.ctr-check-st-dot--done{background:#1f7a4c}
+.ctr-check-st-dot--partial{background:#d97706}
+.ctr-check-st-dot--notStarted{background:#b91c1c}
+.ctr-check-st-dot--over{background:#7c3aed}
+.ctr-check-st-dot--missing{background:#9a5b00}
+.ctr-check-st-lab{flex:1;min-width:0;font:500 12.5px Prompt;color:var(--text)}
+.ctr-check-st-val{font:700 13px Prompt;color:var(--text);white-space:nowrap}
+.ctr-check-st-delta{font:600 11px Prompt;margin-left:4px}
+.ctr-check-st-delta.neg{color:#b91c1c}
+.ctr-check-st-delta.pos{color:#7c3aed}
+.ctr-check-grp-rows{display:flex;flex-direction:column;gap:10px}
+.ctr-check-grp-row{display:block;width:100%;border:1px solid var(--border);border-radius:12px;padding:10px 10px 8px;background:var(--surface);cursor:pointer;text-align:left;font:inherit;color:inherit}
+.ctr-check-grp-row.on{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary);background:rgba(163,22,28,.04)}
+.ctr-check-grp-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
+.ctr-check-grp-name{font:600 12.5px Prompt;color:var(--text)}
+.ctr-check-grp-pct{font:700 13px Prompt}
+.ctr-check-grp-pct.ok{color:#1f7a4c}
+.ctr-check-grp-pct.warn{color:#d97706}
+.ctr-check-grp-pct.bad{color:#b91c1c}
+.ctr-check-grp-track{height:8px;border-radius:999px;background:var(--border);overflow:hidden}
+.ctr-check-grp-fill{height:100%;border-radius:999px;transition:width .2s ease}
+.ctr-check-grp-fill.ok{background:#1f7a4c}
+.ctr-check-grp-fill.warn{background:#d97706}
+.ctr-check-grp-fill.bad{background:#b91c1c}
+.ctr-check-grp-foot{display:flex;justify-content:space-between;gap:8px;margin-top:5px;font:400 11px Prompt;color:var(--muted)}
+.ctr-check-grp-foot .left{color:var(--muted)}
+.ctr-check-grp-foot .rem.bad{color:#b91c1c}
+.ctr-check-grp-foot .rem.ok{color:#1f7a4c;font-weight:600}
 .pk-peer{display:none;margin:6px 18px 0;padding:8px 12px;border-radius:10px;background:#fff6e8;border:1px solid #e8c48a;color:#9a5b00;font:500 12.5px Prompt;line-height:1.35}
 .pk-peer.show{display:block}
 .pk-peer.sync{background:#f3faf4;border-color:#b7d7be;color:#2e7d32}
@@ -918,6 +977,21 @@ html[data-theme="dark"] .pk-soh-sum button.warn.on{background:#9a5b00;color:#fff
 html[data-theme="dark"] .pk-soh-sum button.err{border-color:#8a4545;color:#f28b8b}
 html[data-theme="dark"] .pk-soh-sum button.err.on{background:#a3161c;color:#fff}
 html[data-theme="dark"] .ctr-check-pair{background:#2a2320;border-color:#5a4c44}
+html[data-theme="dark"] .ctr-check-pbi-card,html[data-theme="dark"] .ctr-check-grp-row{background:#2a2320;border-color:#5a4c44;box-shadow:none}
+html[data-theme="dark"] .ctr-check-charts-tog{background:#2a2320;border-color:#5a4c44;color:#f0a8a8}
+html[data-theme="dark"] .ctr-check-st-row.on,html[data-theme="dark"] .ctr-check-grp-row.on{border-color:#a3161c;background:rgba(163,22,28,.12)}
+html[data-theme="dark"] .ctr-check-donut-arc--done{stroke:#3fb978}
+html[data-theme="dark"] .ctr-check-donut-arc--partial{stroke:#f59e0b}
+html[data-theme="dark"] .ctr-check-donut-arc--notStarted{stroke:#ef4444}
+html[data-theme="dark"] .ctr-check-donut-arc--over{stroke:#a78bfa}
+html[data-theme="dark"] .ctr-check-st-dot--done{background:#3fb978}
+html[data-theme="dark"] .ctr-check-st-dot--partial{background:#f59e0b}
+html[data-theme="dark"] .ctr-check-st-dot--notStarted{background:#ef4444}
+html[data-theme="dark"] .ctr-check-st-dot--over{background:#a78bfa}
+html[data-theme="dark"] .ctr-check-grp-pct.ok,html[data-theme="dark"] .ctr-check-grp-fill.ok{background:#3fb978}
+html[data-theme="dark"] .ctr-check-grp-pct.ok{color:#3fb978}
+html[data-theme="dark"] .ctr-check-grp-pct.warn,html[data-theme="dark"] .ctr-check-grp-fill.warn{color:#f59e0b}
+html[data-theme="dark"] .ctr-check-grp-pct.bad,html[data-theme="dark"] .ctr-check-grp-fill.bad{color:#ef4444}
 html[data-theme="dark"] .sug-pos{background:#3d342f;color:#cbb9a8}
 html[data-theme="dark"] .refresh:active{background:#3d342f}
 html[data-theme="dark"] .fl2 input,html[data-theme="dark"] .fl2 select,html[data-theme="dark"] .fl2 textarea{
@@ -1504,17 +1578,17 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261212a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261212a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261212a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261212a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261212a"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261212a"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261212a"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261212a"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261212a"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261212b"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261212b"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261212b"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261212b"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261212b"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261212b"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261212b"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261212b"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261212b"></script>
 <script>
-var APP_VER="20261212a";
+var APP_VER="20261212b";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -5020,6 +5094,103 @@ function ctrCheckChipBtnHtml(attr, key, label, stats, on){
   var lines=formatCounterCheckChipLinesFn(label, stats);
   return '<button type="button" class="ctr-check-chip'+(on?" on":"")+'" '+attr+'="'+esc(key)+'"><span class="ctr-check-chip-t">'+esc(lines.title)+'</span><span class="ctr-check-chip-s">'+esc(lines.sub)+'</span></button>';
 }
+var CTR_CHECK_CHARTS_LS_KEY="productInfo.ctrCheckChartsCollapsed";
+function ctrCheckChartsCollapsedRead(){
+  try{return localStorage.getItem(CTR_CHECK_CHARTS_LS_KEY)==="1";}catch(e){return false;}
+}
+function ctrCheckChartsCollapsedWrite(on){
+  try{localStorage.setItem(CTR_CHECK_CHARTS_LS_KEY,on?"1":"0");}catch(e){}
+}
+function ctrCheckPcsPctFn(packed, pos){
+  if(window.CatalogCore&&CatalogCore.counterCheckPcsCompletionPct) return CatalogCore.counterCheckPcsCompletionPct(packed, pos);
+  var p=Number(pos)||0; if(p<=0) return 0;
+  var n=Math.min(100,Math.max(0,(Number(packed)||0)/p*100));
+  return Math.round(n*10)/10;
+}
+function ctrCheckDashIssueLabel(key){
+  if(key==="done") return "ครบ";
+  if(key==="partial") return "แพ็คบางส่วน";
+  if(key==="notStarted") return "ยังไม่เริ่ม";
+  if(key==="over") return "เกิน";
+  if(key==="missing") return "No POS";
+  return String(key||"");
+}
+function ctrCheckDashDonutSvgHtml(segments){
+  var CC=window.CatalogCore;
+  var arcs=CC&&CC.counterCheckDonutArcs?CC.counterCheckDonutArcs(segments,{r:48,stroke:14}):[];
+  var track='<circle cx="60" cy="60" r="48" fill="none" stroke="var(--border)" stroke-width="14"/>';
+  var arcsHtml=arcs.map(function(a){
+    return '<circle cx="60" cy="60" r="'+a.r+'" fill="none" class="ctr-check-donut-arc ctr-check-donut-arc--'+esc(a.key)+'" stroke-width="'+a.stroke+'" stroke-dasharray="'+a.dash+'" stroke-dashoffset="'+(-a.offset)+'" transform="rotate(-90 60 60)"/>';
+  }).join("");
+  return '<svg class="ctr-check-donut-svg" viewBox="0 0 120 120" role="img" aria-hidden="true">'+track+arcsHtml+'</svg>';
+}
+function ctrCheckDashStatusRowsHtml(issueCounts, activeIssue, totals){
+  var keys=window.CatalogCore&&CatalogCore.COUNTER_CHECK_DASH_ISSUE_KEYS
+    ?CatalogCore.COUNTER_CHECK_DASH_ISSUE_KEYS.slice()
+    :["done","partial","notStarted","over"];
+  var html=keys.map(function(key){
+    var st=(issueCounts&&issueCounts[key])||{sku:0,packed:0,remaining:0};
+    var delta="";
+    if(key==="partial"||key==="notStarted"){
+      var rem=Number(st.remaining)||0;
+      if(rem>0) delta='<span class="ctr-check-st-delta neg">−'+rem+'</span>';
+    }else if(key==="over"){
+      var op=totals&&Number(totals.overPcs)||0;
+      if(op>0) delta='<span class="ctr-check-st-delta pos">+'+op+'</span>';
+    }
+    return '<button type="button" class="ctr-check-st-row'+(activeIssue===key?" on":"")+'" data-dash-i="'+esc(key)+'">'+
+      '<span class="ctr-check-st-dot ctr-check-st-dot--'+esc(key)+'" aria-hidden="true"></span>'+
+      '<span class="ctr-check-st-lab">'+esc(ctrCheckDashIssueLabel(key))+'</span>'+
+      '<span class="ctr-check-st-val">'+esc(String(st.sku||0))+delta+'</span></button>';
+  }).join("");
+  if(totals&&Number(totals.missingSku)>0){
+    var ms=Number(totals.missingSku)||0;
+    html+='<button type="button" class="ctr-check-st-row'+(activeIssue==="missing"?" on":"")+'" data-dash-i="missing">'+
+      '<span class="ctr-check-st-dot ctr-check-st-dot--missing" aria-hidden="true"></span>'+
+      '<span class="ctr-check-st-lab">No POS</span>'+
+      '<span class="ctr-check-st-val">'+esc(String(ms))+'</span></button>';
+  }
+  return html;
+}
+function ctrCheckDashGroupRowsHtml(typeCounts, rows, activeType){
+  var CC=window.CatalogCore;
+  var bars=CC&&CC.counterCheckGroupBars?CC.counterCheckGroupBars(typeCounts, rows):[];
+  return bars.map(function(g){
+    var leftTxt=g.leftSku>0?(g.leftSku+" SKU left"):"ครบแล้ว";
+    var remCls=g.remaining>0?"rem bad":"rem ok";
+    var remTxt=g.remaining>0?("เหลือ "+g.remaining+" ชิ้น"):"ครบ";
+    return '<button type="button" class="ctr-check-grp-row'+(activeType===g.key?" on":"")+'" data-dash-g="'+esc(g.key)+'">'+
+      '<div class="ctr-check-grp-top"><span class="ctr-check-grp-name">'+esc(g.label)+' · '+esc(leftTxt)+'</span>'+
+      '<span class="ctr-check-grp-pct '+esc(g.tone)+'">'+esc(String(g.pct))+'%</span></div>'+
+      '<div class="ctr-check-grp-track" aria-hidden="true"><div class="ctr-check-grp-fill '+esc(g.tone)+'" style="width:'+Math.min(100,Math.max(0,g.pct))+'%"></div></div>'+
+      '<div class="ctr-check-grp-foot"><span class="left">แพ็ค '+esc(String(g.packed))+' ชิ้น</span><span class="'+remCls+'">'+esc(remTxt)+'</span></div></button>';
+  }).join("");
+}
+function ctrCheckDashboardHtml(opts){
+  opts=opts||{};
+  var CC=window.CatalogCore;
+  var issueCounts=opts.issueCounts||{};
+  var typeCounts=opts.typeCounts||{};
+  var rows=opts.rows||[];
+  var t=opts.totals||{};
+  var activeIssue=opts.activeIssue||"";
+  var activeType=opts.activeType||"ALL";
+  var packed=Number(t.packedPcs)||0;
+  var pos=Number(t.sohPcs)||0;
+  var pct=ctrCheckPcsPctFn(packed, pos);
+  var pctLbl=Number.isInteger(pct)?String(pct):String(pct);
+  var seg=CC&&CC.counterCheckDonutSegments?CC.counterCheckDonutSegments(issueCounts):{segments:[]};
+  var donut=ctrCheckDashDonutSvgHtml(seg.segments);
+  var card1='<div class="ctr-check-pbi-card ctr-check-pbi-donut"><div class="ctr-check-donut-grid">'+
+    '<div class="ctr-check-donut-wrap">'+donut+
+    '<div class="ctr-check-donut-mid"><div class="ctr-check-donut-pct">'+esc(pctLbl)+'%</div>'+
+    '<div class="ctr-check-donut-sub">'+esc(String(packed))+' / '+esc(String(pos))+' ชิ้น</div></div></div>'+
+    '<div class="ctr-check-st-rows">'+ctrCheckDashStatusRowsHtml(issueCounts, activeIssue, t)+'</div></div></div>';
+  var card2='<div class="ctr-check-pbi-card ctr-check-pbi-groups">'+
+    '<div class="ctr-check-pbi-hd"><span>สถานะแยกตามกลุ่ม · By Group</span><span class="hint">แตะเพื่อกรอง · tap to filter</span></div>'+
+    '<div class="ctr-check-grp-rows">'+ctrCheckDashGroupRowsHtml(typeCounts, rows, activeType)+'</div></div>';
+  return card1+card2;
+}
 function buildCounterCheckExcelDataFn(opts){
   if(window.CatalogCore&&CatalogCore.buildCounterCheckExcelData) return CatalogCore.buildCounterCheckExcelData(opts);
   return null;
@@ -5373,7 +5544,8 @@ function pkOpenCounterCheck(seedCounter){
     includedOpen:false,
     bundles:[],
     showPks:{},
-    composing:false
+    composing:false,
+    chartsCollapsed:ctrCheckChartsCollapsedRead()
   };
   var body=openSheet("ตรวจภาพรวม counter · Counter check", seed||"เลือกเคาน์เตอร์");
   function counterChoices(){
@@ -5391,10 +5563,10 @@ function pkOpenCounterCheck(seedCounter){
     var choices=counterChoices();
     // Counter input uses custom combobox (not native datalist). Results stay in #ctr-check-list.
     var html='<label class="fl pk-combo-wrap" style="margin:0 0 8px"><span>เคาน์เตอร์ · Counter</span><input id="ctr-check-ctr" value="'+esc(state.counter)+'" autocomplete="off" placeholder="เลือกหรือพิมพ์ชื่อ" aria-autocomplete="list"></label>';
-    html+='<div class="pk-act" style="margin:0 0 10px"><button type="button" class="btn" id="ctr-check-run" style="margin:0">ตรวจ · Check</button>';
-    html+='<button type="button" class="btn2" id="ctr-check-refresh" style="margin:0;width:auto" title="Refresh">⟳</button>';
-    html+='<button type="button" class="btn2" id="ctr-check-copy" style="margin:0;width:auto" '+(state.check?"":"disabled")+'>Copy</button>';
-    html+='<button type="button" class="btn2" id="ctr-check-xlsx" style="margin:0;width:auto" '+(state.check?"":"disabled")+'>⬇ Excel</button></div>';
+    html+='<div class="pk-act ctr-check-toolbar"><button type="button" class="btn" id="ctr-check-run">ตรวจ · Check</button>';
+    html+='<button type="button" class="btn2 ctr-check-ic" id="ctr-check-refresh" title="Refresh" aria-label="Refresh">↻</button>';
+    html+='<button type="button" class="btn2 ctr-check-side" id="ctr-check-copy" '+(state.check?"":"disabled")+'>Copy</button>';
+    html+='<button type="button" class="btn2 ctr-check-side" id="ctr-check-xlsx" '+(state.check?"":"disabled")+'>↓ Excel</button></div>';
     html+='<div id="ctr-check-body"></div>';
     body.innerHTML=html;
     pkComboBind($("ctr-check-ctr"), function(q){
@@ -5461,7 +5633,10 @@ function pkOpenCounterCheck(seedCounter){
       var tot=host.querySelector(".ctr-check-tot"); if(tot) tot.innerHTML=totalsHtml;
       return false; // already wired — never replace search input
     }
-    host.innerHTML='<div class="ctr-check-tot">'+totalsHtml+'</div>'+
+    host.innerHTML='<div class="ctr-check-meta-row"><div class="ctr-check-meta" id="ctr-check-meta"></div>'+
+      '<button type="button" class="ctr-check-charts-tog" id="ctr-check-charts-tog">ซ่อนกราฟ ▴</button></div>'+
+      '<div class="ctr-check-tot ctr-check-tot-legacy">'+totalsHtml+'</div>'+
+      '<div class="ctr-check-dash" id="ctr-check-dash"></div>'+
       '<div class="sc-chips soh-left-types" style="margin:0 0 8px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch" id="ctr-check-types"></div>'+
       '<div class="sc-chips ctr-check-tabs" style="margin:0 0 10px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch" id="ctr-check-issues"></div>'+
       '<label class="fl" style="margin:0 0 8px"><span>ค้นหา</span><input id="ctr-check-q" value="" placeholder="SKU / barcode / ชื่อ" autocomplete="off"></label>'+
@@ -5498,6 +5673,29 @@ function pkOpenCounterCheck(seedCounter){
       var btn=ev.target.closest("button[data-b]"); if(!btn) return;
       state.brand=btn.getAttribute("data-b")||"";
       paintResult();
+    };
+    var chartsTog=$("ctr-check-charts-tog");
+    if(chartsTog) chartsTog.onclick=function(){
+      state.chartsCollapsed=!state.chartsCollapsed;
+      ctrCheckChartsCollapsedWrite(state.chartsCollapsed);
+      paintResult();
+    };
+    var dashHost=$("ctr-check-dash");
+    if(dashHost) dashHost.onclick=function(ev){
+      var stBtn=ev.target.closest("[data-dash-i]");
+      if(stBtn){
+        state.issueCat=stBtn.getAttribute("data-dash-i")||"ALL";
+        state.brand="";
+        paintResult();
+        return;
+      }
+      var gBtn=ev.target.closest("[data-dash-g]");
+      if(gBtn){
+        var k=gBtn.getAttribute("data-dash-g")||"ALL";
+        state.typeCat=state.typeCat===k?"ALL":k;
+        state.brand="";
+        paintResult();
+      }
     };
     // Bind taps on the results div inside host (not getElementById — avoids any stray id clash)
     var list=host.querySelector("#ctr-check-list");
@@ -5556,6 +5754,28 @@ function pkOpenCounterCheck(seedCounter){
       (t.swappedSku?' · สลับ <b>'+t.swappedSku+'</b>':'');
     ensureCtrResultShell(host, totalsHtml);
     var base=pkCtrCheckBaseRows();
+  var forDash=filterCounterCheckRowsFn(base, {typeCat:"ALL", issueCat:"ALL", query:"", brand:""});
+  var dashIssueCounts=counterCheckIssueCountsFn(forDash);
+  var dashTypeCounts=counterCheckTypeCountsFn(forDash);
+  var metaEl=$("ctr-check-meta");
+  if(metaEl){
+    metaEl.innerHTML='SOH ณ <b>'+esc(state.asOf||"—")+'</b> · <b>'+t.sohSkuCount+'</b> SKU · <b>'+t.sohPcs+'</b> ชิ้น · PK <b>'+t.pkCount+'</b>'+
+      (state.includedOpen?' <span class="chip warn" style="padding:0 6px;font-size:10px">เปิดอยู่</span>':'');
+  }
+  var chartsTogEl=$("ctr-check-charts-tog");
+  if(chartsTogEl) chartsTogEl.textContent=state.chartsCollapsed?"แสดงกราฟ ▾":"ซ่อนกราฟ ▴";
+  var dashEl=$("ctr-check-dash");
+  if(dashEl){
+    dashEl.classList.toggle("collapsed", !!state.chartsCollapsed);
+    dashEl.innerHTML=ctrCheckDashboardHtml({
+      issueCounts:dashIssueCounts,
+      typeCounts:dashTypeCounts,
+      rows:forDash,
+      totals:t,
+      activeIssue:state.issueCat,
+      activeType:state.typeCat
+    });
+  }
     // Cross-filter: group chips respect active issue; issue chips respect active group
     var forTypeCounts=filterCounterCheckRowsFn(base, {typeCat:"ALL", issueCat:state.issueCat, query:"", brand:""});
     var typeCounts=counterCheckTypeCountsFn(forTypeCounts);

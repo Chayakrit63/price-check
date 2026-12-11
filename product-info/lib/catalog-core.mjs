@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261212a";
+export var VERSION = "20261212b";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -4640,6 +4640,133 @@ export function counterCheckIssueCounts(rows) {
   return out;
 }
 
+/** Issue keys shown on the Counter check donut + status breakdown card. */
+export var COUNTER_CHECK_DASH_ISSUE_KEYS = [
+  "done",
+  "partial",
+  "notStarted",
+  "over",
+];
+
+/**
+ * Packed ÷ POS pcs completion % (0–100), safe when pos is 0.
+ * @param {number} packedPcs
+ * @param {number} posPcs POS target (SOH pcs or group packed+remaining)
+ */
+export function counterCheckPcsCompletionPct(packedPcs, posPcs) {
+  var pos = Number(posPcs) || 0;
+  if (pos <= 0) return 0;
+  var packed = Number(packedPcs) || 0;
+  var pct = (packed / pos) * 100;
+  if (pct < 0) pct = 0;
+  if (pct > 100) pct = 100;
+  return Math.round(pct * 10) / 10;
+}
+
+/** Progress bar / % tone: green ≥90%, amber 65–89%, red <65%. */
+export function counterCheckProgressTone(pct) {
+  var n = Number(pct) || 0;
+  if (n >= 90) return "ok";
+  if (n >= 65) return "warn";
+  return "bad";
+}
+
+/**
+ * Donut segment sizes from issue chip stats (SKU counts).
+ * @param {Record<string, { sku?: number }>} issueCounts
+ * @returns {{ segments: Array<{ key: string, count: number }>, totalSku: number }}
+ */
+export function counterCheckDonutSegments(issueCounts) {
+  issueCounts = issueCounts || {};
+  var segments = [];
+  var totalSku = 0;
+  COUNTER_CHECK_DASH_ISSUE_KEYS.forEach(function (key) {
+    var bucket = issueCounts[key];
+    var count = bucket ? Number(bucket.sku) || 0 : 0;
+    if (count < 0) count = 0;
+    totalSku += count;
+    segments.push({ key: key, count: count });
+  });
+  return { segments: segments, totalSku: totalSku };
+}
+
+/**
+ * SVG stroke-dasharray arcs for an inline donut (no external chart lib).
+ * @param {Array<{ key: string, count: number }>} segments
+ * @param {{ r?: number, stroke?: number }} [opts]
+ * @returns {Array<{ key: string, dash: string, offset: number, len: number }>}
+ */
+export function counterCheckDonutArcs(segments, opts) {
+  opts = opts || {};
+  var r = Number(opts.r) || 48;
+  var stroke = Number(opts.stroke) || 14;
+  var C = 2 * Math.PI * r;
+  var total =
+    (segments || []).reduce(function (n, s) {
+      return n + (Number(s.count) || 0);
+    }, 0) || 0;
+  var use = total > 0 ? total : 1;
+  var offset = 0;
+  var out = [];
+  (segments || []).forEach(function (seg) {
+    var count = Number(seg.count) || 0;
+    if (count <= 0) return;
+    var len = (count / use) * C;
+    out.push({
+      key: seg.key,
+      dash: len + " " + (C - len),
+      offset: offset,
+      len: len,
+      stroke: stroke,
+      r: r,
+    });
+    offset += len;
+  });
+  return out;
+}
+
+function counterCheckGroupLeftSku(rows, typeKey) {
+  var n = 0;
+  (rows || []).forEach(function (r) {
+    if (!r || (Number(r.soh) || 0) <= 0) return;
+    var t = String(r.type || rowTypeBucket(r) || "STOCK").toUpperCase();
+    if (t === "OTHER") t = "OTH";
+    if (t !== typeKey) return;
+    if ((Number(r.left) || 0) > 0 || r.status === "leftover") n++;
+  });
+  return n;
+}
+
+/**
+ * Horizontal group progress rows for the Counter check dashboard.
+ * Uses type chip stats (packed + remaining = POS pcs per group).
+ */
+export function counterCheckGroupBars(typeCounts, rows) {
+  typeCounts = typeCounts || {};
+  var list = [];
+  COUNTER_CHECK_TYPE_DEFS.forEach(function (def) {
+    if (def.key === "ALL") return;
+    var st = typeCounts[def.key] || emptyChipStat();
+    var pos = (Number(st.packed) || 0) + (Number(st.remaining) || 0);
+    var pct = counterCheckPcsCompletionPct(st.packed, pos);
+    list.push({
+      key: def.key,
+      label: def.label,
+      sku: Number(st.sku) || 0,
+      packed: Number(st.packed) || 0,
+      remaining: Number(st.remaining) || 0,
+      pos: pos,
+      pct: pct,
+      tone: counterCheckProgressTone(pct),
+      leftSku: counterCheckGroupLeftSku(rows, def.key),
+    });
+  });
+  var any = list.some(function (g) {
+    return g.sku > 0;
+  });
+  return any ? list.filter(function (g) { return g.sku > 0; }) : list;
+}
+
 /**
  * Filter counter-check rows by search / brand / typeCat / issueCat.
  * issueCat supports overlapping views (notStarted|partial|nearDone|unsaved)
@@ -6515,6 +6642,12 @@ if (typeof window !== "undefined") {
     formatCounterCheckChipLines: formatCounterCheckChipLines,
     counterCheckTypeCounts: counterCheckTypeCounts,
     counterCheckIssueCounts: counterCheckIssueCounts,
+    COUNTER_CHECK_DASH_ISSUE_KEYS: COUNTER_CHECK_DASH_ISSUE_KEYS,
+    counterCheckPcsCompletionPct: counterCheckPcsCompletionPct,
+    counterCheckProgressTone: counterCheckProgressTone,
+    counterCheckDonutSegments: counterCheckDonutSegments,
+    counterCheckDonutArcs: counterCheckDonutArcs,
+    counterCheckGroupBars: counterCheckGroupBars,
     filterCounterCheckRows: filterCounterCheckRows,
     packingCounterCheckIssueLabel: packingCounterCheckIssueLabel,
     packingCounterCheck: packingCounterCheck,

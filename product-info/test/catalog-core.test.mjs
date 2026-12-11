@@ -134,6 +134,11 @@ import {
   enrichCounterCheck,
   counterCheckTypeCounts,
   counterCheckIssueCounts,
+  counterCheckPcsCompletionPct,
+  counterCheckProgressTone,
+  counterCheckDonutSegments,
+  counterCheckDonutArcs,
+  counterCheckGroupBars,
   counterCheckRowStats,
   counterCheckRowFlags,
   counterCheckRowMatchesIssue,
@@ -263,7 +268,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261212a");
+  assert.equal(VERSION, "20261212b");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -2702,7 +2707,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261212a");
+  assert.equal(VERSION, "20261212b");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -2816,6 +2821,22 @@ test("counter-check chip stats: packed/remaining + overlapping issue views", () 
   assert.equal(filterCounterCheckRows(check.rows, { issueCat: "ยังไม่เริ่ม" }).length, 1);
   assert.equal(filterCounterCheckRows(check.rows, { issueCat: "ใกล้ครบ" }).length, 1);
   assert.equal(filterCounterCheckRows(check.rows, { issueCat: "unsaved" }).length, 2);
+
+  assert.equal(counterCheckPcsCompletionPct(9, 10), 90);
+  assert.equal(counterCheckPcsCompletionPct(0, 0), 0);
+  assert.equal(counterCheckPcsCompletionPct(15, 10), 100);
+  assert.equal(counterCheckProgressTone(90), "ok");
+  assert.equal(counterCheckProgressTone(70), "warn");
+  assert.equal(counterCheckProgressTone(40), "bad");
+  var dashSeg = counterCheckDonutSegments(issues);
+  assert.ok(dashSeg.totalSku >= issues.done.sku);
+  var arcs = counterCheckDonutArcs(dashSeg.segments);
+  var arcLen = arcs.reduce(function (n, a) {
+    return n + a.len;
+  }, 0);
+  assert.ok(arcLen > 0);
+  var groups = counterCheckGroupBars(counterCheckTypeCounts(check.rows), check.rows);
+  assert.ok(groups.some(function (g) { return g.key === "STOCK"; }));
 
   var data = buildCounterCheckExcelData({
     counter: "CHIP TEST",
@@ -3466,7 +3487,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261212a");
+  assert.equal(VERSION, "20261212b");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,

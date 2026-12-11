@@ -2,7 +2,7 @@
  * Packing tab: phone-level active counter (picker gate + Recent filter).
  * Pure helpers — no network / Supabase / camera. Bump VERSION with APP_VER.
  */
-export var VERSION = "20261212a";
+export var VERSION = "20261212b";
 
 /** localStorage key for the phone's chosen packing counter. */
 export var PK_ACTIVE_COUNTER_KEY = "productInfo.pk.activeCounter.v1";

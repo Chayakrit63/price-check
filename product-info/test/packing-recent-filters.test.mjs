@@ -22,7 +22,7 @@ import {
 } from "../lib/catalog-core.mjs";
 
 test("packing recent filters: APP_VER lockstep + list limit", () => {
-  assert.equal(VERSION, "20261212a");
+  assert.equal(VERSION, "20261212b");
   assert.equal(PACKING_RECENT_LIST_LIMIT, 1000);
 });
 
