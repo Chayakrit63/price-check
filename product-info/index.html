@@ -291,6 +291,7 @@ table.sc-over-br tbody tr:active{background:#f8efe3}
 .sc-pad button{background:#fff;border:1px solid var(--border);border-radius:10px;padding:12px 0;font:500 18px Prompt;color:var(--text);cursor:pointer}
 .sc-pad button.ok{background:var(--primary);color:#fff;border-color:var(--primary)}
 .sc-line{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--soft)}
+.sc-line-pin{background:rgba(139,15,20,.06);border-radius:10px;padding-left:6px;padding-right:6px;margin-top:2px}
 .sc-line .d{flex:1;min-width:0}
 .sc-line .sku{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:var(--primary)}
 .sc-line .q{font-weight:700;font-size:18px;min-width:28px;text-align:right}
@@ -854,6 +855,7 @@ html[data-theme="dark"] .fl2 input,html[data-theme="dark"] .fl2 select,html[data
 html[data-theme="dark"] .fl2 i{color:#cbb9a8}
 html[data-theme="dark"] .pk-sum-soh .pk-sum-big{background:#3d3218;color:#f3ebe4}
 html[data-theme="dark"] .sc-line{border-top-color:#3d342f}
+html[data-theme="dark"] .sc-line-pin{background:rgba(255,176,32,.12)}
 html[data-theme="dark"] .sc-line .sku,html[data-theme="dark"] .sc-gchip{color:#f0a8a8}
 html[data-theme="dark"] .sc-gchip{background:#3d342f}
 html[data-theme="dark"] .sc-line .sc-soh.ok{color:#cbb9a8}
@@ -1368,13 +1370,13 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261211d"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261211d"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261211d"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261211d"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261211d"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261211e"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261211e"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261211e"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261211e"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261211e"></script>
 <script>
-var APP_VER="20261211d";
+var APP_VER="20261211e";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -9671,6 +9673,12 @@ function scLineHtml(r, pinned){
   // data-sku on the row = exact net key (edit/void lookup); display uses scRowCode
   return '<div class="sc-line'+(pinned?" sc-line-pin":"")+'" data-sku="'+esc(key||code)+'"><div class="d"><div class="sku">'+esc(code)+(r.flag?'<span class="sc-flag">'+esc(r.flag)+"</span>":"")+(pinned?'<span class="sc-flag" style="background:#8b0f14">ล่าสุด</span>':"")+' <span class="sc-gchip">'+esc(bucket)+"</span></div><div>"+esc(r.desc||"")+'</div><div class="sc-soh '+esc(st.className)+'">'+esc(st.text)+'</div><div class="bx-m">'+esc(r.brand||"")+(r.location?" · "+esc(r.location):"")+'</div></div><div class="q">'+r.qty+'</div><div><button type="button" class="pk-ib sc-ed">แก้</button> <button type="button" class="pk-ib sc-rm">ลบ</button><div><select class="sc-ov" data-sku="'+esc(ovSku)+'"><option value="">'+bucket+'</option><option value="STOCK">Stock</option><option value="TESTER">Tester</option><option value="GWPS">GWPs</option><option value="OTH">OTH</option></select></div></div></div>';
 }
+function scCamPreviewLive(){
+  // Live camera preview (not cam-off, not typing/keyboard shrink) — scrolling a list pin pushes it off-screen on phones
+  var scan=$("scan");
+  if(!camUserOn||!scan||scan.classList.contains("hidden")||scan.classList.contains("typing")) return false;
+  return true;
+}
 function scRenderCount(){
   if(!SC.sess) return;
   [].forEach.call($("sc-mode").querySelectorAll("button"),function(b){b.classList.toggle("on",b.getAttribute("data-m")===SC.mode);});
@@ -9685,16 +9693,34 @@ function scRenderCount(){
   Object.keys(net).forEach(function(k){
     var n=net[k], rec=scFindSoh(n.sku,"");
     var code=scRowCode(n, k);
-    var row={sku:n.sku||"",barcode:n.barcode||(!n.sku?code:((rec&&rec.barcode)||"")),desc:n.desc||(rec&&rec.desc)||"",brand:(rec&&rec.brand)||"",group:rec&&rec.group,groupOverride:rec&&rec.groupOverride,qty:n.qty,flag:n.flag,location:n.location,pos:rec?Number(rec.qty)||0:0,inSoh:!!rec,key:k,scanned:n.scanned||""};
+    var row={sku:n.sku||"",barcode:n.barcode||(!n.sku?code:((rec&&rec.barcode)||"")),desc:n.desc||(rec&&rec.desc)||"",brand:(rec&&rec.brand)||"",group:rec&&rec.group,groupOverride:rec&&rec.groupOverride,qty:n.qty,flag:n.flag,location:n.location,ts:n.ts||"",pos:rec?Number(rec.qty)||0:0,inSoh:!!rec,key:k,scanned:n.scanned||""};
     if(scPassFilters(row)&&n.qty!==0&&scZeroOk({pos:row.pos,counted:n.qty})) rows.push(row);
   });
-  rows.sort(function(a,b){return String(scRowCode(a,a.key)).localeCompare(String(scRowCode(b,b.key)));});
+  // Display-only: newest scan at top (under camera). Stored lines / export / sync unchanged.
+  var lastKey=String(SC.lastScanSku||"").toUpperCase();
+  if(window.CatalogCore&&CatalogCore.stockCountDisplayRowsNewestFirst){
+    rows=CatalogCore.stockCountDisplayRowsNewestFirst(rows, lastKey);
+  }else{
+    rows.sort(function(a,b){
+      var tb=Date.parse(String(b.ts||"").replace(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/,"$3-$2-$1"))||0;
+      var ta=Date.parse(String(a.ts||"").replace(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/,"$3-$2-$1"))||0;
+      if(tb!==ta) return tb-ta;
+      return String(scRowCode(a,a.key)).localeCompare(String(scRowCode(b,b.key)));
+    });
+    if(lastKey){
+      for(var pi=0;pi<rows.length;pi++){
+        if(String(rows[pi].key||"").toUpperCase()===lastKey){
+          if(pi>0){ var pr=rows.splice(pi,1)[0]; rows.unshift(pr); }
+          break;
+        }
+      }
+    }
+  }
   var tot=rows.reduce(function(n,r){return n+r.qty;},0);
   $("sc-ctot").textContent=rows.length+" รายการ · นับได้ "+tot+" ชิ้น";
   var uns=(SC.queue||[]).reduce(function(n,q){return n+((q.lines||[]).length);},0)+(SC.pendingSoh?1:0);
   $("sc-unsync").textContent=uns?("รอซิงก์ "+uns):"";
   var lim=SC.lineLimit||80;
-  var lastKey=String(SC.lastScanSku||"").toUpperCase();
   var pinIdx=-1;
   if(lastKey){
     for(var i=0;i<rows.length;i++){
@@ -9705,22 +9731,38 @@ function scRenderCount(){
   var html="";
   if(!rows.length){
     html='<div class="sc-empty">ยังไม่มีรายการนับ — สแกนบาร์โค้ดหรือพิมพ์รหัส</div>';
-  }else if(pinIdx>=lim){
-    // Beyond render cap: pin last-scanned at top so it stays visible + tappable
-    html+=scLineHtml(rows[pinIdx], true);
-    html+=rows.slice(0,lim).map(function(r){return scLineHtml(r, false);}).join("");
   }else{
+    // Newest-first: just-scanned is row 0; always show pin at top (incl. beyond lim)
     html+=rows.slice(0,lim).map(function(r,idx){return scLineHtml(r, idx===pinIdx);}).join("");
   }
   if(rows.length>lim) html+='<button type="button" class="sc-more" id="sc-lines-more">แสดงเพิ่ม · Show more ('+(rows.length-lim)+' เหลือ)</button>';
   $("sc-lines").innerHTML=html;
   var more=$("sc-lines-more");
   if(more) more.onclick=function(){SC.lineLimit=(SC.lineLimit||80)+80;scRenderCount();};
-  // Scroll to pin only right after a scan — not after edit / pull / filter
+  // After a scan: keep camera on-screen; never scroll to a list pin while camera is live
   if(SC.scrollPinAfterScan){
     SC.scrollPinAfterScan=false;
     var pinEl=$("sc-lines")&&$("sc-lines").querySelector(".sc-line-pin");
-    if(pinEl) try{pinEl.scrollIntoView({block:"nearest",behavior:"smooth"});}catch(e){}
+    var camLive=scCamPreviewLive();
+    var camHost=$("sc-scan-slot")&&!$("sc-scan-slot").classList.contains("hidden")?$("sc-scan-slot"):$("scan");
+    var offScreen=function(el){
+      if(window.CatalogCore&&CatalogCore.elementIsOffScreen) return CatalogCore.elementIsOffScreen(el);
+      if(!el||!el.getBoundingClientRect) return false;
+      var r=el.getBoundingClientRect(), vh=window.innerHeight||0;
+      return !vh||r.bottom<8||r.top>vh-8;
+    };
+    var wantCam=window.CatalogCore&&CatalogCore.shouldScrollCameraIntoViewAfterScan
+      ?CatalogCore.shouldScrollCameraIntoViewAfterScan({cameraLive:camLive,cameraOffScreen:!!(camHost&&offScreen(camHost))})
+      :(camLive&&camHost&&offScreen(camHost));
+    if(wantCam&&camHost){
+      try{camHost.scrollIntoView({block:"start",behavior:"smooth"});}catch(e){}
+    }
+    var wantPin=window.CatalogCore&&CatalogCore.shouldScrollPinAfterScan
+      ?CatalogCore.shouldScrollPinAfterScan({cameraLive:camLive,rowOffScreen:!!(pinEl&&offScreen(pinEl))})
+      :(!camLive&&pinEl&&offScreen(pinEl));
+    if(wantPin&&pinEl){
+      try{pinEl.scrollIntoView({block:"nearest",behavior:"smooth"});}catch(e2){}
+    }
   }
 }
 function scLineClick(e){
