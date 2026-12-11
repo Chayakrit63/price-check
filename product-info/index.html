@@ -3499,7 +3499,6 @@ function pkApplyServerBox(b, serverBox, keepPending, source){
   PK_DELTA.ok=true;
   // First contact with a delta-capable server: seed local excess before adopting
   if(b.boxNo&&!b.deltaSeeded) pkSeedLocalDeltas(b, serverBox);
-  var prevLocal=(b.lines||[]).slice();
   if(serverBox.rev!=null) b.rev=serverBox.rev;
   var serverLines=serverBox.items||serverBox.lines||[];
   var pendingRaw=keepPending?pkPendingOpsFor(b.boxNo):[];
@@ -3511,8 +3510,6 @@ function pkApplyServerBox(b, serverBox, keepPending, source){
     ? CatalogCore.applyPackingOps(serverLines, pending, {seenOpIds: PK_DELTA.flushingOpIds||{}})
     : {lines:serverLines};
   var mergedLines=merged.lines||[];
-  if(window.CatalogCore&&CatalogCore.packingProtectOptimisticQty)
-    mergedLines=CatalogCore.packingProtectOptimisticQty(mergedLines, prevLocal);
   b.lines=mergedLines.map(function(l){
     return {
       k:pkLineKeyOf(l),

@@ -71,7 +71,7 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /flushingBoxNo|flushingOpIds/);
   assert.match(HTML, /packingShouldDeferServerBoxApply/);
   assert.match(HTML, /packingPendingOpsForApply/);
-  assert.match(HTML, /packingProtectOptimisticQty/);
+  assert.doesNotMatch(HTML, /packingProtectOptimisticQty/);
   assert.match(HTML, /pkApplyServerBox\(curBox\(\),\s*res\.box,\s*true,\s*"flush"\)/);
   assert.match(HTML, /Soft update: refresh SOH badges only/);
   assert.match(HTML, /function pkRefreshCounterPackedUi\(\)\{[\s\S]{0,600}?querySelectorAll\("\.ln"\)/);

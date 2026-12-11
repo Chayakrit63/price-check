@@ -177,7 +177,6 @@ import {
   packingShouldApplyServerBox,
   packingShouldDeferServerBoxApply,
   packingPendingOpsForApply,
-  packingProtectOptimisticQty,
   packingSeedDeltaPartials,
   formatPackingSohLineDetailed,
   packingSohLineInfoDetailed,
@@ -3223,20 +3222,19 @@ test("in-flight op + concurrent get_box never double-counts (11 stays 11, not 14
   assert.equal(buggy.lines.find((l) => l.sku === "A" || l.k === "S:A").qty, 17);
 });
 
-test("stale get_box older rev never drops optimistic qty (14 stays ≥ 14)", () => {
+test("stale get_box older rev is ignored (never drops displayed qty)", () => {
+  // Local already at rev 6 / qty 14; late get_box with rev 5 must not apply
   assert.equal(
     packingShouldApplyServerBox({ supportsDelta: true, rev: 5 }, 6),
     false
   );
-  // Even if a stale equal-rev snapshot slips through, protect optimistic local qty
-  var local = [{ k: "S:A", sku: "A", qty: 14, boxSeq: 1 }];
-  var staleServerMerged = [{ k: "S:A", sku: "A", qty: 11, boxSeq: 1 }];
-  var protectedLines = packingProtectOptimisticQty(staleServerMerged, local);
-  assert.equal(protectedLines[0].qty, 14);
-  // Newer server higher qty still wins
   assert.equal(
-    packingProtectOptimisticQty([{ k: "S:A", sku: "A", qty: 16, boxSeq: 1 }], local)[0].qty,
-    16
+    packingShouldApplyServerBox({ supportsDelta: true, rev: 6 }, 6),
+    true
+  );
+  assert.equal(
+    packingShouldApplyServerBox({ supportsDelta: true, rev: 7 }, 6),
+    true
   );
 });
 

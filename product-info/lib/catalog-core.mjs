@@ -5134,39 +5134,6 @@ export function packingPendingOpsForApply(pendingOps, opts) {
 }
 
 /**
- * After adopting server+pending merge, never drop below the previous local optimistic qty
- * for the same line key (prevents flush/stale get_box bouncing 14 → 11).
- * @param {Array} mergedLines
- * @param {Array} previousLocalLines
- * @returns {Array}
- */
-export function packingProtectOptimisticQty(mergedLines, previousLocalLines) {
-  var prevQty = {};
-  (previousLocalLines || []).forEach(function (l) {
-    if (!l) return;
-    var key = packingLineMapKey(l);
-    if (!key || key.charAt(0) === "|") return;
-    var q = Number(l.qty) || 0;
-    if (q > (prevQty[key] || 0)) prevQty[key] = q;
-  });
-  return (mergedLines || []).map(function (l) {
-    if (!l) return l;
-    var key = packingLineMapKey(l);
-    var mq = Number(l.qty) || 0;
-    var pq = prevQty[key] || 0;
-    if (pq > mq) {
-      var out = {};
-      Object.keys(l).forEach(function (k) {
-        out[k] = l[k];
-      });
-      out.qty = pq;
-      return out;
-    }
-    return l;
-  });
-}
-
-/**
  * Positive qty diffs (local − server) as seed delta partials (no opId).
  * Used when a boxNo is first assigned or on first contact with a delta-capable server
  * so in-progress draft lines are not wiped by an empty/partial server box.
@@ -6459,7 +6426,6 @@ if (typeof window !== "undefined") {
     packingShouldApplyServerBox: packingShouldApplyServerBox,
     packingShouldDeferServerBoxApply: packingShouldDeferServerBoxApply,
     packingPendingOpsForApply: packingPendingOpsForApply,
-    packingProtectOptimisticQty: packingProtectOptimisticQty,
     packingSeedDeltaPartials: packingSeedDeltaPartials,
     applyPackingOps: applyPackingOps,
     packingStaleVersion: packingStaleVersion,
