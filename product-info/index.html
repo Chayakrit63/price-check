@@ -469,7 +469,14 @@ body.typing .tabbar{display:none}
 .pk-achip-clear{border:0;background:none;color:var(--primary);font:500 12px Prompt;cursor:pointer;padding:6px 4px;min-height:32px}
 .pk-cnt-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 2px 8px}
 .pk-cnt-row .cnt{margin:0;font:400 12px Prompt;color:var(--muted)}
-.pk-select-tog{border:0;background:none;color:var(--primary);font:500 12.5px Prompt;cursor:pointer;padding:6px 4px;min-height:36px}
+.pk-select-tog{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;border:1.5px solid var(--primary);background:linear-gradient(0deg,rgba(139,15,20,.09),rgba(139,15,20,.09)),var(--surface);color:var(--primary);font:600 12.5px Prompt;cursor:pointer;padding:6px 14px;min-height:36px;border-radius:999px;line-height:1.2;transition:background .15s ease,border-color .15s ease,box-shadow .15s ease,transform .08s ease,color .15s ease}
+.pk-select-tog:hover{background:linear-gradient(0deg,rgba(139,15,20,.14),rgba(139,15,20,.14)),var(--chip-bg);box-shadow:0 2px 8px rgba(139,15,20,.14)}
+.pk-select-tog:active{transform:scale(.98)}
+.pk-select-tog:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.pk-select-tog.is-on{background:var(--chip-on-bg);color:var(--chip-on-text);border-color:var(--chip-on-bg);box-shadow:0 2px 10px rgba(139,15,20,.28)}
+.pk-select-tog-ico{flex:none;width:16px;height:16px;display:block}
+.pk-select-tog-ico .pk-sel-mark{opacity:0;transition:opacity .12s ease}
+.pk-select-tog.is-on .pk-select-tog-ico .pk-sel-mark{opacity:1}
 #pk-home.pk-selecting .pk-select-tog{display:none}
 .bx{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--border);border-radius:0;padding:10px 2px 10px 6px;margin:0;font:400 14px Prompt;color:var(--text);box-sizing:border-box;min-height:56px;border-left:3px solid transparent}
 .bx.st-open{border-left-color:var(--stripe-open)}
@@ -967,7 +974,10 @@ html[data-theme="dark"] .pk-back:active{
 }
 html[data-theme="dark"] .pk-filter-btn,html[data-theme="dark"] .pk-achip{background:#2a2320;border-color:#5a4c44;color:#f0a8a8}
 html[data-theme="dark"] .pk-filter-badge{background:#c45a5a;color:#1a1412}
-html[data-theme="dark"] .pk-achip button,html[data-theme="dark"] .pk-achip-clear,html[data-theme="dark"] .pk-select-tog,html[data-theme="dark"] .pk-sel-cancel{color:#f0a8a8}
+html[data-theme="dark"] .pk-achip button,html[data-theme="dark"] .pk-achip-clear,html[data-theme="dark"] .pk-sel-cancel{color:#f0a8a8}
+html[data-theme="dark"] .pk-select-tog{background:linear-gradient(0deg,rgba(240,168,168,.14),rgba(240,168,168,.14)),var(--surface);border-color:rgba(240,168,168,.55);color:#f5d4d4;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+html[data-theme="dark"] .pk-select-tog:hover{background:linear-gradient(0deg,rgba(240,168,168,.22),rgba(240,168,168,.22)),var(--chip-bg);box-shadow:0 2px 10px rgba(0,0,0,.4)}
+html[data-theme="dark"] .pk-select-tog.is-on{background:var(--chip-on-bg);color:var(--chip-on-text);border-color:var(--chip-on-bg);box-shadow:0 2px 12px rgba(0,0,0,.45)}
 html[data-theme="dark"] .pk-cnt-row .cnt{color:#cbb9a8}
 html[data-theme="dark"] .bx{border-bottom-color:#3d342f;background:transparent;color:var(--soft)}
 html[data-theme="dark"] .bx.draft{background:#2a2320;border-color:#8a6a3a}
@@ -1253,7 +1263,7 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
   </div>
   <div class="pk-cnt-row">
     <div class="cnt" id="pk-cnt"></div>
-    <button type="button" class="pk-select-tog" id="pk-select-tog">เลือก · Select</button>
+    <button type="button" class="pk-select-tog" id="pk-select-tog" aria-pressed="false"><svg class="pk-select-tog-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><rect x="2.25" y="2.25" width="11.5" height="11.5" rx="2.25" fill="none" stroke="currentColor" stroke-width="1.35"/><path class="pk-sel-mark" d="M4.75 8.1l2.15 2.1 4.35-4.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="pk-select-tog-label">เลือก · Select</span></button>
   </div>
   <div class="pk-sel hidden" id="pk-sel">
     <label><input type="checkbox" id="pk-all"> เลือกทั้งหมด (กรองแล้ว) · Select all</label>
@@ -1494,17 +1504,17 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261211p"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261211p"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261211p"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261211p"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261211p"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261211p"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261211p"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261211p"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261211p"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261212a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261212a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261212a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261212a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261212a"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261212a"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261212a"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261212a"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261212a"></script>
 <script>
-var APP_VER="20261211p";
+var APP_VER="20261212a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -6477,7 +6487,13 @@ function pkSyncSel(){
     all.indeterminate=vis>0&&vis<list.length;
   }
   var tog=$("pk-select-tog");
-  if(tog) tog.textContent=pkSelMode?"กำลังเลือก…":"เลือก · Select";
+  if(tog){
+    tog.classList.toggle("is-on", !!pkSelMode);
+    tog.setAttribute("aria-pressed", pkSelMode?"true":"false");
+    var lbl=tog.querySelector(".pk-select-tog-label");
+    if(lbl) lbl.textContent=pkSelMode?"✓ กำลังเลือก…":"เลือก · Select";
+    else tog.textContent=pkSelMode?"✓ กำลังเลือก…":"เลือก · Select";
+  }
 }
 function dropLocalBox(no){
   Object.keys(PK.drafts).forEach(function(id){
