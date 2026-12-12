@@ -988,6 +988,9 @@ html[data-theme="dark"] .ctr-check-st-dot--done{background:#3fb978}
 html[data-theme="dark"] .ctr-check-st-dot--partial{background:#f59e0b}
 html[data-theme="dark"] .ctr-check-st-dot--notStarted{background:#ef4444}
 html[data-theme="dark"] .ctr-check-st-dot--over{background:#a78bfa}
+html[data-theme="dark"] .ctr-check-st-dot--missing{background:#e8b86a}
+html[data-theme="dark"] .ctr-check-st-delta.neg{color:#f28b8b}
+html[data-theme="dark"] .ctr-check-st-delta.pos{color:#a78bfa}
 html[data-theme="dark"] .ctr-check-meta{color:#cbb9a8}
 html[data-theme="dark"] .ctr-check-meta b{color:#f3ebe4}
 html[data-theme="dark"] .ctr-check-st-row:hover{background:rgba(163,22,28,.08)}
@@ -999,6 +1002,8 @@ html[data-theme="dark"] .ctr-check-pbi-hd .hint{color:#cbb9a8}
 html[data-theme="dark"] .ctr-check-grp-track{background:#4a3f38}
 html[data-theme="dark"] .ctr-check-grp-name{color:#f3ebe4}
 html[data-theme="dark"] .ctr-check-grp-foot,html[data-theme="dark"] .ctr-check-grp-foot .left{color:#cbb9a8}
+html[data-theme="dark"] .ctr-check-grp-foot .rem.bad{color:#f28b8b}
+html[data-theme="dark"] .ctr-check-grp-foot .rem.ok{color:#3fb978}
 html[data-theme="dark"] .ctr-check-grp-pct.ok{color:#3fb978}
 html[data-theme="dark"] .ctr-check-grp-pct.warn{color:#f59e0b}
 html[data-theme="dark"] .ctr-check-grp-pct.bad{color:#ef4444}
@@ -3457,9 +3462,12 @@ function pkSaveSohLocalStore(){
   return pkTrySetStorage(PKSOHLOCAL, JSON.stringify(PK_SOH.local||{}));
 }
 function scTrySetStorage(key, val){
+  var keepMirror="";
+  try{var cb=curBox(); if(cb) keepMirror=pkDraftKey(cb);}catch(e){}
   if(window.CatalogCore&&CatalogCore.packingTrySetLocalStorage){
     return !!CatalogCore.packingTrySetLocalStorage(localStorage, key, val, {
-      keepKeys: [SCKEY, PKKEY, PK_OPS_KEY].filter(Boolean)
+      keepKeys: [SCKEY, PKKEY, PK_OPS_KEY, keepMirror].filter(Boolean),
+      keepMirrorKey: keepMirror
     }).ok;
   }
   try{localStorage.setItem(key, val); return true;}catch(e){return false;}

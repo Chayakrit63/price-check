@@ -721,10 +721,16 @@ test("index.html: Batch 3 counter-check dark mode, quota storage, pkRenderList p
   assert.match(HTML, /html\[data-theme="dark"\][\s\S]*\.ctr-check-donut-pct/);
   assert.match(HTML, /html\[data-theme="dark"\] \.ctr-check-grp-fill\.warn\{background:#f59e0b\}/);
   assert.match(HTML, /html\[data-theme="dark"\] \.ctr-check-grp-fill\.bad\{background:#ef4444\}/);
+  assert.match(HTML, /html\[data-theme="dark"\] \.ctr-check-st-dot--missing\{background:#e8b86a\}/);
+  assert.match(HTML, /html\[data-theme="dark"\] \.ctr-check-st-delta\.neg\{color:#f28b8b\}/);
+  assert.match(HTML, /html\[data-theme="dark"\] \.ctr-check-st-delta\.pos\{color:#a78bfa\}/);
+  assert.match(HTML, /html\[data-theme="dark"\] \.ctr-check-grp-foot \.rem\.bad\{color:#f28b8b\}/);
+  assert.match(HTML, /html\[data-theme="dark"\] \.ctr-check-grp-foot \.rem\.ok\{color:#3fb978\}/);
   assert.match(HTML, /completionPackedPcs/);
   assert.match(HTML, /var pkDeviceIdMem=/);
   assert.match(HTML, /function pkSaveBoxesListCache/);
   assert.match(HTML, /function scTrySetStorage/);
+  assert.match(HTML, /scTrySetStorage[\s\S]{0,500}keepMirrorKey:\s*keepMirror/);
   assert.match(HTML, /function pkSyncSel\(listOpt\)/);
   assert.match(HTML, /function selectedNos\(listOpt\)/);
   assert.match(HTML, /pkSyncSel\(list\)/);
