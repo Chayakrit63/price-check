@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261212d";
+export var VERSION = "20261212e";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -747,6 +747,24 @@ export function packingClearFilterKey(filters, key) {
   return next;
 }
 
+var PACKING_LIST_ROW_WHEN_FMT = null;
+function packingListRowWhenFmt() {
+  if (PACKING_LIST_ROW_WHEN_FMT !== null) return PACKING_LIST_ROW_WHEN_FMT;
+  try {
+    PACKING_LIST_ROW_WHEN_FMT = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Bangkok",
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+  } catch (e) {
+    PACKING_LIST_ROW_WHEN_FMT = false;
+  }
+  return PACKING_LIST_ROW_WHEN_FMT || null;
+}
+
 /** Format box timestamp for dense list: dd/MM HH:mm (Bangkok when possible). */
 export function packingListRowWhen(box) {
   var ms = packingBoxCreatedMs(box);
@@ -762,14 +780,9 @@ export function packingListRowWhen(box) {
   }
   if (!ms) return "";
   try {
-    var parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Bangkok",
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).formatToParts(new Date(ms));
+    var fmt = packingListRowWhenFmt();
+    if (!fmt) throw new Error("no fmt");
+    var parts = fmt.formatToParts(new Date(ms));
     var get = function (t) {
       for (var i = 0; i < parts.length; i++) if (parts[i].type === t) return parts[i].value;
       return "";
@@ -3992,6 +4005,7 @@ export function packingCounterCheck(sohMap, pkBundles) {
   var overSku = 0;
   var overPcs = 0;
   var packedPcs = 0;
+  var completionPackedPcs = 0;
   Object.keys(packed).forEach(function (sku) {
     packedPcs += packed[sku];
   });
@@ -4003,6 +4017,7 @@ export function packingCounterCheck(sohMap, pkBundles) {
     sohSkuCount++;
     sohPcs += soh;
     var p = packed[sku] || 0;
+    completionPackedPcs += counterCheckCreditedPackedQty(soh, p);
     var m = meta[sku] || { desc: "", barcode: "", brand: "", boxNos: {} };
     var status;
     var left = 0;
@@ -4087,6 +4102,7 @@ export function packingCounterCheck(sohMap, pkBundles) {
     totals: {
       pkCount: Object.keys(boxSet).length || bundles.length,
       packedPcs: packedPcs,
+      completionPackedPcs: completionPackedPcs,
       sohPcs: sohPcs,
       sohSkuCount: sohSkuCount,
       doneSku: doneSku,
@@ -4649,6 +4665,53 @@ export var COUNTER_CHECK_DASH_ISSUE_KEYS = [
 ];
 
 /**
+ * Packed qty credited toward SOH completion for one SKU (caps over-packs).
+ * @param {number} soh
+ * @param {number} packed
+ */
+export function counterCheckCreditedPackedQty(soh, packed) {
+  var s = Number(soh) || 0;
+  if (s <= 0) return 0;
+  var p = Number(packed) || 0;
+  if (p < 0) p = 0;
+  return Math.min(p, s);
+}
+
+/**
+ * Sum credited packed + POS pcs for donut / group completion %.
+ * @param {Array<{ soh?: number, packed?: number }>} rows
+ * @returns {{ credited: number, pos: number }}
+ */
+export function counterCheckRowsCompletionPacked(rows) {
+  var credited = 0;
+  var pos = 0;
+  (rows || []).forEach(function (r) {
+    if (!r) return;
+    var soh = Number(r.soh) || 0;
+    if (soh <= 0) return;
+    pos += soh;
+    credited += counterCheckCreditedPackedQty(soh, r.packed);
+  });
+  return { credited: credited, pos: pos };
+}
+
+function counterCheckGroupTypeCompletion(rows, typeKey) {
+  var credited = 0;
+  var pos = 0;
+  (rows || []).forEach(function (r) {
+    if (!r) return;
+    var t = String(r.type || rowTypeBucket(r) || "STOCK").toUpperCase();
+    if (t === "OTHER") t = "OTH";
+    if (t !== typeKey) return;
+    var soh = Number(r.soh) || 0;
+    if (soh <= 0) return;
+    pos += soh;
+    credited += counterCheckCreditedPackedQty(soh, r.packed);
+  });
+  return { credited: credited, pos: pos };
+}
+
+/**
  * Packed ÷ POS pcs completion % (0–100), safe when pos is 0.
  * @param {number} packedPcs
  * @param {number} posPcs POS target (SOH pcs or group packed+remaining)
@@ -4747,8 +4810,9 @@ export function counterCheckGroupBars(typeCounts, rows) {
   COUNTER_CHECK_TYPE_DEFS.forEach(function (def) {
     if (def.key === "ALL") return;
     var st = typeCounts[def.key] || emptyChipStat();
-    var pos = (Number(st.packed) || 0) + (Number(st.remaining) || 0);
-    var pct = counterCheckPcsCompletionPct(st.packed, pos);
+    var comp = counterCheckGroupTypeCompletion(rows, def.key);
+    var pos = comp.pos > 0 ? comp.pos : (Number(st.packed) || 0) + (Number(st.remaining) || 0);
+    var pct = counterCheckPcsCompletionPct(comp.credited, pos);
     list.push({
       key: def.key,
       label: def.label,
@@ -6703,6 +6767,8 @@ if (typeof window !== "undefined") {
     counterCheckTypeCounts: counterCheckTypeCounts,
     counterCheckIssueCounts: counterCheckIssueCounts,
     COUNTER_CHECK_DASH_ISSUE_KEYS: COUNTER_CHECK_DASH_ISSUE_KEYS,
+    counterCheckCreditedPackedQty: counterCheckCreditedPackedQty,
+    counterCheckRowsCompletionPacked: counterCheckRowsCompletionPacked,
     counterCheckPcsCompletionPct: counterCheckPcsCompletionPct,
     counterCheckProgressTone: counterCheckProgressTone,
     counterCheckDonutSegments: counterCheckDonutSegments,

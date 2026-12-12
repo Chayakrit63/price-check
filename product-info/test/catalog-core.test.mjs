@@ -134,6 +134,8 @@ import {
   enrichCounterCheck,
   counterCheckTypeCounts,
   counterCheckIssueCounts,
+  counterCheckCreditedPackedQty,
+  counterCheckRowsCompletionPacked,
   counterCheckPcsCompletionPct,
   counterCheckProgressTone,
   counterCheckDonutSegments,
@@ -272,7 +274,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261212d");
+  assert.equal(VERSION, "20261212e");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -2711,7 +2713,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261212d");
+  assert.equal(VERSION, "20261212e");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -2829,6 +2831,40 @@ test("counter-check chip stats: packed/remaining + overlapping issue views", () 
   assert.equal(counterCheckPcsCompletionPct(9, 10), 90);
   assert.equal(counterCheckPcsCompletionPct(0, 0), 0);
   assert.equal(counterCheckPcsCompletionPct(15, 10), 100);
+  assert.equal(counterCheckCreditedPackedQty(10, 20), 10);
+  assert.equal(counterCheckCreditedPackedQty(10, 4), 4);
+  var maskSoh = {
+    A: { qty: 10, desc: "A" },
+    B: { qty: 10, desc: "B" },
+  };
+  var maskCheck = packingCounterCheck(maskSoh, [
+    { lines: [{ sku: "A", qty: 20 }, { sku: "B", qty: 0 }] },
+  ]);
+  assert.equal(maskCheck.totals.packedPcs, 20);
+  assert.equal(maskCheck.totals.completionPackedPcs, 10);
+  assert.equal(maskCheck.totals.sohPcs, 20);
+  assert.equal(
+    counterCheckPcsCompletionPct(maskCheck.totals.packedPcs, maskCheck.totals.sohPcs),
+    100
+  );
+  assert.equal(
+    counterCheckPcsCompletionPct(
+      maskCheck.totals.completionPackedPcs,
+      maskCheck.totals.sohPcs
+    ),
+    50
+  );
+  var maskComp = counterCheckRowsCompletionPacked(maskCheck.rows);
+  assert.equal(maskComp.credited, 10);
+  assert.equal(maskComp.pos, 20);
+  var maskTypes = counterCheckTypeCounts(maskCheck.rows);
+  var maskGroups = counterCheckGroupBars(maskTypes, maskCheck.rows);
+  var maskStock = maskGroups.find(function (g) {
+    return g.key === "STOCK";
+  });
+  assert.ok(maskStock);
+  assert.equal(maskStock.pct, 50);
+  assert.equal(maskStock.packed, 20);
   assert.equal(counterCheckProgressTone(90), "ok");
   assert.equal(counterCheckProgressTone(70), "warn");
   assert.equal(counterCheckProgressTone(40), "bad");
@@ -3522,7 +3558,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261212d");
+  assert.equal(VERSION, "20261212e");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
