@@ -66,8 +66,8 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /packingPresenceShouldSend|pkMaybeSendPresence/);
   assert.match(HTML, /PACKING_FLUSH_DEBOUNCE_MS|pkFlushDebounceMs/);
   assert.doesNotMatch(HTML, /setInterval\(function\(\)\{\s*if\(!pkPackBoxActive/);
-  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261212d/);
-  assert.match(HTML, /lib\/grf-export\.mjs\?v=20261212d/);
+  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261212e/);
+  assert.match(HTML, /lib\/grf-export\.mjs\?v=20261212e/);
   assert.match(HTML, /id="pk-grf-all"/);
   assert.match(HTML, /id="pk-grf-sel"/);
   assert.match(HTML, /id="grf-modal"/);
@@ -152,7 +152,7 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /function stopCam\(\)\{[\s\S]*?catch\(e\)/);
   assert.match(HTML, /function setTab\(t,noShow\)\{[\s\S]*?try\{[\s\S]*?camWanted/);
   assert.match(HTML, /SC\.view==="home"[\s\S]*?stopCam\(\)/);
-  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261212d/);
+  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261212e/);
   // Packing editor: back to main keeps draft; dark detail cards
   assert.match(HTML, /id="h-back"/);
   assert.match(HTML, /กลับหน้าหลัก · Back/);
@@ -379,7 +379,7 @@ test("index.html: Stock Count scan keeps camera in view (no pin scroll while liv
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261212d"/);
+  assert.match(HTML, /APP_VER="20261212e"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
@@ -429,8 +429,8 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
 
 test("root index.html: SOH from Stock Count sessions API + no duplicate ids", () => {
   const rootHtml = readFileSync(join(ROOT, "..", "index.html"), "utf8");
-  assert.match(rootHtml, /APP_VER="20261212d"/);
-  assert.match(rootHtml, /catalog-core\.mjs\?v=20261212d/);
+  assert.match(rootHtml, /APP_VER="20261212e"/);
+  assert.match(rootHtml, /catalog-core\.mjs\?v=20261212e/);
   assert.match(rootHtml, /id="r-lbl"/);
   assert.match(rootHtml, /ราคาปกติ · REGULAR PRICE/);
   assert.match(rootHtml, /priceCheckPriceMode|priceModeOf/);
@@ -714,6 +714,29 @@ test("preventive contract: onCat Google Sheets counters never overwrite Supabase
   assert.deepEqual(after.pkTableHidden, before.pkTableHidden);
   assert.ok(after.pkCounters.some((c) => /Central Chidlom : 011/.test(c.name)));
   assert.ok(!after.pkCounters.some((c) => /MM HOLIDAY/.test(c.name)));
+});
+
+test("index.html: Batch 3 counter-check dark mode, quota storage, pkRenderList perf", () => {
+  assert.doesNotMatch(HTML, /body\.dark/);
+  assert.match(HTML, /html\[data-theme="dark"\][\s\S]*\.ctr-check-donut-pct/);
+  assert.match(HTML, /html\[data-theme="dark"\] \.ctr-check-grp-fill\.warn\{background:#f59e0b\}/);
+  assert.match(HTML, /html\[data-theme="dark"\] \.ctr-check-grp-fill\.bad\{background:#ef4444\}/);
+  assert.match(HTML, /html\[data-theme="dark"\] \.ctr-check-st-dot--missing\{background:#e8b86a\}/);
+  assert.match(HTML, /html\[data-theme="dark"\] \.ctr-check-st-delta\.neg\{color:#f28b8b\}/);
+  assert.match(HTML, /html\[data-theme="dark"\] \.ctr-check-st-delta\.pos\{color:#a78bfa\}/);
+  assert.match(HTML, /html\[data-theme="dark"\] \.ctr-check-grp-foot \.rem\.bad\{color:#f28b8b\}/);
+  assert.match(HTML, /html\[data-theme="dark"\] \.ctr-check-grp-foot \.rem\.ok\{color:#3fb978\}/);
+  assert.match(HTML, /completionPackedPcs/);
+  assert.match(HTML, /var pkDeviceIdMem=/);
+  assert.match(HTML, /function pkSaveBoxesListCache/);
+  assert.match(HTML, /function scTrySetStorage/);
+  assert.match(HTML, /scTrySetStorage[\s\S]{0,500}keepMirrorKey:\s*keepMirror/);
+  assert.match(HTML, /function pkSyncSel\(listOpt\)/);
+  assert.match(HTML, /function selectedNos\(listOpt\)/);
+  assert.match(HTML, /pkSyncSel\(list\)/);
+  assert.match(HTML, /pkGrfBangkokDateFmt/);
+  assert.match(HTML, /pkSaveSohLocalStore/);
+  assert.match(HTML, /pkTrySetStorage\(pkDraftKey\(b\)/);
 });
 
 test("sc-cache.mjs parses (syntax check)", async () => {
