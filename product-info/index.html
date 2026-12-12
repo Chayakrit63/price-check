@@ -1578,17 +1578,17 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261212b"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261212b"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261212b"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261212b"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261212b"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261212b"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261212b"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261212b"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261212b"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261212c"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261212c"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261212c"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261212c"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261212c"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261212c"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261212c"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261212c"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261212c"></script>
 <script>
-var APP_VER="20261212b";
+var APP_VER="20261212c";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -3260,7 +3260,8 @@ var PK_SOH={backendOk:null, list:[], cache:{}, local:{}, imp:null, loading:false
 var PK_CTR_PACK={backendOk:null, counter:"", exclude:"", map:{}, pkCount:0, fetchedAt:0, loading:false};
 var PK_DEVICE_KEY="productInfo.pack.deviceId";
 var PK_OPS_KEY="productInfo.pack.ops.v1";
-var PK_DELTA={ok:null, flushing:false, flushingBoxNo:"", flushingOpIds:null, pollTimer:null, presenceTimer:null, pollInFlight:false, pollIntervalMs:20000, lastPresenceMs:0, flushPromise:null, queue:[]}; // queue: [{boxNo, ops:[]}]
+var PK_DELTA={ok:null, flushing:false, flushingBoxNo:"", flushingOpIds:null, pollTimer:null, presenceTimer:null, pollInFlight:false, pollIntervalMs:20000, lastPresenceMs:0, flushPromise:null, flushRetryAttempt:0, flushRetryTimer:null, lastErr:null, queue:[]}; // queue: [{boxNo, ops:[]}]
+pkEnqueueDelta.timers={};
 var pkLastUserActMs=Date.now();
 function pkNoteUserAct(){ pkLastUserActMs=Date.now(); }
 function pkFlushDebounceMs(){
@@ -3460,6 +3461,66 @@ function pkLineKeyOf(line){
 function pkSameBoxNo(a,b){
   return String(a||"").trim().toUpperCase()===String(b||"").trim().toUpperCase();
 }
+function pkCancelFlushTimer(boxNo){
+  if(!pkEnqueueDelta.timers) return;
+  var key=String(boxNo||"").toUpperCase();
+  if(pkEnqueueDelta.timers[key]){clearTimeout(pkEnqueueDelta.timers[key]); delete pkEnqueueDelta.timers[key];}
+}
+function pkAbortBoxSync(b){
+  if(!b||!b.boxNo) return;
+  pkCancelFlushTimer(b.boxNo);
+  if(PK_DELTA.flushRetryTimer){clearTimeout(PK_DELTA.flushRetryTimer); PK_DELTA.flushRetryTimer=null;}
+  PK_DELTA.flushRetryAttempt=0;
+  PK_DELTA.lastErr=null;
+  pkDropOpsForBox(b.boxNo);
+  pkClearMirrorDraft(b);
+}
+function pkPackAppendIsUnknown(res){
+  return window.CatalogCore&&CatalogCore.packingAppendOpsIsUnknownApi
+    ? CatalogCore.packingAppendOpsIsUnknownApi(res)
+    : false;
+}
+function pkPackFlushDropOps(res){
+  return window.CatalogCore&&CatalogCore.packingFlushShouldDropQueuedOps
+    ? CatalogCore.packingFlushShouldDropQueuedOps(res)
+    : false;
+}
+function pkScheduleFlushFollowUp(boxNo){
+  boxNo=String(boxNo||"").trim();
+  if(!boxNo||!pkPendingOpsCount(boxNo)) return;
+  var key=boxNo.toUpperCase();
+  pkCancelFlushTimer(boxNo);
+  pkEnqueueDelta.timers[key]=setTimeout(function(){pkFlushPackOps(boxNo);}, 350);
+}
+function pkScheduleFlushBackoff(boxNo){
+  boxNo=String(boxNo||"").trim();
+  if(!boxNo||!pkPendingOpsCount(boxNo)) return;
+  var n=PK_DELTA.flushRetryAttempt||0;
+  var delay=window.CatalogCore&&CatalogCore.packingFlushBackoffMs
+    ? CatalogCore.packingFlushBackoffMs(n)
+    : Math.min(30000, 3000*Math.pow(2, n));
+  PK_DELTA.flushRetryAttempt=n+1;
+  if(PK_DELTA.flushRetryTimer) clearTimeout(PK_DELTA.flushRetryTimer);
+  PK_DELTA.flushRetryTimer=setTimeout(function(){
+    PK_DELTA.flushRetryTimer=null;
+    pkFlushPackOps(boxNo);
+  }, delay);
+}
+function pkEnsurePackConnectivityHooks(){
+  if(pkEnsurePackConnectivityHooks.done) return;
+  pkEnsurePackConnectivityHooks.done=true;
+  function wake(){
+    if(!pkPackBoxActive()) return;
+    var b=curBox(); if(!b||!b.boxNo) return;
+    var pending=pkPendingOpsCount(b.boxNo);
+    if(pending && !(b.reopened&&!pkSaving)) pkFlushPackOps(b.boxNo, {force: !!pkSaving});
+    else pkPullBoxSync(true);
+  }
+  window.addEventListener("online", wake);
+  document.addEventListener("visibilitychange", function(){
+    if(document.visibilityState==="visible") wake();
+  });
+}
 function pkDropOpsForBox(boxNo){
   pkLoadOpsQueue();
   var key=String(boxNo||"").trim().toUpperCase();
@@ -3493,8 +3554,11 @@ function pkEnqueueDelta(b, line, deltaQty){
   bucket.ops.push(op);
   pkSaveOpsQueue();
   pkNoteUserAct();
-  clearTimeout(pkEnqueueDelta.t);
-  pkEnqueueDelta.t=setTimeout(function(){pkFlushPackOps(b.boxNo);}, pkFlushDebounceMs());
+  if(!b.reopened){
+    var key=String(b.boxNo).toUpperCase();
+    pkCancelFlushTimer(b.boxNo);
+    pkEnqueueDelta.timers[key]=setTimeout(function(){pkFlushPackOps(b.boxNo);}, pkFlushDebounceMs());
+  }
   pkUpdatePeerBanner();
   return op;
 }
@@ -3512,19 +3576,24 @@ function pkSeedLocalDeltas(b, serverBox){
   b.deltaSeeded=true;
   return n;
 }
-function pkFlushPackOps(boxNo){
+function pkFlushPackOps(boxNo, opts){
+  opts=opts||{};
   pkLoadOpsQueue();
+  pkEnsurePackConnectivityHooks();
   boxNo=String(boxNo||(curBox()&&curBox().boxNo)||"").trim();
+  var cb=curBox();
+  if(cb&&pkSameBoxNo(cb.boxNo, boxNo)&&cb.reopened&&!opts.force) return Promise.resolve(null);
   var bucket=(PK_DELTA.queue||[]).filter(function(x){return String(x.boxNo||"").toUpperCase()===String(boxNo||"").toUpperCase();})[0];
   var pendingCount=bucket&&bucket.ops?bucket.ops.length:0;
+  var unknownDisabled=PK_DELTA.ok===false&&PK_DELTA.lastErr&&PK_DELTA.lastErr.unknownApi;
   var action=window.CatalogCore&&CatalogCore.packingFlushStartAction
     ? CatalogCore.packingFlushStartAction({
         boxNo: boxNo,
         pendingCount: pendingCount,
         flushing: !!PK_DELTA.flushing,
-        disabled: PK_DELTA.ok===false
+        disabled: !!unknownDisabled
       })
-    : (!boxNo ? "empty" : PK_DELTA.ok===false ? "disabled" : PK_DELTA.flushing ? "reuse" : pendingCount ? "start" : "empty");
+    : (!boxNo ? "empty" : unknownDisabled ? "disabled" : PK_DELTA.flushing ? "reuse" : pendingCount ? "start" : "empty");
   if(action==="empty"||action==="disabled") return Promise.resolve(null);
   if(action==="reuse") return PK_DELTA.flushPromise||Promise.resolve(null);
   var ops=bucket.ops.slice();
@@ -3542,30 +3611,48 @@ function pkFlushPackOps(boxNo){
     PK_DELTA.flushPromise=null;
   }
   PK_DELTA.flushPromise=apiPost({action:"appendpackops", boxNo:boxNo, deviceId:pkDeviceId(), ops:ops, label:packedByName()}, postOpts).then(function(res){
-    if(pkSohIsUnknownApi(res)){
+    if(pkPackAppendIsUnknown(res)){
       pkClearFlushState();
-      PK_DELTA.ok=false; pkUpdatePeerBanner(); pkFlushSupabaseSyncDirty(); return null;
+      PK_DELTA.ok=false;
+      PK_DELTA.lastErr={unknownApi:true, message:String((res&&res.error)||"unknown api")};
+      toast("ซิงก์แพ็คไม่พร้อม · Packing sync unavailable ("+PK_DELTA.lastErr.message+")","err");
+      pkUpdatePeerBanner(); pkFlushSupabaseSyncDirty(); return null;
     }
     if(!res||!res.ok){
       if(res&&(res.error==="LOCK_BUSY"||res.retryable)){
+        PK_DELTA.lastErr=new Error(res.error||"LOCK_BUSY");
         pkClearFlushState();
-        throw new Error(res.error||"LOCK_BUSY");
+        throw PK_DELTA.lastErr;
       }
       if(res&&res.error==="STALE_VERSION"){
-        // Still flushing for excludeOpIds — apply then clear
-        if(curBox()&&pkSameBoxNo(curBox().boxNo, boxNo)) pkApplyServerBox(curBox(), res.box, true, "flush");
+        if(curBox()&&pkSameBoxNo(curBox().boxNo, boxNo)){
+          var staleBox=pkNormalizeServerBox(res);
+          if(staleBox) pkApplyServerBox(curBox(), staleBox, true, "flush");
+        }
+        PK_DELTA.lastErr=new Error((res&&res.error)||"flush fail");
         pkClearFlushState();
-        throw new Error((res&&res.error)||"flush fail");
+        throw PK_DELTA.lastErr;
       }
-      // Deleted / missing box — drop ops so we do not retry forever
-      pkDropOpsForBox(boxNo);
+      if(pkPackFlushDropOps(res)){
+        pkDropOpsForBox(boxNo);
+        pkClearFlushState();
+        toast("กล่องถูกลบหรือยกเลิก ยกเลิกการซิงก์ · Box deleted/cancelled, sync dropped","err");
+        pkUpdatePeerBanner();
+        pkFlushSupabaseSyncDirty();
+        return null;
+      }
+      PK_DELTA.lastErr=new Error((res&&res.error)||"flush fail");
       pkClearFlushState();
-      toast("กล่องถูกลบหรือไม่พบ ยกเลิกการซิงก์ · Box missing/deleted, sync dropped","err");
+      toast("ซิงก์ไม่สำเร็จ รายการยังค้างในเครื่อง · Sync failed, scans kept queued ("+PK_DELTA.lastErr.message+")","err");
+      pkScheduleFlushBackoff(boxNo);
       pkUpdatePeerBanner();
       pkFlushSupabaseSyncDirty();
       return null;
     }
     PK_DELTA.ok=true;
+    PK_DELTA.lastErr=null;
+    PK_DELTA.flushRetryAttempt=0;
+    if(PK_DELTA.flushRetryTimer){clearTimeout(PK_DELTA.flushRetryTimer); PK_DELTA.flushRetryTimer=null;}
     var sent={}; ops.forEach(function(o){if(o.opId) sent[o.opId]=1;});
     PK_DELTA.queue=(PK_DELTA.queue||[]).map(function(q){
       if(String(q.boxNo||"").toUpperCase()!==boxNo.toUpperCase()) return q;
@@ -3574,16 +3661,21 @@ function pkFlushPackOps(boxNo){
     }).filter(function(q){return q.ops&&q.ops.length;});
     pkSaveOpsQueue();
     if(curBox()&&pkSameBoxNo(curBox().boxNo, boxNo)){
-      if(res.box) pkApplyServerBox(curBox(), res.box, true, "flush");
+      var norm=pkNormalizeServerBox(res);
+      if(norm) pkApplyServerBox(curBox(), norm, true, "flush");
       else if(res.rev!=null) curBox().rev=res.rev;
       if(res.peers) curBox().peers=res.peers;
     }
     pkClearFlushState();
+    if(pkPendingOpsCount(boxNo)) pkScheduleFlushFollowUp(boxNo);
     pkUpdatePeerBanner();
     pkFlushSupabaseSyncDirty();
     return res;
   }).catch(function(err){
+    PK_DELTA.lastErr=err||new Error("flush network");
     pkClearFlushState();
+    toast("ซิงก์ไม่สำเร็จ จะลองใหม่ · Sync failed, will retry","err");
+    pkScheduleFlushBackoff(boxNo);
     pkUpdatePeerBanner();
     pkFlushSupabaseSyncDirty();
     return null;
@@ -3591,11 +3683,11 @@ function pkFlushPackOps(boxNo){
   return PK_DELTA.flushPromise;
 }
 function pkNormalizeServerBox(res){
+  if(window.CatalogCore&&CatalogCore.packingNormalizeServerBox)
+    return CatalogCore.packingNormalizeServerBox(res, {supabaseBackend: pkIsSupabaseBackend()});
   if(!res) return null;
   var box=res.box||null;
-  if(!box&&(res.supportsDelta||res.rev!=null||res.peers)){
-    box={};
-  }
+  if(!box&&(res.supportsDelta||res.rev!=null||res.peers)) box={};
   if(!box) return null;
   if(box.supportsDelta==null&&res.supportsDelta!=null) box.supportsDelta=res.supportsDelta;
   if(box.rev==null&&res.rev!=null) box.rev=res.rev;
@@ -3643,7 +3735,7 @@ function pkApplyServerBox(b, serverBox, keepPending, source){
       lastDeviceId:l.lastDeviceId||"", lastOpAt:l.lastOpAt||""
     };
   });
-  b.dirty=!!(pending&&pending.length);
+  b.dirty=!!(pending&&pending.length)||!!b.headerDirty;
   normalizeDoc(b);
   pkPersist();
   if(pkPackBoxActive()&&curBox()&&curBox().id===b.id) pkRenderBox();
@@ -3653,8 +3745,16 @@ function pkUpdatePeerBanner(){
   var el=$("pk-peer"); if(!el) return;
   if(!pkPackBoxActive()){el.classList.remove("show");el.textContent="";return;}
   var b=curBox(); if(!b||!b.boxNo){el.classList.remove("show");el.textContent="";return;}
+  var peerList=(b.peers||[]).slice();
+  if(pkIsSupabaseBackend()&&peerList.length){
+    var seenNow=Date.now();
+    peerList=peerList.map(function(p){
+      if(!p) return p;
+      return {deviceId:p.deviceId, label:p.label, lastSeen:seenNow};
+    });
+  }
   var peers=window.CatalogCore&&CatalogCore.packingActivePeers
-    ? CatalogCore.packingActivePeers(b.peers||[], pkDeviceId(), Date.now(), 30000)
+    ? CatalogCore.packingActivePeers(peerList, pkDeviceId(), Date.now(), 30000)
     : [];
   var text=window.CatalogCore&&CatalogCore.packingPeerBannerText
     ? CatalogCore.packingPeerBannerText(peers)
@@ -3713,7 +3813,11 @@ function pkMaybeSendPresence(){
 }
 function pkPullBoxSync(force){
   var b=curBox();
-  var opts=pkPollOpts({pollInFlight: force ? false : !!PK_DELTA.pollInFlight});
+  if(PK_DELTA.pollInFlight){
+    pkSbSyncDirty=true;
+    return Promise.resolve(null);
+  }
+  var opts=pkPollOpts({pollInFlight: !!PK_DELTA.pollInFlight});
   var should=force
     ? !!(b&&b.boxNo&&pkPackBoxActive()&&!pkSaving&&!PK_DELTA.flushing&&!PK_DELTA.pollInFlight)
     : (window.CatalogCore&&CatalogCore.packingPollShouldRun
@@ -3739,7 +3843,6 @@ function pkPullBoxSync(force){
     ? pkFetchCounterPacked(b.from, b.boxNo||"", true).then(function(){ pkRefreshCounterPackedUi(); return {ok:true}; }).catch(function(){return {ok:false, error:true};})
     : Promise.resolve({ok:true});
   return Promise.all([boxP, totP]).then(function(parts){
-    PK_DELTA.pollInFlight=false;
     var dur=Date.now()-t0;
     var errored=parts.some(function(p){return p&&p.error;});
     var next;
@@ -3756,7 +3859,6 @@ function pkPullBoxSync(force){
     pkMaybeSendPresence();
     return {durationMs:dur, errored:errored, nextIntervalMs:next};
   }).catch(function(){
-    PK_DELTA.pollInFlight=false;
     if(pkIsSupabaseBackend()){
       PK_DELTA.pollIntervalMs=window.PackingBackend&&PackingBackend.PACKING_SUPABASE_FALLBACK_POLL_MS
         ? Number(PackingBackend.PACKING_SUPABASE_FALLBACK_POLL_MS)||60000
@@ -3767,6 +3869,9 @@ function pkPullBoxSync(force){
         : Math.min(60000, (PK_DELTA.pollIntervalMs||20000)*2);
     }
     return null;
+  }).finally(function(){
+    PK_DELTA.pollInFlight=false;
+    pkFlushSupabaseSyncDirty();
   });
 }
 function pkSchedulePackPoll(){
@@ -6354,7 +6459,8 @@ function pkShow(v){
     camWanted();
     pkStartPackPoll();
     if(curBox().boxNo){
-      pkFlushPackOps(curBox().boxNo);
+      var openB=curBox();
+      if(!openB.reopened) pkFlushPackOps(openB.boxNo);
       pkPullBoxSync();
     }
     // Laptop + USB scanner: ready for continuous scans without an extra click
@@ -6716,8 +6822,11 @@ function pkSyncSel(){
   }
 }
 function dropLocalBox(no){
+  pkCancelFlushTimer(no);
   Object.keys(PK.drafts).forEach(function(id){
     if(PK.drafts[id]&&PK.drafts[id].boxNo===no){
+      pkClearMirrorDraft(PK.drafts[id]);
+      pkDropOpsForBox(no);
       if(PK.cur===id) PK.cur="";
       delete PK.drafts[id];
     }
@@ -6937,6 +7046,7 @@ function pkDeleteDraft(id){
   if(b.boxNo) msg+="\n"+b.boxNo;
   if(!confirm(msg)) return;
   function done(){
+    pkAbortBoxSync(b);
     delete PK.drafts[id]; if(PK.cur===id) PK.cur="";
     pkPersist();
     if(b.boxNo) dropLocalBox(b.boxNo);
@@ -7012,7 +7122,7 @@ function pkFormSubmit(){
   rememberFrom(from);
   var vals={shipTo:ship,from:from,refNo:$("f-ref").value.trim(),packedBy:by,note:$("f-note").value.trim()};
   if(pkFormEdit&&curBox()){
-    var c=curBox();Object.keys(vals).forEach(function(k){c[k]=vals[k];});  c.dirty=true;pkPersist();pkEnsureSohForBox(c);pkShow("box");
+    var c=curBox();Object.keys(vals).forEach(function(k){c[k]=vals[k];});  c.headerDirty=true; c.dirty=true;pkPersist();pkEnsureSohForBox(c);pkShow("box");
     pkEnsureSupabaseRealtime();
     return;
   }
@@ -7417,14 +7527,28 @@ function pkFlushPackOpsWithRetry(boxNo){
   var attempt=0;
   function once(){
     attempt++;
-    return pkFlushPackOps(boxNo).then(function(res){
+    return pkFlushPackOps(boxNo, {force:true}).then(function(res){
       var still=pkPendingOpsCount(boxNo);
-      if(!still||PK_DELTA.ok===false) return res;
-      var err=new Error("flush pending");
+      if(!still) return res;
+      if(PK_DELTA.ok===false&&(PK_DELTA.lastErr&&PK_DELTA.lastErr.unknownApi)) return res;
+      var err=PK_DELTA.lastErr;
+      if(!err&&PK_DELTA.ok!==false) err=new Error("network flush pending");
+      else if(!err) err=new Error("flush pending");
       var retry=window.CatalogCore&&CatalogCore.packingSaveShouldRetry
         ? CatalogCore.packingSaveShouldRetry(attempt, max, err)
         : attempt<max;
       if(!retry) return res;
+      var delay=window.CatalogCore&&CatalogCore.packingSaveRetryDelayMs
+        ? CatalogCore.packingSaveRetryDelayMs(attempt-1)
+        : 1500;
+      return pkSleep(delay).then(once);
+    }, function(){
+      var still=pkPendingOpsCount(boxNo);
+      var err=PK_DELTA.lastErr||new Error("flush network");
+      var retry=still&&window.CatalogCore&&CatalogCore.packingSaveShouldRetry
+        ? CatalogCore.packingSaveShouldRetry(attempt, max, err)
+        : still&&attempt<max;
+      if(!retry) return null;
       var delay=window.CatalogCore&&CatalogCore.packingSaveRetryDelayMs
         ? CatalogCore.packingSaveRetryDelayMs(attempt-1)
         : 1500;
@@ -7474,7 +7598,7 @@ function pkDoSaveBox(){
   var attempt=0;
   function finishOk(res){
     delete b.saveId;
-    pkClearMirrorDraft(b);
+    pkAbortBoxSync(b);
     delete PK.drafts[b.id]; if(PK.cur===b.id) PK.cur="";
     pkPersist();
     rememberBox(res.box);
@@ -7491,7 +7615,8 @@ function pkDoSaveBox(){
     return pkPostSaveBoxOnce(b, n, saveId).then(function(res){
       if(!res||!res.ok||!res.box){
         if(res&&res.error==="STALE_VERSION"){
-          if(curBox()&&curBox().id===b.id) pkApplyServerBox(b, res.box, true);
+          var svBox=pkNormalizeServerBox(res);
+          if(curBox()&&curBox().id===b.id&&svBox) pkApplyServerBox(b, svBox, true);
           throw new Error("STALE_VERSION — มีเครื่องอื่นบันทึกก่อน ตรวจรายการแล้วบันทึกใหม่");
         }
         throw new Error((res&&res.error)||"save failed");
@@ -7550,10 +7675,12 @@ function pkDiscard(){
   var b=curBox(); if(!b) return;
   if(b.reopened){
     if(!confirm("ยกเลิกการแก้ไข? ข้อมูลเดิมในชีตไม่เปลี่ยน · Discard changes?")) return;
+    pkAbortBoxSync(b);
     delete PK.drafts[b.id]; PK.cur=""; pkPersist(); pkShow("home"); return;
   }
   if(!confirm("ยกเลิกกล่องนี้? รายการที่สแกนจะถูกลบ · Cancel this box?"+(b.boxNo?"\n"+b.boxNo+" จะเป็น Cancelled":""))) return;
   if(b.boxNo) apiPost({action:"cancelbox",boxNo:b.boxNo}).catch(function(){});
+  pkAbortBoxSync(b);
   delete PK.drafts[b.id]; PK.cur=""; pkPersist(); pkShow("home");
 }
 
@@ -7645,8 +7772,9 @@ function pkEditBox(b){
        lines:(b.items||b.lines||[]).map(function(l){return {k:pkLineKeyOf(l),sku:l.sku,ean:l.ean,desc:l.desc,brand:l.brand,qty:Number(l.qty)||0,flag:l.flag||"",boxSeq:boxSeqOf(l)};})};
     if(PK.drafts[d.id]) d.id=uid();
     PK.drafts[d.id]=d;
-  }else if(b.rev!=null){
-    d.rev=b.rev;
+  }else{
+    var norm=pkNormalizeServerBox({ok:true, box:b, supportsDelta:true});
+    if(norm) pkApplyServerBox(d, norm, true, "edit");
   }
   PK.cur=d.id; pkPersist(); pkShow("box");
 }

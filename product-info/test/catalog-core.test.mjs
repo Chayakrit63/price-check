@@ -165,6 +165,10 @@ import {
   packingSaveAlreadyApplied,
   packingSaveMaxWaitMs,
   packingFlushStartAction,
+  packingAppendOpsIsUnknownApi,
+  packingFlushShouldDropQueuedOps,
+  packingFlushBackoffMs,
+  packingNormalizeServerBox,
   PACKING_PRESENCE_INTERVAL_MS,
   PACKING_PRESENCE_IDLE_MS,
   PACKING_POLL_INTERVAL_MS,
@@ -268,7 +272,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261212b");
+  assert.equal(VERSION, "20261212c");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -2707,7 +2711,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261212b");
+  assert.equal(VERSION, "20261212c");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -3095,6 +3099,30 @@ test("packing save retry/idempotency: transient errors, backoff, saveId, recover
   assert.equal(packingFlushStartAction({ boxNo: "PK-1", pendingCount: 2, flushing: true }), "reuse");
   assert.equal(packingFlushStartAction({ boxNo: "PK-1", pendingCount: 0 }), "empty");
   assert.equal(packingFlushStartAction({ boxNo: "PK-1", pendingCount: 2, disabled: true }), "disabled");
+});
+
+test("packing append flush: unknown API vs box not found + normalize supportsDelta", () => {
+  assert.equal(packingAppendOpsIsUnknownApi({ ok: false, error: "unknown api" }), true);
+  assert.equal(packingAppendOpsIsUnknownApi({ ok: false, error: "box not found" }), false);
+  assert.equal(packingAppendOpsIsUnknownApi({ ok: false, error: "NOT FOUND" }), false);
+  assert.equal(packingFlushShouldDropQueuedOps({ ok: false, error: "box not found" }), false);
+  assert.equal(packingFlushShouldDropQueuedOps({ ok: false, error: "BOX_DELETED" }), true);
+  assert.equal(packingFlushShouldDropQueuedOps({ ok: false, error: "box cancelled" }), true);
+  assert.equal(packingFlushBackoffMs(0), 3000);
+  assert.equal(packingFlushBackoffMs(3), 24000);
+  assert.equal(packingFlushBackoffMs(10), 30000);
+  var norm = packingNormalizeServerBox({ ok: true, rev: 7, supportsDelta: true }, { supabaseBackend: true });
+  assert.equal(norm.rev, 7);
+  assert.equal(norm.supportsDelta, true);
+  norm = packingNormalizeServerBox({ ok: true, rev: 2 }, { supabaseBackend: true });
+  assert.equal(norm.supportsDelta, true);
+  norm = packingNormalizeServerBox({ ok: true, rev: 2 }, { supabaseBackend: false });
+  assert.equal(norm.supportsDelta, undefined);
+});
+
+test("packingSaveShouldRetry retries network flush pending error", () => {
+  assert.equal(packingSaveShouldRetry(1, 3, new Error("network flush pending")), true);
+  assert.equal(packingSaveShouldRetry(1, 3, new Error("Failed to fetch")), true);
 });
 
 test("packing poll/presence throttle helpers", () => {
@@ -3487,7 +3515,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261212b");
+  assert.equal(VERSION, "20261212c");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
