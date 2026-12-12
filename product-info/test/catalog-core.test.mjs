@@ -3118,11 +3118,18 @@ test("packing append flush: unknown API vs box not found + normalize supportsDel
   assert.equal(norm.supportsDelta, true);
   norm = packingNormalizeServerBox({ ok: true, rev: 2 }, { supabaseBackend: false });
   assert.equal(norm.supportsDelta, undefined);
+  norm = packingNormalizeServerBox({ ok: true, rev: 7 }, { supabaseBackend: true });
+  assert.equal(norm.items, undefined);
+  assert.equal(norm.lines, undefined);
+  norm = packingNormalizeServerBox({ ok: true, items: [{ sku: "X", qty: 1 }] });
+  assert.equal(norm.items.length, 1);
 });
 
 test("packingSaveShouldRetry retries network flush pending error", () => {
   assert.equal(packingSaveShouldRetry(1, 3, new Error("network flush pending")), true);
   assert.equal(packingSaveShouldRetry(1, 3, new Error("Failed to fetch")), true);
+  assert.equal(packingSaveShouldRetry(1, 3, new Error("network flush")), true);
+  assert.equal(packingSaveShouldRetry(1, 3, new Error("flush network")), true);
 });
 
 test("packing poll/presence throttle helpers", () => {

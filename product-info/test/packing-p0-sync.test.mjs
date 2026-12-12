@@ -28,6 +28,25 @@ test("packing P0: STALE_VERSION path uses normalized box with supportsDelta on S
   var norm = packingNormalizeServerBox(res, { supabaseBackend: true });
   assert.equal(norm.supportsDelta, true);
   assert.equal(packingShouldApplyServerBox(norm, 8), true);
+  assert.equal(norm.items.length, 1);
+  assert.equal(norm.items[0].sku, "A");
+});
+
+test("packing P0: rev-only normalize does not synthesize empty line arrays", () => {
+  var norm = packingNormalizeServerBox({ ok: true, rev: 7 }, { supabaseBackend: true });
+  assert.equal(norm.rev, 7);
+  assert.equal(norm.supportsDelta, true);
+  assert.equal(norm.items, undefined);
+  assert.equal(norm.lines, undefined);
+});
+
+test("packing P0: top-level items copied onto normalized box", () => {
+  var norm = packingNormalizeServerBox(
+    { ok: true, rev: 3, items: [{ sku: "A", qty: 2 }] },
+    { supabaseBackend: false }
+  );
+  assert.equal(norm.items.length, 1);
+  assert.equal(norm.items[0].sku, "A");
 });
 
 test("packing P0: flush retry treats network flush pending as transient", () => {
@@ -44,17 +63,33 @@ test("packing P0: discard/save cleanup drops timers, ops, mirror", () => {
   assert.match(HTML, /function finishOk\(res\)\{[\s\S]*?pkAbortBoxSync\(b\)/);
   assert.match(HTML, /function pkDiscard\(\)\{[\s\S]*?pkAbortBoxSync\(b\)/);
   assert.match(HTML, /function pkAbortBoxSync\(b\)\{[\s\S]*?pkDropOpsForBox/);
-  assert.match(HTML, /function pkAbortBoxSync\(b\)\{[\s\S]*?pkClearMirrorDraft/);
+  assert.match(HTML, /function pkAbortBoxSync\(b\)\{[\s\S]*?pkClearMirrorDraft\(b\)/);
+  assert.match(HTML, /function pkAbortBoxSync\(b\)\{[\s\S]*?if\(!b\) return;[\s\S]*?if\(b\.boxNo\)/);
+  assert.match(HTML, /function dropLocalBox\(no\)\{[\s\S]*?pkAbortBoxSync\(\{boxNo:no\}\)/);
+  assert.match(HTML, /function dropLocalBox\(no\)\{[\s\S]*?pkSameBoxNo\(PK\.drafts\[id\]\.boxNo,\s*no\)/);
+});
+
+test("packing P0: pkApplyServerBox skips line wipe when server has no items/lines", () => {
+  assert.match(HTML, /function pkApplyServerBox\([\s\S]*?var hasLines=Array\.isArray\(serverBox\.items\)\|\|Array\.isArray\(serverBox\.lines\)/);
+  assert.match(HTML, /if\(!hasLines\)\{[\s\S]*?b\.rev=serverBox\.rev[\s\S]*?return true;/);
 });
 
 test("packing P0: mid-flight follow-up flush after pkClearFlushState", () => {
   assert.match(HTML, /pkClearFlushState\(\);[\s\S]*?pkPendingOpsCount\(boxNo\)\)[\s\S]*?pkScheduleFlushFollowUp/);
+  assert.match(
+    HTML,
+    /if\(norm&&\(Array\.isArray\(norm\.items\)\|\|Array\.isArray\(norm\.lines\)\)\)[\s\S]*?pkApplyServerBox\(curBox\(\),\s*norm,\s*true,\s*"flush"\)/
+  );
 });
 
 test("packing P0: per-box debounce timers + reopened skips background flush", () => {
   assert.match(HTML, /if\(!b\.reopened\)\{[\s\S]*?pkEnqueueDelta\.timers\[key\]/);
   assert.match(HTML, /if\(!openB\.reopened\) pkFlushPackOps\(openB\.boxNo\)/);
-  assert.match(HTML, /reopened&&!opts\.force\) return Promise\.resolve\(null\)/);
+  assert.match(HTML, /localDraftByNo\(boxNo\)[\s\S]*?draft\.reopened&&!opts\.force/);
+  assert.match(HTML, /function pkScheduleFlushBackoff[\s\S]*?localDraftByNo\(boxNo\)[\s\S]*?d\.reopened\) return/);
+  assert.match(HTML, /function localDraftByNo\(no\)\{[\s\S]*?pkSameBoxNo\(PK\.drafts\[ids\[i\]\]\.boxNo,\s*no\)/);
+  assert.match(HTML, /function pkEnsurePackConnectivityHooks[\s\S]*?if\(pkSaving\) return/);
+  assert.match(HTML, /function pkStopPackPoll\(\)\{[\s\S]*?PK_DELTA\.flushRetryTimer/);
 });
 
 test("packing P0: poll in-flight sets pkSbSyncDirty and drains in finally", () => {

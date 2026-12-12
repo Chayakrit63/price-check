@@ -3467,12 +3467,14 @@ function pkCancelFlushTimer(boxNo){
   if(pkEnqueueDelta.timers[key]){clearTimeout(pkEnqueueDelta.timers[key]); delete pkEnqueueDelta.timers[key];}
 }
 function pkAbortBoxSync(b){
-  if(!b||!b.boxNo) return;
-  pkCancelFlushTimer(b.boxNo);
-  if(PK_DELTA.flushRetryTimer){clearTimeout(PK_DELTA.flushRetryTimer); PK_DELTA.flushRetryTimer=null;}
-  PK_DELTA.flushRetryAttempt=0;
-  PK_DELTA.lastErr=null;
-  pkDropOpsForBox(b.boxNo);
+  if(!b) return;
+  if(b.boxNo){
+    pkCancelFlushTimer(b.boxNo);
+    if(PK_DELTA.flushRetryTimer){clearTimeout(PK_DELTA.flushRetryTimer); PK_DELTA.flushRetryTimer=null;}
+    PK_DELTA.flushRetryAttempt=0;
+    PK_DELTA.lastErr=null;
+    pkDropOpsForBox(b.boxNo);
+  }
   pkClearMirrorDraft(b);
 }
 function pkPackAppendIsUnknown(res){
@@ -3495,6 +3497,8 @@ function pkScheduleFlushFollowUp(boxNo){
 function pkScheduleFlushBackoff(boxNo){
   boxNo=String(boxNo||"").trim();
   if(!boxNo||!pkPendingOpsCount(boxNo)) return;
+  var d=localDraftByNo(boxNo);
+  if(d&&d.reopened) return;
   var n=PK_DELTA.flushRetryAttempt||0;
   var delay=window.CatalogCore&&CatalogCore.packingFlushBackoffMs
     ? CatalogCore.packingFlushBackoffMs(n)
@@ -3503,6 +3507,7 @@ function pkScheduleFlushBackoff(boxNo){
   if(PK_DELTA.flushRetryTimer) clearTimeout(PK_DELTA.flushRetryTimer);
   PK_DELTA.flushRetryTimer=setTimeout(function(){
     PK_DELTA.flushRetryTimer=null;
+    if(!pkPackBoxActive()) return;
     pkFlushPackOps(boxNo);
   }, delay);
 }
@@ -3510,10 +3515,11 @@ function pkEnsurePackConnectivityHooks(){
   if(pkEnsurePackConnectivityHooks.done) return;
   pkEnsurePackConnectivityHooks.done=true;
   function wake(){
+    if(pkSaving) return;
     if(!pkPackBoxActive()) return;
     var b=curBox(); if(!b||!b.boxNo) return;
     var pending=pkPendingOpsCount(b.boxNo);
-    if(pending && !(b.reopened&&!pkSaving)) pkFlushPackOps(b.boxNo, {force: !!pkSaving});
+    if(pending&&!b.reopened) pkFlushPackOps(b.boxNo);
     else pkPullBoxSync(true);
   }
   window.addEventListener("online", wake);
@@ -3582,7 +3588,8 @@ function pkFlushPackOps(boxNo, opts){
   pkEnsurePackConnectivityHooks();
   boxNo=String(boxNo||(curBox()&&curBox().boxNo)||"").trim();
   var cb=curBox();
-  if(cb&&pkSameBoxNo(cb.boxNo, boxNo)&&cb.reopened&&!opts.force) return Promise.resolve(null);
+  var draft=(cb&&pkSameBoxNo(cb.boxNo, boxNo))?cb:localDraftByNo(boxNo);
+  if(draft&&draft.reopened&&!opts.force) return Promise.resolve(null);
   var bucket=(PK_DELTA.queue||[]).filter(function(x){return String(x.boxNo||"").toUpperCase()===String(boxNo||"").toUpperCase();})[0];
   var pendingCount=bucket&&bucket.ops?bucket.ops.length:0;
   var unknownDisabled=PK_DELTA.ok===false&&PK_DELTA.lastErr&&PK_DELTA.lastErr.unknownApi;
@@ -3627,7 +3634,9 @@ function pkFlushPackOps(boxNo, opts){
       if(res&&res.error==="STALE_VERSION"){
         if(curBox()&&pkSameBoxNo(curBox().boxNo, boxNo)){
           var staleBox=pkNormalizeServerBox(res);
-          if(staleBox) pkApplyServerBox(curBox(), staleBox, true, "flush");
+          if(staleBox&&(Array.isArray(staleBox.items)||Array.isArray(staleBox.lines)))
+            pkApplyServerBox(curBox(), staleBox, true, "flush");
+          else if(staleBox&&staleBox.rev!=null) curBox().rev=staleBox.rev;
         }
         PK_DELTA.lastErr=new Error((res&&res.error)||"flush fail");
         pkClearFlushState();
@@ -3662,7 +3671,8 @@ function pkFlushPackOps(boxNo, opts){
     pkSaveOpsQueue();
     if(curBox()&&pkSameBoxNo(curBox().boxNo, boxNo)){
       var norm=pkNormalizeServerBox(res);
-      if(norm) pkApplyServerBox(curBox(), norm, true, "flush");
+      if(norm&&(Array.isArray(norm.items)||Array.isArray(norm.lines)))
+        pkApplyServerBox(curBox(), norm, true, "flush");
       else if(res.rev!=null) curBox().rev=res.rev;
       if(res.peers) curBox().peers=res.peers;
     }
@@ -3672,7 +3682,7 @@ function pkFlushPackOps(boxNo, opts){
     pkFlushSupabaseSyncDirty();
     return res;
   }).catch(function(err){
-    PK_DELTA.lastErr=err||new Error("flush network");
+    PK_DELTA.lastErr=err||new Error("network flush");
     pkClearFlushState();
     toast("ซิงก์ไม่สำเร็จ จะลองใหม่ · Sync failed, will retry","err");
     pkScheduleFlushBackoff(boxNo);
@@ -3687,9 +3697,12 @@ function pkNormalizeServerBox(res){
     return CatalogCore.packingNormalizeServerBox(res, {supabaseBackend: pkIsSupabaseBackend()});
   if(!res) return null;
   var box=res.box||null;
-  if(!box&&(res.supportsDelta||res.rev!=null||res.peers)) box={};
+  if(!box&&(res.supportsDelta||res.rev!=null||res.peers||Array.isArray(res.items)||Array.isArray(res.lines))) box={};
   if(!box) return null;
+  if(box.items==null&&Array.isArray(res.items)) box.items=res.items;
+  if(box.lines==null&&Array.isArray(res.lines)) box.lines=res.lines;
   if(box.supportsDelta==null&&res.supportsDelta!=null) box.supportsDelta=res.supportsDelta;
+  if(box.supportsDelta==null&&pkIsSupabaseBackend()) box.supportsDelta=true;
   if(box.rev==null&&res.rev!=null) box.rev=res.rev;
   if(!box.peers&&res.peers) box.peers=res.peers;
   return box;
@@ -3714,6 +3727,12 @@ function pkApplyServerBox(b, serverBox, keepPending, source){
     : !!serverBox.supportsDelta;
   if(!canApply) return false;
   PK_DELTA.ok=true;
+  var hasLines=Array.isArray(serverBox.items)||Array.isArray(serverBox.lines);
+  if(!hasLines){
+    if(serverBox.rev!=null) b.rev=serverBox.rev;
+    pkPersist();
+    return true;
+  }
   // First contact with a delta-capable server: seed local excess before adopting
   if(b.boxNo&&!b.deltaSeeded) pkSeedLocalDeltas(b, serverBox);
   if(serverBox.rev!=null) b.rev=serverBox.rev;
@@ -3932,6 +3951,7 @@ function pkStartPackPoll(){
 function pkStopPackPoll(){
   if(PK_DELTA.pollTimer){clearTimeout(PK_DELTA.pollTimer);PK_DELTA.pollTimer=null;}
   if(PK_DELTA.presenceTimer){clearTimeout(PK_DELTA.presenceTimer);PK_DELTA.presenceTimer=null;}
+  if(PK_DELTA.flushRetryTimer){clearTimeout(PK_DELTA.flushRetryTimer); PK_DELTA.flushRetryTimer=null;}
   PK_DELTA.pollInFlight=false;
   if(pkSbRealtime) pkSbRealtime.stopAll();
   pkClearSbPeers();
@@ -6822,16 +6842,15 @@ function pkSyncSel(){
   }
 }
 function dropLocalBox(no){
-  pkCancelFlushTimer(no);
+  pkAbortBoxSync({boxNo:no});
   Object.keys(PK.drafts).forEach(function(id){
-    if(PK.drafts[id]&&PK.drafts[id].boxNo===no){
-      pkClearMirrorDraft(PK.drafts[id]);
-      pkDropOpsForBox(no);
+    if(PK.drafts[id]&&pkSameBoxNo(PK.drafts[id].boxNo, no)){
+      pkAbortBoxSync(PK.drafts[id]);
       if(PK.cur===id) PK.cur="";
       delete PK.drafts[id];
     }
   });
-  pkBoxes=pkBoxes.filter(function(x){return x.boxNo!==no;});
+  pkBoxes=pkBoxes.filter(function(x){return !pkSameBoxNo(x.boxNo, no);});
   if(pkSel[no]) delete pkSel[no];
   pkPersist();
   try{localStorage.setItem(PKLIST,JSON.stringify(pkBoxes.slice(0,200)));}catch(e){}
@@ -7544,7 +7563,7 @@ function pkFlushPackOpsWithRetry(boxNo){
       return pkSleep(delay).then(once);
     }, function(){
       var still=pkPendingOpsCount(boxNo);
-      var err=PK_DELTA.lastErr||new Error("flush network");
+      var err=PK_DELTA.lastErr||new Error("network flush");
       var retry=still&&window.CatalogCore&&CatalogCore.packingSaveShouldRetry
         ? CatalogCore.packingSaveShouldRetry(attempt, max, err)
         : still&&attempt<max;
@@ -7703,7 +7722,7 @@ function openBoxNo(no, seq){
   if(MODE!=="pack") setTab("pack",true);
   pkOpenView(no, seq);
 }
-function localDraftByNo(no){var ids=Object.keys(PK.drafts);for(var i=0;i<ids.length;i++) if(PK.drafts[ids[i]].boxNo===no) return PK.drafts[ids[i]];return null;}
+function localDraftByNo(no){var ids=Object.keys(PK.drafts);for(var i=0;i<ids.length;i++) if(pkSameBoxNo(PK.drafts[ids[i]].boxNo, no)) return PK.drafts[ids[i]];return null;}
 function pkOpenView(no, seq){
   pkViewBox=null;
   pkShow("view");
@@ -7773,7 +7792,7 @@ function pkEditBox(b){
     if(PK.drafts[d.id]) d.id=uid();
     PK.drafts[d.id]=d;
   }else{
-    var norm=pkNormalizeServerBox({ok:true, box:b, supportsDelta:true});
+    var norm=pkNormalizeServerBox({ok:true, box:b});
     if(norm) pkApplyServerBox(d, norm, true, "edit");
   }
   PK.cur=d.id; pkPersist(); pkShow("box");

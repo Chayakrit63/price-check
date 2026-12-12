@@ -5583,7 +5583,7 @@ export var PACKING_SAVE_MAX_ATTEMPTS = 3;
 /** Network / lock / timeout errors that are safe to retry. */
 export function packingIsTransientSaveError(err) {
   var msg = String((err && err.message) || err || "");
-  return /timeout|Failed to fetch|NetworkError|jsonp|offline|http 5\d\d|LOCK_|lock busy|ScriptError|flush pending|network flush/i.test(
+  return /timeout|Failed to fetch|NetworkError|jsonp|offline|http 5\d\d|LOCK_|lock busy|ScriptError|flush pending|flush network|network flush/i.test(
     msg
   );
 }
@@ -5763,8 +5763,18 @@ export function packingNormalizeServerBox(res, opts) {
   opts = opts || {};
   if (!res) return null;
   var box = res.box || null;
-  if (!box && (res.supportsDelta || res.rev != null || res.peers)) box = {};
+  if (
+    !box &&
+    (res.supportsDelta ||
+      res.rev != null ||
+      res.peers ||
+      Array.isArray(res.items) ||
+      Array.isArray(res.lines))
+  )
+    box = {};
   if (!box) return null;
+  if (box.items == null && Array.isArray(res.items)) box.items = res.items;
+  if (box.lines == null && Array.isArray(res.lines)) box.lines = res.lines;
   if (box.supportsDelta == null && res.supportsDelta != null) box.supportsDelta = res.supportsDelta;
   if (box.supportsDelta == null && opts.supabaseBackend) box.supportsDelta = true;
   if (box.rev == null && res.rev != null) box.rev = res.rev;
