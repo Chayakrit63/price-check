@@ -30,7 +30,7 @@ import {
 } from "../lib/packing-backend.mjs";
 
 test("packing-backend: defaults and public config", () => {
-  assert.equal(VERSION, "20261212b");
+  assert.equal(VERSION, "20261212c");
   assert.equal(PACK_BACKEND_DEFAULT, "supabase");
   assert.equal(PACKING_SUPABASE_FALLBACK_POLL_MS, 60000);
   assert.equal(PACKING_TOTALS_DEBOUNCE_MS, 500);
@@ -650,6 +650,9 @@ test("createPackingRealtime: totals unfiltered + client match + debounce", async
   assert.ok(channels.some((c) => c.name === "pk-box-PK-261204-010"));
   rt.startPresence("PK-261204-010", { deviceId: "me", label: "Ann" });
   assert.ok(channels.some((c) => c.name === "pk-presence-PK-261204-010"));
+  var presCount = channels.filter((c) => c.name === "pk-presence-PK-261204-010").length;
+  rt.startPresence("PK-261204-010", { deviceId: "me", label: "Ann" });
+  assert.equal(channels.filter((c) => c.name === "pk-presence-PK-261204-010").length, presCount);
   rt.stopAll();
 });
 

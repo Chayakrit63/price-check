@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261212b";
+export var VERSION = "20261212c";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -5583,7 +5583,7 @@ export var PACKING_SAVE_MAX_ATTEMPTS = 3;
 /** Network / lock / timeout errors that are safe to retry. */
 export function packingIsTransientSaveError(err) {
   var msg = String((err && err.message) || err || "");
-  return /timeout|Failed to fetch|NetworkError|jsonp|offline|http 5\d\d|LOCK_|lock busy|ScriptError/i.test(
+  return /timeout|Failed to fetch|NetworkError|jsonp|offline|http 5\d\d|LOCK_|lock busy|ScriptError|flush pending|flush network|network flush/i.test(
     msg
   );
 }
@@ -5720,6 +5720,66 @@ export function packingFlushStartAction(opts) {
   if (!(opts.pendingCount > 0)) return "empty";
   if (opts.flushing) return "reuse";
   return "start";
+}
+
+/**
+ * True when appendpackops hit an unknown RPC/action (not a missing box).
+ * Must not match generic "not found" (e.g. "box not found").
+ */
+export function packingAppendOpsIsUnknownApi(res) {
+  if (!res) return false;
+  var err = String(res.error || res.message || res.err || "").toLowerCase();
+  if (/unknown\s*(api|action)|not\s*implemented|function.*does\s*not\s*exist/i.test(err)) return true;
+  if (/invalid\s*api|unsupported/.test(err)) return true;
+  return false;
+}
+
+/** Terminal box-gone errors — safe to drop queued ops (not transient / closed-box). */
+export function packingFlushShouldDropQueuedOps(res) {
+  if (!res || res.ok !== false) return false;
+  var err = String(res.error || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, "_");
+  if (err === "BOX_DELETED" || err === "BOX_CANCELLED" || err === "BOX_REMOVED") return true;
+  if (res.status === "Deleted" || res.status === "Cancelled") return true;
+  return false;
+}
+
+/** Exponential backoff for pack-op flush after network failure (ms). */
+export function packingFlushBackoffMs(attemptIndex) {
+  var base = 3000;
+  var cap = 30000;
+  var i = Math.max(0, Number(attemptIndex) || 0);
+  return Math.min(cap, base * Math.pow(2, i));
+}
+
+/**
+ * Merge top-level append_pack_ops / get_box fields onto res.box for apply.
+ * @param {object} res
+ * @param {{ supabaseBackend?: boolean }} [opts]
+ */
+export function packingNormalizeServerBox(res, opts) {
+  opts = opts || {};
+  if (!res) return null;
+  var box = res.box || null;
+  if (
+    !box &&
+    (res.supportsDelta ||
+      res.rev != null ||
+      res.peers ||
+      Array.isArray(res.items) ||
+      Array.isArray(res.lines))
+  )
+    box = {};
+  if (!box) return null;
+  if (box.items == null && Array.isArray(res.items)) box.items = res.items;
+  if (box.lines == null && Array.isArray(res.lines)) box.lines = res.lines;
+  if (box.supportsDelta == null && res.supportsDelta != null) box.supportsDelta = res.supportsDelta;
+  if (box.supportsDelta == null && opts.supabaseBackend) box.supportsDelta = true;
+  if (box.rev == null && res.rev != null) box.rev = res.rev;
+  if (!box.peers && res.peers) box.peers = res.peers;
+  return box;
 }
 
 /** Presence heartbeat — at most this often while packing. */
@@ -6680,6 +6740,10 @@ if (typeof window !== "undefined") {
     packingSaveAlreadyApplied: packingSaveAlreadyApplied,
     packingSaveMaxWaitMs: packingSaveMaxWaitMs,
     packingFlushStartAction: packingFlushStartAction,
+    packingAppendOpsIsUnknownApi: packingAppendOpsIsUnknownApi,
+    packingFlushShouldDropQueuedOps: packingFlushShouldDropQueuedOps,
+    packingFlushBackoffMs: packingFlushBackoffMs,
+    packingNormalizeServerBox: packingNormalizeServerBox,
     PACKING_PRESENCE_INTERVAL_MS: PACKING_PRESENCE_INTERVAL_MS,
     PACKING_PRESENCE_IDLE_MS: PACKING_PRESENCE_IDLE_MS,
     PACKING_POLL_INTERVAL_MS: PACKING_POLL_INTERVAL_MS,

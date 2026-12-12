@@ -2,7 +2,7 @@
  * Packing backend adapter: Supabase RPCs + Realtime (locked; Sheet override retired).
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261212b";
+export var VERSION = "20261212c";
 
 /** Packing is always supabase. Kept for API compatibility with older callers. */
 export var PACK_BACKEND_DEFAULT = "supabase";
@@ -452,6 +452,7 @@ export function createPackingRealtime(client, hooks) {
   var totalsChan = null;
   var presenceChan = null;
   var curBoxNo = "";
+  var curPresBoxNo = "";
   var curCounter = "";
   var totalsDebounceTimer = null;
   var totalsDebounceMs =
@@ -491,6 +492,7 @@ export function createPackingRealtime(client, hooks) {
   function stopPresence() {
     safeRemove(presenceChan);
     presenceChan = null;
+    curPresBoxNo = "";
   }
 
   function stopAll() {
@@ -564,7 +566,9 @@ export function createPackingRealtime(client, hooks) {
     boxNo = String(boxNo || "").trim();
     meta = meta || {};
     if (!client || !boxNo) return null;
+    if (boxNo === curPresBoxNo && presenceChan) return presenceChan;
     stopPresence();
+    curPresBoxNo = boxNo;
     var channelName = "pk-presence-" + boxNo;
     presenceChan = client.channel(channelName, {
       config: { presence: { key: String(meta.deviceId || "anon") } },
