@@ -1,19 +1,65 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { execSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   VERSION,
   formatGrfDocDateBangkok,
   pullBackFromBoxes,
   aggregateGrfLinesByGroup,
+  aggregateLineKey,
   orderGrfProductGroups,
   buildGrfProductGroupSheet,
   buildGrfPackingListSheet,
   buildGrfExcelData,
   grfExportFileName,
   sanitizeGrfSheetName,
+  dedupeGrfWorksheetNames,
+  grfOoxmlFormula,
   boxesFromExportRows,
   applyGrfSheetStyles,
+  findOverlappingMergeRefs,
+  mergeRefsFromXlsxSheetXml,
+  writeGrfWorkbookBuffer,
 } from "../lib/grf-export.mjs";
+
+const require = createRequire(import.meta.url);
+function loadXlsx() {
+  var candidates = [
+    "/tmp/xlsx-pkg/node_modules/xlsx/xlsx.js",
+    join(process.cwd(), "node_modules/xlsx/xlsx.js"),
+  ];
+  for (var i = 0; i < candidates.length; i++) {
+    try {
+      return require(candidates[i]);
+    } catch (e) {
+      /* try next */
+    }
+  }
+  throw new Error("xlsx not installed — npm install --prefix /tmp/xlsx-pkg xlsx@0.18.5");
+}
+
+function worksheetXmlsFromXlsxBuffer(buf) {
+  var dir = mkdtempSync(join(tmpdir(), "grf-xlsx-"));
+  var path = join(dir, "wb.xlsx");
+  writeFileSync(path, buf);
+  var listing = execSync("unzip -Z1 " + JSON.stringify(path), { encoding: "utf8" });
+  var sheets = listing
+    .split("\n")
+    .filter(function (l) {
+      return /^xl\/worksheets\/sheet\d+\.xml$/.test(l.trim());
+    });
+  var xmls = sheets.map(function (rel) {
+    return execSync("unzip -p " + JSON.stringify(path) + " " + JSON.stringify(rel.trim()), {
+      encoding: "utf8",
+    });
+  });
+  rmSync(dir, { recursive: true, force: true });
+  return xmls;
+}
 
 function encodeCell(r0, c0) {
   var n = c0 + 1;
@@ -47,8 +93,8 @@ function fillRgb(cell) {
   return cell && cell.s && cell.s.fill && cell.s.fill.fgColor && cell.s.fill.fgColor.rgb;
 }
 
-test("VERSION lockstep 20261212c", () => {
-  assert.equal(VERSION, "20261212c");
+test("VERSION lockstep 20261212d", () => {
+  assert.equal(VERSION, "20261212d");
 });
 
 test("formatGrfDocDateBangkok DD-MMM-YYYY uppercase", () => {
@@ -135,9 +181,10 @@ test("GRF sheet rows 1-8, merges, and formulas", () => {
   assert.equal(sheet.aoa[8][6], 10);
 
   assert.deepEqual(sheet.merges, [
-    { s: { r: 5, c: 7 }, e: { r: 5, c: 11 } },
+    { s: { r: 5, c: 7 }, e: { r: 5, c: 14 } },
     { s: { r: 5, c: 15 }, e: { r: 5, c: 22 } },
   ]);
+  assert.deepEqual(findOverlappingMergeRefs(["H6:O6", "P6:W6"]), []);
 
   var sumG7 = sheet.formulas.find((f) => f.r === 6 && f.c === 6);
   assert.ok(sumG7);
@@ -219,7 +266,7 @@ test("Packing list sheet styles peach Qty + summary grand total", () => {
   applyGrfSheetStyles(ws, sheet);
 
   assert.equal(fillRgb(ws.A1), "D8D8D8");
-  assert.equal(fillRgb(ws.O1), "D8D8D8");
+  assert.equal(fillRgb(ws.O2), "D8D8D8");
   assert.equal(fillRgb(ws.L2), "FAE2D5");
   assert.equal(ws.L2.z, "#,##0");
   assert.equal(ws.L2.s.alignment.horizontal, "center");
@@ -287,8 +334,9 @@ test("Packing list A-L + O:P summary + Grand Total", () => {
     "Brand",
     "Qty",
   ]);
-  assert.equal(sheet.aoa[0][14], "Row Labels");
-  assert.equal(sheet.aoa[0][15], "Sum of Qty");
+  assert.notEqual(sheet.aoa[0][14], "Row Labels");
+  assert.equal(sheet.aoa[1][14], "Row Labels");
+  assert.equal(sheet.aoa[1][15], "Sum of Qty");
   var pk1Row = sheet.aoa.find((r) => r[14] === "PK-1");
   var pk2Row = sheet.aoa.find((r) => r[14] === "PK-2");
   assert.ok(pk1Row);
@@ -356,4 +404,153 @@ test("grfExportFileName + boxesFromExportRows", () => {
   assert.equal(boxes.length, 1);
   assert.equal(boxes[0].items[0].sku, "SKU1");
   assert.equal(boxes[0].items[0].qty, 2);
+});
+
+test("grfOoxmlFormula strips leading equals", () => {
+  assert.equal(grfOoxmlFormula("=SUM(A1:A2)"), "SUM(A1:A2)");
+  assert.equal(grfOoxmlFormula("==SUM(A1)"), "SUM(A1)");
+});
+
+test("aggregateGrfLinesByGroup keeps distinct EAN-only NOT IN MASTER lines", () => {
+  var boxes = [
+    {
+      boxNo: "PK-1",
+      from: "Counter A",
+      status: "Closed",
+      items: [
+        { sku: "", ean: "4006381333931", desc: "Unknown A", brand: "X", qty: 2, group: "STOCK" },
+        { sku: "", ean: "4006381333932", desc: "Unknown B", brand: "Y", qty: 3, group: "STOCK" },
+        { sku: "NOT IN MASTER", ean: "4006381333933", desc: "Tagged NIM", brand: "Z", qty: 4, group: "STOCK" },
+      ],
+    },
+    {
+      boxNo: "PK-2",
+      from: "Counter A",
+      status: "Closed",
+      items: [
+        { sku: "", ean: "4006381333931", desc: "Unknown A", brand: "X", qty: 1, group: "STOCK" },
+      ],
+    },
+  ];
+  assert.equal(aggregateLineKey({ sku: "", ean: "4006381333931" }), "ean:4006381333931");
+  var grouped = aggregateGrfLinesByGroup(boxes, {});
+  assert.equal(grouped.STOCK.length, 3);
+  var byEan = Object.fromEntries(
+    grouped.STOCK.map(function (r) {
+      return [r.barcode || r.sku, r];
+    })
+  );
+  assert.equal(byEan["4006381333931"].qty, 3);
+  assert.equal(byEan["4006381333932"].qty, 3);
+  assert.equal(byEan["4006381333933"].qty, 4);
+});
+
+test("dedupeGrfWorksheetNames truncates invalid chars and case-insensitive suffix", () => {
+  var long = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcde";
+  var out = dedupeGrfWorksheetNames([
+    { name: "stock" },
+    { name: "STOCK" },
+    { name: 'bad\\sheet?name*' },
+    { name: long },
+    { name: long + "x" },
+  ]);
+  assert.equal(out[0].name, "stock");
+  assert.equal(out[1].name, "STOCK (2)");
+  assert.equal(out[2].name, "bad_sheet_name_");
+  assert.ok(out[3].name.length <= 31);
+  assert.ok(out[4].name.length <= 31);
+  assert.notEqual(out[3].name.toLowerCase(), out[4].name.toLowerCase());
+});
+
+test("buildGrfExcelData merge ranges do not overlap", () => {
+  var data = buildGrfExcelData({
+    boxes: [
+      {
+        boxNo: "PK-A",
+        from: "C1",
+        status: "Closed",
+        items: [{ sku: "S1", qty: 1, group: "STOCK" }],
+      },
+    ],
+    docDate: "11-DEC-2026",
+  });
+  data.sheets.forEach(function (sheet) {
+    var refs = (sheet.merges || []).map(function (m) {
+      function colL(c) {
+        var n = c + 1;
+        var s = "";
+        while (n > 0) {
+          var mm = (n - 1) % 26;
+          s = String.fromCharCode(65 + mm) + s;
+          n = Math.floor((n - 1) / 26);
+        }
+        return s;
+      }
+      var a = colL(m.s.c) + (m.s.r + 1);
+      var b = colL(m.e.c) + (m.e.r + 1);
+      return a + ":" + b;
+    });
+    assert.deepEqual(findOverlappingMergeRefs(refs), []);
+  });
+});
+
+test("written .xlsx worksheet XML has no <f>= formula tags", () => {
+  var XLSX = loadXlsx();
+  var data = buildGrfExcelData({
+    boxes: [
+      {
+        boxNo: "PK-Z",
+        from: "CTR",
+        status: "Closed",
+        items: [
+          { sku: "SKU1", ean: "111", qty: 4, desc: "D", brand: "B", group: "STOCK" },
+          { sku: "", ean: "222", qty: 2, desc: "EAN only", brand: "B", group: "STOCK" },
+        ],
+      },
+    ],
+    docDate: "11-DEC-2026",
+    pullBackFrom: "CTR",
+  });
+  var buf = writeGrfWorkbookBuffer(data, XLSX);
+  var xmls = worksheetXmlsFromXlsxBuffer(buf);
+  assert.ok(xmls.length > 0);
+  xmls.forEach(function (xml) {
+    assert.doesNotMatch(xml, /<f>=/);
+    var refs = mergeRefsFromXlsxSheetXml(xml);
+    assert.deepEqual(findOverlappingMergeRefs(refs), []);
+  });
+});
+
+test("boxesFromExportRows accepts EAN-only lines", () => {
+  var boxes = boxesFromExportRows(
+    [["PK-9", "d", "", "s", "F", "Closed", 1, "", "333999", "nim", "BR", 7]],
+    [
+      "BoxNo",
+      "Created",
+      "ShipTo",
+      "From",
+      "PackedBy",
+      "Status",
+      "Line",
+      "SKU",
+      "EAN scanned",
+      "Description",
+      "Brand",
+      "Qty",
+    ]
+  );
+  assert.equal(boxes[0].items.length, 1);
+  assert.equal(boxes[0].items[0].ean, "333999");
+  assert.equal(boxes[0].items[0].qty, 7);
+});
+
+test("index.html pkGrfAll scopes export to pkSavedActiveCounter", async () => {
+  var { readFileSync } = await import("node:fs");
+  var { dirname, join } = await import("node:path");
+  var { fileURLToPath } = await import("node:url");
+  var root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  var html = readFileSync(join(root, "index.html"), "utf8");
+  assert.match(html, /function pkFilterBoxesForGrfExport\(/);
+  assert.match(html, /function pkGrfAll\([\s\S]*?pkFilterBoxesForGrfExport/);
+  assert.match(html, /pkSavedActiveCounter\(\)[\s\S]*?filterBoxesByActiveCounter/);
 });

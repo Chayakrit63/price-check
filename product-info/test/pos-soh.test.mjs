@@ -53,7 +53,7 @@ function memStore(seed) {
 test("PosSoh VERSION lockstep placeholder (bumped with APP_VER)", () => {
   assert.equal(typeof VERSION, "string");
   assert.ok(VERSION.length >= 4);
-  assert.equal(VERSION, "20261212c");
+  assert.equal(VERSION, "20261212d");
   assert.equal(SOH_BACKEND_DEFAULT, "supabase");
 });
 
@@ -301,7 +301,7 @@ test("POS_SOH_RPC names match migration + index wires ?soh=", () => {
   assert.match(MIGRATION, /create or replace function public\.list_pos_soh\(\)/);
   assert.match(MIGRATION, /replace_pos_soh/);
   assert.match(MIGRATION, /delete_pos_soh/);
-  assert.match(HTML, /lib\/pos-soh\.mjs\?v=20261212c/);
+  assert.match(HTML, /lib\/pos-soh\.mjs\?v=20261212d/);
   assert.match(HTML, /function pkIsSohSupabase\(/);
   assert.match(HTML, /resolveSohBackend/);
   assert.match(HTML, /PosSoh\.supabaseSohGet/);
