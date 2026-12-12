@@ -163,12 +163,22 @@ export function grfOoxmlFormula(formula) {
 
 /** Aggregate key: normalized SKU, else EAN (keeps NOT IN MASTER / blank-SKU lines distinct). */
 export function aggregateLineKey(line) {
-  var sku = String((line && line.sku) || "").trim();
+  var rawSku = String((line && line.sku) || "").trim();
+  var skuUp = rawSku.toUpperCase();
   var ean = String(
     (line && (line.ean || line.barcode)) || ""
   ).trim();
-  if (sku) return "sku:" + sku.toUpperCase();
+  var flagUp = String((line && line.flag) || "")
+    .trim()
+    .toUpperCase();
+  var fakeSku =
+    !rawSku ||
+    skuUp === "NOT IN MASTER" ||
+    rawSku === "-" ||
+    flagUp === "NOT IN MASTER";
+  if (!fakeSku) return "sku:" + skuUp;
   if (ean) return "ean:" + ean;
+  if (skuUp) return "sku:" + skuUp;
   return "";
 }
 
@@ -208,6 +218,7 @@ export function aggregateGrfLinesByGroup(boxes, opts) {
       var key = aggregateLineKey({
         sku: info.sku,
         ean: info.barcode,
+        flag: line.flag,
       });
       if (!key) return;
       var g = info.group;
@@ -238,7 +249,8 @@ export function aggregateGrfLinesByGroup(boxes, opts) {
       .sort(function (a, b) {
         return (
           String(a.brand || "").localeCompare(String(b.brand || "")) ||
-          String(a.sku || "").localeCompare(String(b.sku || ""))
+          String(a.sku || "").localeCompare(String(b.sku || "")) ||
+          String(a.barcode || "").localeCompare(String(b.barcode || ""))
         );
       });
   });
@@ -263,10 +275,13 @@ export function orderGrfProductGroups(groupKeys) {
 export function sanitizeGrfSheetName(name) {
   var s = String(name || "Sheet")
     .replace(/[\[\]:*?/\\]/g, "_")
+    .trim()
+    .replace(/^'+|'+$/g, "")
+    .trim()
+    .slice(0, 31)
     .replace(/^'+|'+$/g, "")
     .trim();
-  if (!s) s = "Sheet";
-  return s.slice(0, 31);
+  return s || "Sheet";
 }
 
 /**
@@ -477,16 +492,21 @@ export function buildGrfPackingListSheet(boxes) {
   var firstSummary0 = -1;
   var gtRow0 = -1;
   var dataStart0 = 1;
+
+  function ensureRowWidth(r0, width) {
+    while (aoa.length <= r0) aoa.push([]);
+    while (aoa[r0].length < width) aoa[r0].push("");
+  }
+
   if (sortedBoxes.length) {
-    while (aoa.length < dataStart0 + 1) aoa.push([]);
-    while (aoa[dataStart0].length < 16) aoa[dataStart0].push("");
-    aoa[dataStart0][14] = "Row Labels";
-    aoa[dataStart0][15] = "Sum of Qty";
-    sortedBoxes.forEach(function (bn) {
-      var r0 = aoa.length;
-      if (firstSummary0 < 0) firstSummary0 = r0;
-      aoa[r0] = ["", "", "", "", "", "", "", "", "", "", "", "", "", "", bn, ""];
-      aoa[r0].length = 16;
+    ensureRowWidth(0, 16);
+    aoa[0][14] = "Row Labels";
+    aoa[0][15] = "Sum of Qty";
+    firstSummary0 = 1;
+    sortedBoxes.forEach(function (bn, bi) {
+      var r0 = 1 + bi;
+      ensureRowWidth(r0, 16);
+      aoa[r0][14] = bn;
       aoa[r0][15] = {
         f:
           "=SUMIF($A$" +
@@ -502,30 +522,12 @@ export function buildGrfPackingListSheet(boxes) {
           ")",
       };
     });
-    gtRow0 = aoa.length;
-    aoa.push([
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "Grand Total",
-      "",
-    ]);
-    if (firstSummary0 >= 0) {
-      aoa[gtRow0][15] = {
-        f: "=SUM(P" + (firstSummary0 + 1) + ":P" + gtRow0 + ")",
-      };
-    }
+    gtRow0 = 1 + sortedBoxes.length;
+    ensureRowWidth(gtRow0, 16);
+    aoa[gtRow0][14] = "Grand Total";
+    aoa[gtRow0][15] = {
+      f: "=SUM(P2:P" + (1 + sortedBoxes.length) + ")",
+    };
   }
 
   return {
@@ -588,6 +590,7 @@ export function boxesFromExportRows(rows, cols) {
       line: cell(r, "Line"),
       sku: sku,
       ean: ean,
+      flag: String(cell(r, "Flag") || "").trim(),
       desc: String(cell(r, "Description") || "").trim(),
       brand: String(cell(r, "Brand") || "").trim(),
       qty: qty,
@@ -834,9 +837,11 @@ export function applyGrfPackingListSheetStyles(ws, sheet) {
     border: bordersAll(),
   };
   rangeStyle(ws, 0, 0, 0, 11, hdr);
-  var summaryHdrRow0 = 1;
-  mergeCellStyle(ws, summaryHdrRow0, 14, hdr);
-  mergeCellStyle(ws, summaryHdrRow0, 15, hdr);
+  var sumStart = meta.firstSummaryRow0;
+  if (sumStart >= 0) {
+    mergeCellStyle(ws, 0, 14, hdr);
+    mergeCellStyle(ws, 0, 15, hdr);
+  }
 
   var dataFrame = {
     font: fontStyle(11, false, STYLE_RGB.black),
@@ -855,9 +860,9 @@ export function applyGrfPackingListSheetStyles(ws, sheet) {
     }
   }
 
-  var sumStart = meta.firstSummaryRow0;
   if (sumStart >= 0) {
-    for (var sr = sumStart; sr <= lastRow0; sr++) {
+    var sumEnd = gtRow0 >= sumStart ? gtRow0 : lastRow0;
+    for (var sr = sumStart; sr <= sumEnd; sr++) {
       var rowLbl = String((aoa[sr] && aoa[sr][14]) || "");
       var isGrand = rowLbl === "Grand Total";
       mergeCellStyle(ws, sr, 14, {
@@ -940,7 +945,7 @@ export function parseMergeRef(ref) {
   var parts = s.split(":");
   function one(tok) {
     var m = /^([A-Za-z]+)(\d+)$/.exec(tok.trim());
-    if (!m) return null;
+    if (!m || Number(m[2]) < 1) return null;
     var col = 0;
     var letters = m[1].toUpperCase();
     for (var i = 0; i < letters.length; i++) {
@@ -967,14 +972,16 @@ function mergeRectsOverlap(a, b) {
 
 /** @returns {string[]} pairs of overlapping merge refs (empty when none). */
 export function findOverlappingMergeRefs(mergeRefs) {
-  var ranges = (mergeRefs || [])
-    .map(parseMergeRef)
-    .filter(Boolean);
+  var items = (mergeRefs || []).map(function (ref) {
+    return { ref: ref, range: parseMergeRef(ref) };
+  });
   var out = [];
-  for (var i = 0; i < ranges.length; i++) {
-    for (var j = i + 1; j < ranges.length; j++) {
-      if (mergeRectsOverlap(ranges[i], ranges[j])) {
-        out.push((mergeRefs[i] || "") + " x " + (mergeRefs[j] || ""));
+  for (var i = 0; i < items.length; i++) {
+    if (!items[i].range) continue;
+    for (var j = i + 1; j < items.length; j++) {
+      if (!items[j].range) continue;
+      if (mergeRectsOverlap(items[i].range, items[j].range)) {
+        out.push(items[i].ref + " x " + items[j].ref);
       }
     }
   }
