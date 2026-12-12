@@ -8,7 +8,7 @@ import {
   packingCounterCheckShortName,
 } from "./catalog-core.mjs";
 
-export var VERSION = "20261212c";
+export var VERSION = "20261212d";
 
 var GRF_COL_HEADERS = [
   "GRF No.",
@@ -154,6 +154,34 @@ function lineBucket(line, opts) {
   );
 }
 
+/** OOXML `<f>` bodies must not include a leading `=`. */
+export function grfOoxmlFormula(formula) {
+  var s = String(formula == null ? "" : formula).trim();
+  while (s.charAt(0) === "=") s = s.slice(1);
+  return s;
+}
+
+/** Aggregate key: normalized SKU, else EAN (keeps NOT IN MASTER / blank-SKU lines distinct). */
+export function aggregateLineKey(line) {
+  var rawSku = String((line && line.sku) || "").trim();
+  var skuUp = rawSku.toUpperCase();
+  var ean = String(
+    (line && (line.ean || line.barcode)) || ""
+  ).trim();
+  var flagUp = String((line && line.flag) || "")
+    .trim()
+    .toUpperCase();
+  var fakeSku =
+    !rawSku ||
+    skuUp === "NOT IN MASTER" ||
+    rawSku === "-" ||
+    flagUp === "NOT IN MASTER";
+  if (!fakeSku) return "sku:" + skuUp;
+  if (ean) return "ean:" + ean;
+  if (skuUp) return "sku:" + skuUp;
+  return "";
+}
+
 function enrichLineFields(line, opts) {
   var row = {
     sku: line.sku,
@@ -187,14 +215,17 @@ export function aggregateGrfLinesByGroup(boxes, opts) {
       var qty = Number(line.qty) || 0;
       if (qty <= 0) return;
       var info = enrichLineFields(line, opts);
-      var sku = info.sku;
-      if (!sku) return;
+      var key = aggregateLineKey({
+        sku: info.sku,
+        ean: info.barcode,
+        flag: line.flag,
+      });
+      if (!key) return;
       var g = info.group;
       if (!byGroup[g]) byGroup[g] = {};
-      var key = sku.toUpperCase();
       if (!byGroup[g][key]) {
         byGroup[g][key] = {
-          sku: sku,
+          sku: info.sku,
           brand: info.brand,
           desc: info.desc,
           barcode: info.barcode,
@@ -218,7 +249,8 @@ export function aggregateGrfLinesByGroup(boxes, opts) {
       .sort(function (a, b) {
         return (
           String(a.brand || "").localeCompare(String(b.brand || "")) ||
-          String(a.sku || "").localeCompare(String(b.sku || ""))
+          String(a.sku || "").localeCompare(String(b.sku || "")) ||
+          String(a.barcode || "").localeCompare(String(b.barcode || ""))
         );
       });
   });
@@ -243,10 +275,41 @@ export function orderGrfProductGroups(groupKeys) {
 export function sanitizeGrfSheetName(name) {
   var s = String(name || "Sheet")
     .replace(/[\[\]:*?/\\]/g, "_")
+    .trim()
+    .replace(/^'+|'+$/g, "")
+    .trim()
+    .slice(0, 31)
     .replace(/^'+|'+$/g, "")
     .trim();
-  if (!s) s = "Sheet";
-  return s.slice(0, 31);
+  return s || "Sheet";
+}
+
+/**
+ * Case-insensitive unique worksheet names (≤31 chars), appending ` (2)` on collision.
+ * @param {Array<{name?: string}>} sheets
+ * @returns {Array<{name?: string}>}
+ */
+export function dedupeGrfWorksheetNames(sheets) {
+  var used = Object.create(null);
+  function taken(n) {
+    return !!used[String(n || "").toLowerCase()];
+  }
+  function claim(n) {
+    used[String(n || "").toLowerCase()] = 1;
+  }
+  return (sheets || []).map(function (sheet) {
+    var base = sanitizeGrfSheetName(sheet.name);
+    var name = base;
+    var n = 2;
+    while (taken(name)) {
+      var suffix = " (" + n + ")";
+      var maxBase = Math.max(1, 31 - suffix.length);
+      name = base.slice(0, maxBase) + suffix;
+      n += 1;
+    }
+    claim(name);
+    return Object.assign({}, sheet, { name: name });
+  });
 }
 
 function colLetter(c) {
@@ -372,7 +435,7 @@ export function buildGrfProductGroupSheet(meta, rows) {
   }
 
   var merges = [
-    { s: { r: 5, c: 7 }, e: { r: 5, c: 11 } },
+    { s: { r: 5, c: 7 }, e: { r: 5, c: 14 } },
     { s: { r: 5, c: 15 }, e: { r: 5, c: 22 } },
   ];
 
@@ -428,50 +491,43 @@ export function buildGrfPackingListSheet(boxes) {
   var sortedBoxes = Object.keys(boxNos).sort();
   var firstSummary0 = -1;
   var gtRow0 = -1;
+  var dataStart0 = 1;
+
+  function ensureRowWidth(r0, width) {
+    while (aoa.length <= r0) aoa.push([]);
+    while (aoa[r0].length < width) aoa[r0].push("");
+  }
+
   if (sortedBoxes.length) {
-    while (aoa[0].length < 16) aoa[0].push("");
+    ensureRowWidth(0, 16);
     aoa[0][14] = "Row Labels";
     aoa[0][15] = "Sum of Qty";
-    sortedBoxes.forEach(function (bn) {
-      var r0 = aoa.length;
-      if (firstSummary0 < 0) firstSummary0 = r0;
-      aoa[r0] = ["", "", "", "", "", "", "", "", "", "", "", "", "", "", bn, ""];
-      aoa[r0].length = 16;
+    firstSummary0 = 1;
+    sortedBoxes.forEach(function (bn, bi) {
+      var r0 = 1 + bi;
+      ensureRowWidth(r0, 16);
+      aoa[r0][14] = bn;
       aoa[r0][15] = {
         f:
-          "=SUMIF($A$2:$A$" +
+          "=SUMIF($A$" +
+          (dataStart0 + 1) +
+          ":$A$" +
           (lastLine0 + 1) +
           ",O" +
           (r0 + 1) +
-          ",$L$2:$L$" +
+          ",$L$" +
+          (dataStart0 + 1) +
+          ":$L$" +
           (lastLine0 + 1) +
           ")",
       };
     });
-    gtRow0 = aoa.length;
-    aoa.push([
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "Grand Total",
-      "",
-    ]);
-    if (firstSummary0 >= 0) {
-      aoa[gtRow0][15] = {
-        f: "=SUM(P" + (firstSummary0 + 1) + ":P" + gtRow0 + ")",
-      };
-    }
+    gtRow0 = 1 + sortedBoxes.length;
+    ensureRowWidth(gtRow0, 16);
+    aoa[gtRow0][14] = "Grand Total";
+    aoa[gtRow0][15] = {
+      f: "=SUM(P2:P" + (1 + sortedBoxes.length) + ")",
+    };
   }
 
   return {
@@ -527,12 +583,14 @@ export function boxesFromExportRows(rows, cols) {
       };
     }
     var sku = String(cell(r, "SKU") || "").trim();
+    var ean = String(cell(r, "EAN scanned") || "").trim();
     var qty = Number(String(cell(r, "Qty") || "").replace(/,/g, "")) || 0;
-    if (!sku || qty <= 0) return;
+    if ((!sku && !ean) || qty <= 0) return;
     byNo[no].items.push({
       line: cell(r, "Line"),
       sku: sku,
-      ean: String(cell(r, "EAN scanned") || "").trim(),
+      ean: ean,
+      flag: String(cell(r, "Flag") || "").trim(),
       desc: String(cell(r, "Description") || "").trim(),
       brand: String(cell(r, "Brand") || "").trim(),
       qty: qty,
@@ -779,8 +837,11 @@ export function applyGrfPackingListSheetStyles(ws, sheet) {
     border: bordersAll(),
   };
   rangeStyle(ws, 0, 0, 0, 11, hdr);
-  mergeCellStyle(ws, 0, 14, hdr);
-  mergeCellStyle(ws, 0, 15, hdr);
+  var sumStart = meta.firstSummaryRow0;
+  if (sumStart >= 0) {
+    mergeCellStyle(ws, 0, 14, hdr);
+    mergeCellStyle(ws, 0, 15, hdr);
+  }
 
   var dataFrame = {
     font: fontStyle(11, false, STYLE_RGB.black),
@@ -799,9 +860,9 @@ export function applyGrfPackingListSheetStyles(ws, sheet) {
     }
   }
 
-  var sumStart = meta.firstSummaryRow0;
   if (sumStart >= 0) {
-    for (var sr = sumStart; sr <= lastRow0; sr++) {
+    var sumEnd = gtRow0 >= sumStart ? gtRow0 : lastRow0;
+    for (var sr = sumStart; sr <= sumEnd; sr++) {
       var rowLbl = String((aoa[sr] && aoa[sr][14]) || "");
       var isGrand = rowLbl === "Grand Total";
       mergeCellStyle(ws, sr, 14, {
@@ -819,6 +880,121 @@ export function applyGrfPackingListSheetStyles(ws, sheet) {
       });
     }
   }
+}
+
+/**
+ * Apply GRF sheet payload (merges, formulas, text cells) onto a SheetJS worksheet.
+ * @param {object} ws
+ * @param {{aoa?:Array,merges?:Array,formulas?:Array,textCells?:Array}} sheet
+ * @param {function({r:number,c:number}): string} encodeCell
+ */
+export function applyGrfPayloadToWorksheet(ws, sheet, encodeCell) {
+  if (!ws || !sheet || typeof encodeCell !== "function") return;
+  (sheet.merges || []).forEach(function (m) {
+    if (!ws["!merges"]) ws["!merges"] = [];
+    ws["!merges"].push(m);
+  });
+  (sheet.formulas || []).forEach(function (fc) {
+    var addr = encodeCell({ r: fc.r, c: fc.c });
+    ws[addr] = { t: "n", f: grfOoxmlFormula(fc.f) };
+  });
+  var aoa = sheet.aoa || [];
+  aoa.forEach(function (row, r) {
+    (row || []).forEach(function (cell, c) {
+      if (cell && typeof cell === "object" && cell.f) {
+        var addr = encodeCell({ r: r, c: c });
+        ws[addr] = { t: "n", f: grfOoxmlFormula(cell.f) };
+      }
+    });
+  });
+  (sheet.textCells || []).forEach(function (tc) {
+    var addr = encodeCell({ r: tc.r, c: tc.c });
+    if (!ws[addr]) ws[addr] = {};
+    ws[addr].t = "s";
+    ws[addr].v = String(tc.v == null ? "" : tc.v);
+    ws[addr].z = "@";
+  });
+}
+
+/** Build a .xlsx buffer from `buildGrfExcelData` output (requires SheetJS / xlsx-js-style global). */
+export function writeGrfWorkbookBuffer(data, XLSX) {
+  if (!data || !XLSX || !XLSX.utils) {
+    throw new Error("writeGrfWorkbookBuffer requires SheetJS");
+  }
+  var wb = XLSX.utils.book_new();
+  var sheets = dedupeGrfWorksheetNames(data.sheets || []);
+  sheets.forEach(function (sheet) {
+    var flat = (sheet.aoa || []).map(function (row) {
+      return (row || []).map(function (cell) {
+        if (cell && typeof cell === "object" && cell.f) return "";
+        return cell;
+      });
+    });
+    var ws = XLSX.utils.aoa_to_sheet(flat);
+    applyGrfPayloadToWorksheet(ws, sheet, XLSX.utils.encode_cell);
+    applyGrfSheetStyles(ws, sheet);
+    XLSX.utils.book_append_sheet(wb, ws, sheet.name);
+  });
+  return XLSX.write(wb, { bookType: "xlsx", type: "buffer", cellStyles: true });
+}
+
+/** Parse `H6:O6` or `H6` into 0-based bounds. */
+export function parseMergeRef(ref) {
+  var s = String(ref || "").trim();
+  if (!s) return null;
+  var parts = s.split(":");
+  function one(tok) {
+    var m = /^([A-Za-z]+)(\d+)$/.exec(tok.trim());
+    if (!m || Number(m[2]) < 1) return null;
+    var col = 0;
+    var letters = m[1].toUpperCase();
+    for (var i = 0; i < letters.length; i++) {
+      col = col * 26 + (letters.charCodeAt(i) - 64);
+    }
+    return { r: Number(m[2]) - 1, c: col - 1 };
+  }
+  var a = one(parts[0]);
+  if (!a) return null;
+  var b = parts.length > 1 ? one(parts[1]) : a;
+  if (!b) return null;
+  return {
+    s: { r: Math.min(a.r, b.r), c: Math.min(a.c, b.c) },
+    e: { r: Math.max(a.r, b.r), c: Math.max(a.c, b.c) },
+  };
+}
+
+function mergeRectsOverlap(a, b) {
+  if (!a || !b) return false;
+  var colsOverlap = a.s.c <= b.e.c && b.s.c <= a.e.c;
+  var rowsOverlap = a.s.r <= b.e.r && b.s.r <= a.e.r;
+  return colsOverlap && rowsOverlap;
+}
+
+/** @returns {string[]} pairs of overlapping merge refs (empty when none). */
+export function findOverlappingMergeRefs(mergeRefs) {
+  var items = (mergeRefs || []).map(function (ref) {
+    return { ref: ref, range: parseMergeRef(ref) };
+  });
+  var out = [];
+  for (var i = 0; i < items.length; i++) {
+    if (!items[i].range) continue;
+    for (var j = i + 1; j < items.length; j++) {
+      if (!items[j].range) continue;
+      if (mergeRectsOverlap(items[i].range, items[j].range)) {
+        out.push(items[i].ref + " x " + items[j].ref);
+      }
+    }
+  }
+  return out;
+}
+
+/** Collect OOXML `mergeCell ref` values from worksheet XML inside an .xlsx buffer. */
+export function mergeRefsFromXlsxSheetXml(xml) {
+  var refs = [];
+  var re = /<mergeCell[^>]*\sref="([^"]+)"/g;
+  var m;
+  while ((m = re.exec(String(xml || "")))) refs.push(m[1]);
+  return refs;
 }
 
 /** Dispatch GRF / Packing list styling onto a SheetJS worksheet. */
@@ -880,6 +1056,7 @@ export function buildGrfExcelData(opts) {
     );
   });
   sheets.push(buildGrfPackingListSheet(boxes));
+  sheets = dedupeGrfWorksheetNames(sheets);
   return {
     fileName: grfExportFileName({
       grfNo: metaBase.grfNo,
@@ -905,6 +1082,14 @@ if (typeof window !== "undefined") {
     aggregateGrfLinesByGroup: aggregateGrfLinesByGroup,
     orderGrfProductGroups: orderGrfProductGroups,
     sanitizeGrfSheetName: sanitizeGrfSheetName,
+    dedupeGrfWorksheetNames: dedupeGrfWorksheetNames,
+    grfOoxmlFormula: grfOoxmlFormula,
+    aggregateLineKey: aggregateLineKey,
+    applyGrfPayloadToWorksheet: applyGrfPayloadToWorksheet,
+    writeGrfWorkbookBuffer: writeGrfWorkbookBuffer,
+    parseMergeRef: parseMergeRef,
+    findOverlappingMergeRefs: findOverlappingMergeRefs,
+    mergeRefsFromXlsxSheetXml: mergeRefsFromXlsxSheetXml,
     buildGrfProductGroupSheet: buildGrfProductGroupSheet,
     buildGrfPackingListSheet: buildGrfPackingListSheet,
     grfExportFileName: grfExportFileName,
