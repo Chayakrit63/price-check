@@ -30,7 +30,7 @@ import {
 } from "../lib/packing-backend.mjs";
 
 test("packing-backend: defaults and public config", () => {
-  assert.equal(VERSION, "20261213a");
+  assert.equal(VERSION, "20261213b");
   assert.equal(PACK_BACKEND_DEFAULT, "supabase");
   assert.equal(PACKING_SUPABASE_FALLBACK_POLL_MS, 60000);
   assert.equal(PACKING_TOTALS_DEBOUNCE_MS, 500);
@@ -106,6 +106,10 @@ test("isPackingGetApi / isPackingPostAction", () => {
   assert.equal(isPackingPostAction("cancelbox"), true);
   assert.equal(isPackingPostAction("deletebox"), true);
   assert.equal(isPackingPostAction("packpresence"), true);
+  assert.equal(isPackingPostAction("adminverifypin"), true);
+  assert.equal(isPackingPostAction("adminlistcounters"), true);
+  assert.equal(isPackingPostAction("adminupsertcounter"), true);
+  assert.equal(isPackingPostAction("admindeletecounter"), true);
   assert.equal(isPackingPostAction("newsess"), false);
 });
 

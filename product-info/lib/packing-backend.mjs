@@ -2,7 +2,7 @@
  * Packing backend adapter: Supabase RPCs + Realtime (locked; Sheet override retired).
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261213a";
+export var VERSION = "20261213b";
 
 /** Packing is always supabase. Kept for API compatibility with older callers. */
 export var PACK_BACKEND_DEFAULT = "supabase";
@@ -60,7 +60,19 @@ export var PACKING_POST_ACTIONS = [
   "deletebox",
   "packpresence",
   "export",
+  "adminverifypin",
+  "adminlistcounters",
+  "adminupsertcounter",
+  "admindeletecounter",
 ];
+
+/** Supabase RPC names for admin counter manager (POST body carries PIN — never query string). */
+export var PACKING_ADMIN_RPC_NAMES = {
+  adminverifypin: "admin_verify_pin",
+  adminlistcounters: "admin_list_counters",
+  adminupsertcounter: "admin_upsert_counter",
+  admindeletecounter: "admin_delete_counter",
+};
 
 export var CSV_COLS = [
   "BoxNo",
@@ -278,6 +290,56 @@ export function packingPostToRpc(body) {
       kind: "rpc",
       rpc: "export_box_lines",
       args: { p_nos: postNos.length ? postNos : null },
+    };
+  }
+  if (action === "adminverifypin") {
+    return {
+      kind: "rpc",
+      rpc: PACKING_ADMIN_RPC_NAMES.adminverifypin,
+      args: { p_pin: String(body.pin != null ? body.pin : "") },
+    };
+  }
+  if (action === "adminlistcounters") {
+    return {
+      kind: "rpc",
+      rpc: PACKING_ADMIN_RPC_NAMES.adminlistcounters,
+      args: { p_pin: String(body.pin != null ? body.pin : "") },
+    };
+  }
+  if (action === "adminupsertcounter") {
+    var pinOrd =
+      body.pinOrder != null && body.pinOrder !== ""
+        ? Number(body.pinOrder)
+        : body.pin_order != null && body.pin_order !== ""
+          ? Number(body.pin_order)
+          : null;
+    if (pinOrd != null && !isFinite(pinOrd)) pinOrd = null;
+    var upsertId =
+      body.id != null && body.id !== "" ? Number(body.id) : null;
+    if (upsertId != null && !isFinite(upsertId)) upsertId = null;
+    return {
+      kind: "rpc",
+      rpc: PACKING_ADMIN_RPC_NAMES.adminupsertcounter,
+      args: {
+        p_pin: String(body.pin != null ? body.pin : ""),
+        p_id: upsertId,
+        p_code: String(body.code != null ? body.code : ""),
+        p_name: String(body.name != null ? body.name : ""),
+        p_pinned: !!body.pinned,
+        p_pin_order: pinOrd,
+        p_hidden: !!body.hidden,
+      },
+    };
+  }
+  if (action === "admindeletecounter") {
+    var delId = body.id != null ? Number(body.id) : NaN;
+    return {
+      kind: "rpc",
+      rpc: PACKING_ADMIN_RPC_NAMES.admindeletecounter,
+      args: {
+        p_pin: String(body.pin != null ? body.pin : ""),
+        p_id: isFinite(delId) ? delId : null,
+      },
     };
   }
   return null;
@@ -667,6 +729,7 @@ var PackingBackend = {
   isPackingPostAction: isPackingPostAction,
   packingGetToRpc: packingGetToRpc,
   packingPostToRpc: packingPostToRpc,
+  PACKING_ADMIN_RPC_NAMES: PACKING_ADMIN_RPC_NAMES,
   invokePackingRpc: invokePackingRpc,
   CSV_COLS: CSV_COLS,
   boxesToExportPayload: boxesToExportPayload,

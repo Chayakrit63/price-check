@@ -451,7 +451,36 @@ body.typing .tabbar{display:none}
 .pk-ctr-pick-code{flex:none;min-width:2.6em;font:600 13px ui-monospace,Menlo,Consolas,monospace;color:var(--primary)}
 .pk-ctr-pick-name{flex:1;min-width:0;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .pk-ctr-pick-empty{padding:18px 8px;text-align:center;color:var(--muted);font:300 13px Prompt}
-.pk-ctr-pick-all{margin-top:4px}
+.pk-ctr-pick-all{margin-top:4px;width:100%}
+.pk-ctr-gate-foot{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.pk-ctr-admin-btn{align-self:center;border:0;background:transparent;color:var(--muted);font:400 12.5px Prompt;cursor:pointer;padding:6px 10px;min-height:36px;text-decoration:underline;text-underline-offset:3px}
+.pk-ctr-admin-btn:focus{outline:2px solid var(--primary);outline-offset:2px;border-radius:8px}
+.pk-admin-sheet .sheet-card{max-width:560px;width:min(560px,94vw);max-height:min(88vh,720px);display:flex;flex-direction:column;gap:10px}
+.pk-admin-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between}
+.pk-admin-head h4{margin:0;font-family:"Bodoni Moda",serif;color:var(--primary);font-size:18px;font-weight:600}
+.pk-admin-head-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pk-admin-q{margin:0}
+.pk-admin-filters{display:flex;flex-wrap:wrap;gap:6px}
+.pk-admin-chip{border:1px solid var(--border);background:var(--chip-bg);color:var(--text);border-radius:999px;padding:6px 12px;font:500 12px Prompt;cursor:pointer;min-height:36px}
+.pk-admin-chip.on{border-color:var(--primary);color:var(--primary);background:var(--surface)}
+.pk-admin-list{display:flex;flex-direction:column;gap:8px;overflow:auto;-webkit-overflow-scrolling:touch;flex:1;min-height:120px;max-height:min(52vh,480px);padding:2px 0}
+.pk-admin-row{border:1px solid var(--border);border-radius:14px;padding:10px 12px;background:var(--surface);display:flex;flex-direction:column;gap:8px}
+.pk-admin-row-top{display:flex;gap:8px;align-items:flex-start}
+.pk-admin-row-code{flex:none;font:600 13px ui-monospace,Menlo,Consolas,monospace;color:var(--primary);min-width:2.5em}
+.pk-admin-row-name{flex:1;min-width:0;font:500 13.5px Prompt;line-height:1.35}
+.pk-admin-badges{display:flex;flex-wrap:wrap;gap:4px}
+.pk-admin-badge{font:500 11px Prompt;padding:3px 8px;border-radius:999px;background:var(--soft);color:var(--muted);border:1px solid var(--border)}
+.pk-admin-badge.warn{color:#8a5a00;border-color:#e8c77a;background:#fff8e8}
+.pk-admin-row-actions{display:flex;flex-wrap:wrap;gap:6px}
+.pk-admin-row-actions .btn2{margin:0;padding:7px 10px;font-size:12.5px;min-height:38px;width:auto;flex:1;min-width:72px}
+.pk-admin-row-actions .btn2.danger{flex:0 1 auto}
+.pk-admin-row-actions .btn2:disabled{opacity:.45}
+.pk-admin-form label{display:flex;flex-direction:column;gap:4px;font:500 12.5px Prompt;color:var(--text);margin:0 0 10px}
+.pk-admin-form input[type=text],.pk-admin-form input[type=password],.pk-admin-form input[type=number]{width:100%;box-sizing:border-box}
+.pk-admin-check{display:flex;align-items:center;gap:8px;font:400 13px Prompt;margin:0 0 10px}
+.pk-admin-warn{margin:0 0 10px;padding:8px 10px;border-radius:10px;background:#fff4e5;border:1px solid #e8c77a;color:#6b4a00;font:400 12.5px Prompt;line-height:1.4}
+.pk-admin-err{margin:0;font:400 13px Prompt;color:#b42318;min-height:1.2em}
+.pk-admin-pin-in{margin:8px 0 12px}
 #pk-home.pk-picking-ctr #pk-new,
 #pk-home.pk-picking-ctr #pk-drafts,
 #pk-home.pk-picking-ctr .pk-sec-recent,
@@ -1107,6 +1136,11 @@ html[data-theme="dark"] .pk-ctr-pick-code{color:#f0a8a8}
 html[data-theme="dark"] .pk-ctr-bar-btn{background:#32281c;color:#f0a8a8;border-color:#6a574c}
 html[data-theme="dark"] .pk-ctr-pick-item:active,
 html[data-theme="dark"] .pk-ctr-pick-item:focus{border-color:#f0a8a8}
+html[data-theme="dark"] .pk-admin-row{background:#2a2320;border-color:#3d342f}
+html[data-theme="dark"] .pk-admin-badge{background:#231e1b;color:#b8a89e}
+html[data-theme="dark"] .pk-admin-badge.warn{color:#f0d090;background:#3a3020;border-color:#5a4a28}
+html[data-theme="dark"] .pk-admin-warn{background:#3a3020;border-color:#5a4a28;color:#f0d090}
+html[data-theme="dark"] .pk-admin-err{color:#ffb4ab}
 html[data-theme="dark"] .pk-more-pop{background:#1f1a17;color:var(--soft);border:1px solid #5a4c44}
 html[data-theme="dark"] .pk-more-pop button:hover,html[data-theme="dark"] .pk-more-pop button:focus{background:#3d342f}
 html[data-theme="dark"] .pk-sel-actions{background:linear-gradient(180deg,rgba(26,20,18,0),#1a1412 28%)}
@@ -1297,7 +1331,10 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
     <p class="pk-ctr-gate-sub">เลือกเคาน์เตอร์ของเครื่องนี้ก่อนดูกล่องล่าสุด · Pick this phone's counter to filter Recent boxes.</p>
     <div class="in"><input id="pk-ctr-pick-q" type="search" autocomplete="off" placeholder="ค้นหาเคาน์เตอร์ / รหัส · Search counter" enterkeyhint="search" aria-label="Search counters"></div>
     <div class="pk-ctr-pick-list" id="pk-ctr-pick-list" role="listbox" aria-label="Counters"></div>
-    <button type="button" class="btn2 pk-ctr-pick-all" id="pk-ctr-pick-all">ทุกเคาน์เตอร์ · All counters (HQ)</button>
+    <div class="pk-ctr-gate-foot">
+      <button type="button" class="btn2 pk-ctr-pick-all" id="pk-ctr-pick-all">ทุกเคาน์เตอร์ · All counters (HQ)</button>
+      <button type="button" class="pk-ctr-admin-btn" id="pk-ctr-admin-open">🔒 จัดการเคาน์เตอร์ (Admin)</button>
+    </div>
   </div>
   <div class="pk-ctr-bar hidden" id="pk-ctr-bar">
     <div class="pk-ctr-bar-lab" id="pk-ctr-bar-lab">ทุกเคาน์เตอร์ · All counters</div>
@@ -1494,6 +1531,53 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
     <button type="button" class="btn2" id="sc-open-ov-cancel">ยกเลิก · กลับรายการ</button>
   </div>
 </div>
+<div class="sheet hidden pk-admin-sheet" id="pk-admin-pin-sheet" role="dialog" aria-modal="true" aria-labelledby="pk-admin-pin-title">
+  <div class="sheet-card">
+    <h4 id="pk-admin-pin-title">รหัส Admin · Admin passcode</h4>
+    <p class="pk-ctr-gate-sub" style="margin:0 0 8px">เฉพาะผู้ดูแลระบบ · For counter managers only</p>
+    <div class="in pk-admin-pin-in"><input id="pk-admin-pin-in" type="password" autocomplete="off" placeholder="Passcode" enterkeyhint="done" aria-label="Admin passcode"></div>
+    <p class="pk-admin-err" id="pk-admin-pin-err" aria-live="polite"></p>
+    <button type="button" class="btn" id="pk-admin-pin-submit">ยืนยัน · Verify</button>
+    <button type="button" class="btn2" id="pk-admin-pin-cancel">ยกเลิก · Cancel</button>
+  </div>
+</div>
+<div class="sheet hidden pk-admin-sheet" id="pk-admin-mgr-sheet" role="dialog" aria-modal="true" aria-labelledby="pk-admin-mgr-title">
+  <div class="sheet-card">
+    <div class="pk-admin-head">
+      <h4 id="pk-admin-mgr-title">จัดการเคาน์เตอร์ · Counter manager</h4>
+      <div class="pk-admin-head-actions">
+        <button type="button" class="btn2" id="pk-admin-add">+ เพิ่มเคาน์เตอร์</button>
+        <button type="button" class="btn2" id="pk-admin-exit">ออกจากโหมด Admin</button>
+      </div>
+    </div>
+    <div class="in pk-admin-q"><input id="pk-admin-q" type="search" autocomplete="off" placeholder="ค้นหา · Search" enterkeyhint="search" aria-label="Search admin counters"></div>
+    <div class="pk-admin-filters" id="pk-admin-filters" role="group" aria-label="Filter counters">
+      <button type="button" class="pk-admin-chip on" data-pk-admin-filter="all">ทั้งหมด</button>
+      <button type="button" class="pk-admin-chip" data-pk-admin-filter="pinned">📌 ปักหมุด</button>
+      <button type="button" class="pk-admin-chip" data-pk-admin-filter="hidden">👁️ ซ่อนอยู่</button>
+    </div>
+    <p class="pk-admin-err" id="pk-admin-mgr-err" aria-live="polite"></p>
+    <div class="pk-admin-list" id="pk-admin-list" role="list"></div>
+    <button type="button" class="btn2" id="pk-admin-mgr-close">ปิด · Close</button>
+  </div>
+</div>
+<div class="sheet hidden pk-admin-sheet" id="pk-admin-form-sheet" role="dialog" aria-modal="true" aria-labelledby="pk-admin-form-title">
+  <div class="sheet-card">
+    <h4 id="pk-admin-form-title">เคาน์เตอร์ · Counter</h4>
+    <form class="pk-admin-form" id="pk-admin-form" onsubmit="return false">
+      <label>รหัสเคาน์เตอร์ (Code)<input id="pk-admin-f-code" type="text" autocomplete="off" required></label>
+      <label>ชื่อเคาน์เตอร์ (Name)<input id="pk-admin-f-name" type="text" autocomplete="off" required></label>
+      <p class="pk-admin-warn hidden" id="pk-admin-identity-lock">เคาน์เตอร์นี้มีประวัติกล่อง/นับสต็อก/SOH — เปลี่ยนรหัสหรือชื่อไม่ได้ (ยังปักหมุด ลำดับ และซ่อนได้)</p>
+      <p class="pk-admin-warn hidden" id="pk-admin-rename-warn">การเปลี่ยนชื่อจะมีผลกับรายการใหม่ กล่อง/ประวัติเดิมจะยังเก็บชื่อเดิมไว้</p>
+      <label class="pk-admin-check"><input id="pk-admin-f-pinned" type="checkbox"> ปักหมุดด้านบน (Pinned)</label>
+      <label>ลำดับปักหมุด (Pin order) <input id="pk-admin-f-pin-order" type="number" inputmode="numeric" placeholder="Optional"></label>
+      <label class="pk-admin-check"><input id="pk-admin-f-hidden" type="checkbox"> ซ่อนจากรายการ (Hidden)</label>
+      <p class="pk-admin-err" id="pk-admin-form-err" aria-live="polite"></p>
+      <button type="button" class="btn" id="pk-admin-form-save">บันทึก · Save</button>
+      <button type="button" class="btn2" id="pk-admin-form-cancel">ยกเลิก · Cancel</button>
+    </form>
+  </div>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="pk-snack" id="pk-snack" role="status" aria-live="polite">
   <div class="pk-snack-msg" id="pk-snack-msg"></div>
@@ -1619,18 +1703,19 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261213a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261213a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261213a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261213a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261213a"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261213a"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261213a"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261213a"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261213a"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261213a"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261213b"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261213b"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261213b"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261213b"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261213b"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261213b"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261213b"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261213b"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261213b"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261213b"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261213b"></script>
 <script>
-var APP_VER="20261213a";
+var APP_VER="20261213b";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -4217,7 +4302,7 @@ function jsonpGet(url){
 }
 function pkPackingApisKnown(apiOrAction, kind){
   var list=kind==="post"
-    ? ["newbox","savebox","appendpackops","cancelbox","deletebox","packpresence","export"]
+    ? ["newbox","savebox","appendpackops","cancelbox","deletebox","packpresence","export","adminverifypin","adminlistcounters","adminupsertcounter","admindeletecounter"]
     : ["counters","boxes","box","packtotals","export"];
   return list.indexOf(String(apiOrAction||"").trim())>=0;
 }
@@ -4827,10 +4912,17 @@ function pkRefreshCounterPickers(){
       pkRenderCtrPicker();
   }catch(e){}
 }
-function loadCounters(){
+function loadCounters(){ return pkLoadCounters(false); }
+function pkLoadCounters(force){
+  if(force) pkCountersLoadInflight=null;
   if(pkCountersLoadInflight) return pkCountersLoadInflight;
   pkCountersLoadInflight=apiGet({api:"counters"}).then(function(res){
     if(res&&res.ok&&res.counters&&res.counters.length){
+      pkExtractPinStatus(res.counters);
+      pkCounters=pkFilterHiddenCounters(res.counters);
+      pkCountersFromSupabase=true;
+      pkRefreshCounterPickers();
+    }else if(force&&res&&res.ok&&Array.isArray(res.counters)){
       pkExtractPinStatus(res.counters);
       pkCounters=pkFilterHiddenCounters(res.counters);
       pkCountersFromSupabase=true;
@@ -4840,6 +4932,308 @@ function loadCounters(){
     pkCountersLoadInflight=null;
   });
   return pkCountersLoadInflight;
+}
+/** Admin passcode: in-memory only (cleared on tab close / exit admin). Never localStorage. */
+var pkAdminPinMem=null;
+var pkAdminCounters=[];
+var pkAdminFilter="all";
+var pkAdminEditing=null;
+var pkAdminBusy=false;
+function pkPAC(){
+  return window.PackingAdminCounters||null;
+}
+function pkAdminSheet(showEl,on){
+  if(scanning&&on) pauseCam();
+  pkSheetOpen=!!on;
+  show(showEl,on);
+}
+function pkAdminCloseAll(){
+  pkAdminSheet($("pk-admin-pin-sheet"),false);
+  pkAdminSheet($("pk-admin-mgr-sheet"),false);
+  pkAdminSheet($("pk-admin-form-sheet"),false);
+  if(MODE==="pack") pkAfter();
+}
+function pkAdminErrMsg(res){
+  var PAC=pkPAC();
+  if(PAC&&PAC.adminCounterRpcErrorMessage) return PAC.adminCounterRpcErrorMessage(res)||"";
+  if(res&&res.error) return String(res.error);
+  return res&&res.ok===false?"ไม่สำเร็จ · Request failed":"";
+}
+function pkAdminClearPinInput(){
+  if($("pk-admin-pin-in")) $("pk-admin-pin-in").value="";
+}
+function pkAdminSetBusy(busy){
+  pkAdminBusy=!!busy;
+  var save=$("pk-admin-form-save");
+  if(save) save.disabled=pkAdminBusy;
+  var pinBtn=$("pk-admin-pin-submit");
+  if(pinBtn) pinBtn.disabled=pkAdminBusy;
+  var list=$("pk-admin-list");
+  if(list){
+    list.querySelectorAll(".pk-admin-hide,.pk-admin-del").forEach(function(btn){
+      if(btn.hasAttribute("data-in-use-lock")) return;
+      btn.disabled=pkAdminBusy;
+    });
+  }
+}
+function pkAdminPost(action,extra){
+  if(!pkAdminPinMem&&action!=="adminverifypin")
+    return Promise.resolve({ok:false,error:"ยังไม่ได้ยืนยันรหัส Admin"});
+  var body=Object.assign({action:action,pin:pkAdminPinMem||""},extra||{});
+  return apiPost(body);
+}
+function pkAdminAfterCounterChange(){
+  return pkLoadCounters(true);
+}
+function pkAdminOpenPin(){
+  if($("pk-admin-pin-err")) $("pk-admin-pin-err").textContent="";
+  if($("pk-admin-pin-in")) $("pk-admin-pin-in").value="";
+  pkAdminSheet($("pk-admin-pin-sheet"),true);
+  setTimeout(function(){try{$("pk-admin-pin-in").focus();}catch(e){}},50);
+}
+function pkAdminVerifyPinSubmit(){
+  var pin=($("pk-admin-pin-in")&&$("pk-admin-pin-in").value)||"";
+  var errEl=$("pk-admin-pin-err");
+  if(errEl) errEl.textContent="";
+  return apiPost({action:"adminverifypin",pin:pin}).then(function(res){
+    if(res&&res.ok){
+      pkAdminPinMem=String(pin);
+      pkAdminClearPinInput();
+      pkAdminSheet($("pk-admin-pin-sheet"),false);
+      return pkAdminOpenManager();
+    }
+    if(errEl) errEl.textContent=pkAdminErrMsg(res)||"รหัส Admin ไม่ถูกต้อง · Invalid passcode";
+  }).catch(function(){
+    if(errEl) errEl.textContent="เชื่อมต่อไม่สำเร็จ · Connection failed";
+  });
+}
+function pkAdminOpenManager(){
+  var errEl=$("pk-admin-mgr-err");
+  if(errEl) errEl.textContent="";
+  pkAdminSheet($("pk-admin-mgr-sheet"),true);
+  return pkAdminReloadList();
+}
+function pkAdminReloadList(){
+  var errEl=$("pk-admin-mgr-err");
+  if(errEl) errEl.textContent="";
+  return pkAdminPost("adminlistcounters").then(function(res){
+    if(res&&res.ok&&Array.isArray(res.counters)){
+      pkAdminCounters=res.counters;
+      pkAdminRenderList();
+      return;
+    }
+    if(errEl) errEl.textContent=pkAdminErrMsg(res)||"โหลดรายการไม่สำเร็จ";
+  }).catch(function(){
+    if(errEl) errEl.textContent="เชื่อมต่อไม่สำเร็จ · Connection failed";
+  });
+}
+function pkAdminRenderList(){
+  var host=$("pk-admin-list"); if(!host) return;
+  var PAC=pkPAC();
+  var q=($("pk-admin-q")&&$("pk-admin-q").value)||"";
+  var rows=PAC&&PAC.filterAdminCounters
+    ?PAC.filterAdminCounters(pkAdminCounters,pkAdminFilter,q)
+    :(pkAdminCounters||[]);
+  if(!rows.length){
+    host.innerHTML='<div class="pk-ctr-pick-empty">ไม่พบเคาน์เตอร์ · No counters</div>';
+    return;
+  }
+  host.innerHTML=rows.map(function(c){
+    var code=String(c.code||"").trim();
+    var name=String(c.name||"").trim();
+    var badges="";
+    if(c.pinned) badges+='<span class="pk-admin-badge">📌 #'+(c.pin_order!=null?esc(String(c.pin_order)):"—")+"</span>";
+    if(c.hidden) badges+='<span class="pk-admin-badge">ซ่อนอยู่</span>';
+    var inUse=PAC&&PAC.adminCounterInUse?PAC.adminCounterInUse(c):(Number(c.boxCount||0)+Number(c.sessionCount||0)+Number(c.sohCount||0))>0;
+    if(inUse) badges+='<span class="pk-admin-badge warn">มีประวัติ</span>';
+    var hideLbl=c.hidden?"👁️ แสดง":"👁️ ซ่อน";
+    var delDis=inUse?' disabled data-in-use-lock="1" title="ใช้ซ่อนแทนการลบ"':'';
+    var rowBusy=pkAdminBusy?' disabled':'';
+    return '<div class="pk-admin-row" role="listitem" data-id="'+esc(String(c.id))+'">'+
+      '<div class="pk-admin-row-top"><span class="pk-admin-row-code">'+esc(code||"·")+'</span><span class="pk-admin-row-name">'+esc(name)+'</span></div>'+
+      (badges?'<div class="pk-admin-badges">'+badges+"</div>":"")+
+      '<div class="pk-admin-row-actions">'+
+      '<button type="button" class="btn2 pk-admin-edit" data-id="'+esc(String(c.id))+'">✏️ แก้ไข</button>'+
+      '<button type="button" class="btn2 pk-admin-hide" data-id="'+esc(String(c.id))+'"'+rowBusy+'>'+hideLbl+'</button>'+
+      '<button type="button" class="btn2 danger pk-admin-del" data-id="'+esc(String(c.id))+'"'+delDis+rowBusy+'>🗑️ ลบ</button>'+
+      "</div></div>";
+  }).join("");
+  host.querySelectorAll(".pk-admin-edit").forEach(function(btn){
+    btn.onclick=function(){ pkAdminOpenForm(btn.getAttribute("data-id")); };
+  });
+  host.querySelectorAll(".pk-admin-hide").forEach(function(btn){
+    btn.onclick=function(){ pkAdminToggleHidden(btn.getAttribute("data-id")); };
+  });
+  host.querySelectorAll(".pk-admin-del").forEach(function(btn){
+    if(btn.disabled) return;
+    btn.onclick=function(){ pkAdminConfirmDelete(btn.getAttribute("data-id")); };
+  });
+}
+function pkAdminFind(id){
+  id=Number(id);
+  return (pkAdminCounters||[]).filter(function(c){ return Number(c.id)===id; })[0]||null;
+}
+function pkAdminOpenForm(id){
+  pkAdminEditing=id?pkAdminFind(id):null;
+  var t=$("pk-admin-form-title");
+  if(t) t.textContent=pkAdminEditing?"แก้ไขเคาน์เตอร์ · Edit":"เพิ่มเคาน์เตอร์ · Add";
+  var c=pkAdminEditing||{};
+  if($("pk-admin-f-code")) $("pk-admin-f-code").value=String(c.code||"");
+  if($("pk-admin-f-name")) $("pk-admin-f-name").value=String(c.name||"");
+  if($("pk-admin-f-pinned")) $("pk-admin-f-pinned").checked=!!c.pinned;
+  if($("pk-admin-f-pin-order")) $("pk-admin-f-pin-order").value=c.pin_order!=null?String(c.pin_order):"";
+  if($("pk-admin-f-hidden")) $("pk-admin-f-hidden").checked=!!c.hidden;
+  if($("pk-admin-form-err")) $("pk-admin-form-err").textContent="";
+  pkAdminSyncFormIdentity();
+  pkAdminSheet($("pk-admin-form-sheet"),true);
+}
+function pkAdminCounterInUseRow(c){
+  var PAC=pkPAC();
+  return !!(c&&(PAC&&PAC.adminCounterInUse?PAC.adminCounterInUse(c):(Number(c.boxCount||0)+Number(c.sessionCount||0)+Number(c.sohCount||0))>0));
+}
+function pkAdminSyncFormIdentity(){
+  var PAC=pkPAC();
+  var codeEl=$("pk-admin-f-code");
+  var nameEl=$("pk-admin-f-name");
+  var lock=$("pk-admin-identity-lock");
+  var rename=$("pk-admin-rename-warn");
+  var inUse=pkAdminCounterInUseRow(pkAdminEditing);
+  if(codeEl){
+    codeEl.readOnly=!!inUse;
+    codeEl.setAttribute("aria-readonly", inUse?"true":"false");
+  }
+  if(nameEl){
+    nameEl.readOnly=!!inUse;
+    nameEl.setAttribute("aria-readonly", inUse?"true":"false");
+  }
+  if(lock) lock.classList.toggle("hidden", !inUse);
+  if(rename){
+    var name=nameEl?String(nameEl.value||"").trim():"";
+    var orig=pkAdminEditing?String(pkAdminEditing.name||"").trim():"";
+    var showRename=!!(!inUse&&orig&&name&&name!==orig);
+    rename.classList.toggle("hidden", !showRename);
+  }
+}
+function pkAdminSaveForm(){
+  if(pkAdminBusy) return;
+  var PAC=pkPAC();
+  var errEl=$("pk-admin-form-err");
+  if(errEl) errEl.textContent="";
+  var fields={
+    code:$("pk-admin-f-code")&&$("pk-admin-f-code").value,
+    name:$("pk-admin-f-name")&&$("pk-admin-f-name").value
+  };
+  var v=PAC&&PAC.validateAdminCounterFields?PAC.validateAdminCounterFields(fields):{ok:!!(String(fields.code||"").trim()&&String(fields.name||"").trim()),code:String(fields.code||"").trim(),name:String(fields.name||"").trim()};
+  if(!v.ok){
+    if(errEl) errEl.textContent=v.error||"ข้อมูลไม่ครบ";
+    return;
+  }
+  var po=$("pk-admin-f-pin-order")&&$("pk-admin-f-pin-order").value;
+  var pinOrd=po!=null&&String(po).trim()!==""?Number(po):null;
+  if(pinOrd!=null&&!isFinite(pinOrd)) pinOrd=null;
+  var body={
+    id:pkAdminEditing?pkAdminEditing.id:null,
+    code:pkAdminCounterInUseRow(pkAdminEditing)?String(pkAdminEditing.code||"").trim():v.code,
+    name:pkAdminCounterInUseRow(pkAdminEditing)?String(pkAdminEditing.name||"").trim():v.name,
+    pinned:!!($("pk-admin-f-pinned")&&$("pk-admin-f-pinned").checked),
+    pinOrder:pinOrd,
+    hidden:!!($("pk-admin-f-hidden")&&$("pk-admin-f-hidden").checked)
+  };
+  pkAdminSetBusy(true);
+  return pkAdminPost("adminupsertcounter",body).then(function(res){
+    if(res&&res.ok){
+      pkAdminSheet($("pk-admin-form-sheet"),false);
+      return pkAdminReloadList().then(function(){ return pkAdminAfterCounterChange(); });
+    }
+    if(errEl) errEl.textContent=pkAdminErrMsg(res)||"บันทึกไม่สำเร็จ";
+  }).catch(function(){
+    if(errEl) errEl.textContent="เชื่อมต่อไม่สำเร็จ · Connection failed";
+  }).then(function(){
+    pkAdminSetBusy(false);
+  });
+}
+function pkAdminToggleHidden(id){
+  if(pkAdminBusy) return;
+  var c=pkAdminFind(id); if(!c) return;
+  pkAdminSetBusy(true);
+  return pkAdminPost("adminupsertcounter",{
+    id:c.id,code:c.code,name:c.name,pinned:!!c.pinned,pinOrder:c.pin_order!=null?c.pin_order:null,hidden:!c.hidden
+  }).then(function(res){
+    if(res&&res.ok) return pkAdminReloadList().then(function(){ return pkAdminAfterCounterChange(); });
+    var errEl=$("pk-admin-mgr-err");
+    if(errEl) errEl.textContent=pkAdminErrMsg(res)||"อัปเดตไม่สำเร็จ";
+  }).then(function(){
+    pkAdminSetBusy(false);
+  });
+}
+function pkAdminConfirmDelete(id){
+  var c=pkAdminFind(id); if(!c) return;
+  var PAC=pkPAC();
+  if(PAC&&PAC.adminCounterInUse&&PAC.adminCounterInUse(c)){
+    toast("เคาน์เตอร์มีประวัติ — แนะนำซ่อน (Hide) แทนการลบ");
+    return;
+  }
+  var body=openSheet("ลบเคาน์เตอร์ · Delete counter", String(c.name||""));
+  var msg=document.createElement("p");
+  msg.className="pk-ctr-gate-sub";
+  msg.textContent="ยืนยันการลบ? ไม่สามารถกู้คืนได้ · Confirm permanent delete";
+  body.appendChild(msg);
+  var ok=document.createElement("button");
+  ok.className="btn danger";
+  ok.textContent="ลบ · Delete";
+  ok.onclick=function(){
+    if(pkAdminBusy) return;
+    closeSheet(false);
+    pkAdminSetBusy(true);
+    pkAdminPost("admindeletecounter",{id:c.id}).then(function(res){
+      if(res&&res.ok) return pkAdminReloadList().then(function(){ return pkAdminAfterCounterChange(); });
+      if(res&&res.inUse) toast(pkAdminErrMsg(res));
+      else toast(pkAdminErrMsg(res)||"ลบไม่สำเร็จ");
+    }).then(function(){
+      pkAdminSetBusy(false);
+    });
+  };
+  var no=document.createElement("button");
+  no.className="btn2";
+  no.textContent="ยกเลิก · Cancel";
+  no.onclick=function(){ closeSheet(false); pkAfter(); };
+  body.appendChild(ok);
+  body.appendChild(no);
+}
+function pkAdminExit(){
+  pkAdminPinMem=null;
+  pkAdminCounters=[];
+  pkAdminEditing=null;
+  pkAdminSetBusy(false);
+  pkAdminClearPinInput();
+  pkAdminCloseAll();
+}
+function pkAdminEntryClick(){
+  if(pkAdminPinMem) return pkAdminOpenManager();
+  return pkAdminOpenPin();
+}
+function pkInitAdminCounterUi(){
+  if($("pk-ctr-admin-open")) $("pk-ctr-admin-open").onclick=pkAdminEntryClick;
+  if($("pk-admin-pin-cancel")) $("pk-admin-pin-cancel").onclick=function(){ pkAdminCloseAll(); };
+  if($("pk-admin-pin-submit")) $("pk-admin-pin-submit").onclick=function(){ pkAdminVerifyPinSubmit(); };
+  if($("pk-admin-pin-in")) $("pk-admin-pin-in").onkeydown=function(ev){
+    if(ev.key==="Enter"){ ev.preventDefault(); pkAdminVerifyPinSubmit(); }
+  };
+  if($("pk-admin-exit")) $("pk-admin-exit").onclick=pkAdminExit;
+  if($("pk-admin-mgr-close")) $("pk-admin-mgr-close").onclick=function(){ pkAdminSheet($("pk-admin-mgr-sheet"),false); pkAfter(); };
+  if($("pk-admin-add")) $("pk-admin-add").onclick=function(){ pkAdminOpenForm(null); };
+  if($("pk-admin-q")) $("pk-admin-q").oninput=function(){ pkAdminRenderList(); };
+  if($("pk-admin-f-name")) $("pk-admin-f-name").oninput=pkAdminSyncFormIdentity;
+  if($("pk-admin-form-save")) $("pk-admin-form-save").onclick=function(){ pkAdminSaveForm(); };
+  if($("pk-admin-form-cancel")) $("pk-admin-form-cancel").onclick=function(){ pkAdminSheet($("pk-admin-form-sheet"),false); };
+  var filt=$("pk-admin-filters");
+  if(filt) filt.querySelectorAll("[data-pk-admin-filter]").forEach(function(btn){
+    btn.onclick=function(){
+      pkAdminFilter=btn.getAttribute("data-pk-admin-filter")||"all";
+      filt.querySelectorAll(".pk-admin-chip").forEach(function(b){ b.classList.toggle("on",b===btn); });
+      pkAdminRenderList();
+    };
+  });
 }
 /** Ensure Supabase counters/pins are loaded before Import SOH / Stock Count / Packing pickers. */
 function pkEnsureCountersLoaded(){
@@ -6676,6 +7070,7 @@ function pkInitActiveCounterUi(){
     pkSyncCtrGateUi();
     if($("pk-ctr-pick-q")) setTimeout(function(){try{$("pk-ctr-pick-q").focus();}catch(e){}},40);
   };
+  pkInitAdminCounterUi();
 }
 function pkLoadFilters(){
   try{
