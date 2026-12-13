@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261212e";
+export var VERSION = "20261213a";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -2442,6 +2442,7 @@ export function stockCountModeLabel(mode) {
     .toLowerCase();
   if (m === "key") return "key qty";
   if (m === "check") return "check";
+  if (m === "reconcile") return "กระทบยอด · Recount";
   if (m === "scan" || !m) return "scan +1";
   return m;
 }
@@ -2533,7 +2534,7 @@ export function stockCountAnnotateLogLines(lines) {
           // Empty ref, or |qty| ≠ / exceeds referenced event → bulk newest-first
           cancelNewest(need, id);
         }
-      } else if (kind === "count" || !kind) {
+      } else if (kind === "count" || kind === "adjust" || !kind) {
         if (id && qty) active.push({ id: id, qty: qty });
       }
     });
@@ -2581,7 +2582,11 @@ export function stockCountAnnotateLogLines(lines) {
       isVoided: voided,
       voidedById: voided ? String(voidedById[id] || "") : "",
       editLabel: editLabel,
-      canFix: l.kind === "count" && !!id && !voided && qty !== 0,
+      canFix:
+        (l.kind === "count" || l.kind === "adjust") &&
+        !!id &&
+        !voided &&
+        qty !== 0,
     };
   });
 }
@@ -2595,8 +2600,8 @@ export function stockCountVoidMakesNetNegative(lines, event) {
   var key = stockCountLineKey(event);
   if (!key) return true;
   var net = Number(stockCountCountedMap(lines)[key]) || 0;
-  var q = Math.abs(Number(event.qty) || 0);
-  return net - q < 0;
+  var signed = Number(event.qty) || 0;
+  return net - signed < 0;
 }
 
 /** Newest-first by ts, then by original insert index (later first). */
@@ -2717,7 +2722,7 @@ export function stockCountPerEventVoid(event, meta) {
     sku: String(event.sku || "").trim(),
     barcode: String(event.barcode || "").trim(),
     desc: String(event.desc || ""),
-    qty: -Math.abs(qty),
+    qty: -qty,
     flag: String(event.flag || ""),
     location: String(event.location || meta.location || ""),
     mode: meta.mode || "key",
