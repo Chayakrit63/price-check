@@ -74,7 +74,7 @@ begin
     return 'invalid';
   end if;
 
-  if extensions.crypt(v_pin, v_hash) <> v_hash then
+  if extensions.crypt(v_pin, v_hash) is distinct from v_hash then
     perform pg_catalog.pg_sleep(0.35);
     return 'invalid';
   end if;
@@ -84,6 +84,62 @@ end;
 $function$;
 
 revoke all on function public._verify_admin_pin(text) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Shared counter usage predicates (old identity: code + name)
+-- ---------------------------------------------------------------------------
+
+create or replace function public._admin_counter_box_count(p_code text, p_name text)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select count(*)::integer
+    from public.boxes b
+   where lower(btrim(b.from_counter)) = lower(btrim(coalesce(p_name, '')))
+      or lower(btrim(b.ship_to)) = lower(btrim(coalesce(p_name, '')))
+      or (
+        btrim(coalesce(p_code, '')) <> ''
+        and (
+          lower(btrim(b.from_counter)) = lower(btrim(p_code))
+          or lower(btrim(b.ship_to)) = lower(btrim(p_code))
+        )
+      );
+$function$;
+
+create or replace function public._admin_counter_session_count(p_code text, p_name text)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select count(*)::integer
+    from public.count_sessions cs
+   where lower(btrim(cs.counter_name)) = lower(btrim(coalesce(p_name, '')))
+      or (
+        btrim(coalesce(p_code, '')) <> ''
+        and lower(btrim(cs.counter_code)) = lower(btrim(p_code))
+      );
+$function$;
+
+create or replace function public._admin_counter_soh_count(p_name text)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select count(*)::integer
+    from public.pos_soh_counters ps
+   where ps.counter_key = lower(btrim(coalesce(p_name, '')));
+$function$;
+
+revoke all on function public._admin_counter_box_count(text, text) from public, anon, authenticated;
+revoke all on function public._admin_counter_session_count(text, text) from public, anon, authenticated;
+revoke all on function public._admin_counter_soh_count(text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Admin RPCs (execute: anon + authenticated; PIN in RPC args only)
@@ -137,26 +193,9 @@ begin
         'pin_order', c.pin_order,
         'hidden', coalesce(c.hidden, false),
         'updated_at', c.updated_at,
-        'boxCount', (
-          select count(*)::integer
-            from public.boxes b
-           where lower(btrim(b.from_counter)) = lower(btrim(c.name))
-              or lower(btrim(b.ship_to)) = lower(btrim(c.name))
-        ),
-        'sessionCount', (
-          select count(*)::integer
-            from public.count_sessions cs
-           where lower(btrim(cs.counter_name)) = lower(btrim(c.name))
-              or (
-                btrim(coalesce(c.code, '')) <> ''
-                and lower(btrim(cs.counter_code)) = lower(btrim(c.code))
-              )
-        ),
-        'sohCount', (
-          select count(*)::integer
-            from public.pos_soh_counters ps
-           where ps.counter_key = lower(btrim(c.name))
-        )
+        'boxCount', public._admin_counter_box_count(c.code, c.name),
+        'sessionCount', public._admin_counter_session_count(c.code, c.name),
+        'sohCount', public._admin_counter_soh_count(c.name)
       )
       order by coalesce(c.pinned, false) desc,
                coalesce(c.pin_order, 999999),
@@ -190,8 +229,12 @@ declare
   v_code text := btrim(coalesce(p_code, ''));
   v_name text := btrim(coalesce(p_name, ''));
   v_row public.counters%rowtype;
+  v_old public.counters%rowtype;
   v_seq text;
   v_new_id bigint;
+  v_box integer;
+  v_sess integer;
+  v_soh integer;
 begin
   if v_st = 'not_configured' then
     return jsonb_build_object('ok', false, 'error', 'Admin passcode not configured');
@@ -202,6 +245,30 @@ begin
 
   if v_name = '' or v_code = '' then
     return jsonb_build_object('ok', false, 'error', 'ต้องระบุรหัสและชื่อเคาน์เตอร์ · Code and name required');
+  end if;
+
+  lock table public.counters in exclusive mode;
+
+  if p_id is not null then
+    select * into v_old from public.counters c where c.id = p_id;
+    if not found then
+      return jsonb_build_object('ok', false, 'error', 'Counter not found');
+    end if;
+
+    if lower(btrim(coalesce(v_old.code, ''))) <> lower(v_code)
+       or lower(btrim(coalesce(v_old.name, ''))) <> lower(v_name) then
+      v_box := public._admin_counter_box_count(v_old.code, v_old.name);
+      v_sess := public._admin_counter_session_count(v_old.code, v_old.name);
+      v_soh := public._admin_counter_soh_count(v_old.name);
+      if v_box + v_sess + v_soh > 0 then
+        return jsonb_build_object(
+          'ok', false,
+          'inUse', true,
+          'error',
+          'เคาน์เตอร์นี้มีประวัติกล่อง/นับสต็อก/SOH อยู่ จึงเปลี่ยนรหัสหรือชื่อไม่ได้ (ยังปักหมุด ลำดับ หรือซ่อนได้)'
+        );
+      end if;
+    end if;
   end if;
 
   if exists (
@@ -228,7 +295,6 @@ begin
       )
       returning * into v_row;
     else
-      lock table public.counters in exclusive mode;
       select coalesce(max(c.id), 0) + 1 into v_new_id from public.counters c;
       insert into public.counters (id, code, name, pinned, pin_order, hidden, updated_at)
       values (
@@ -252,10 +318,6 @@ begin
            updated_at = pg_catalog.now()
      where c.id = p_id
      returning * into v_row;
-
-    if not found then
-      return jsonb_build_object('ok', false, 'error', 'Counter not found');
-    end if;
   end if;
 
   return jsonb_build_object(
@@ -298,27 +360,11 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Counter not found');
   end if;
 
-  select count(*)::integer
-    into v_box
-    from public.boxes b
-   where lower(btrim(b.from_counter)) = lower(btrim(v_row.name))
-      or lower(btrim(b.ship_to)) = lower(btrim(v_row.name));
+  v_box := public._admin_counter_box_count(v_row.code, v_row.name);
+  v_sess := public._admin_counter_session_count(v_row.code, v_row.name);
+  v_soh := public._admin_counter_soh_count(v_row.name);
 
-  select count(*)::integer
-    into v_sess
-    from public.count_sessions cs
-   where lower(btrim(cs.counter_name)) = lower(btrim(v_row.name))
-      or (
-        btrim(coalesce(v_row.code, '')) <> ''
-        and lower(btrim(cs.counter_code)) = lower(btrim(v_row.code))
-      );
-
-  select count(*)::integer
-    into v_soh
-    from public.pos_soh_counters ps
-   where ps.counter_key = lower(btrim(v_row.name));
-
-  if v_box > 0 or v_sess > 0 or v_soh > 0 then
+  if v_box + v_sess + v_soh > 0 then
     return jsonb_build_object(
       'ok', false,
       'inUse', true,

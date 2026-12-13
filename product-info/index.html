@@ -1567,6 +1567,7 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
     <form class="pk-admin-form" id="pk-admin-form" onsubmit="return false">
       <label>รหัสเคาน์เตอร์ (Code)<input id="pk-admin-f-code" type="text" autocomplete="off" required></label>
       <label>ชื่อเคาน์เตอร์ (Name)<input id="pk-admin-f-name" type="text" autocomplete="off" required></label>
+      <p class="pk-admin-warn hidden" id="pk-admin-identity-lock">เคาน์เตอร์นี้มีประวัติกล่อง/นับสต็อก/SOH — เปลี่ยนรหัสหรือชื่อไม่ได้ (ยังปักหมุด ลำดับ และซ่อนได้)</p>
       <p class="pk-admin-warn hidden" id="pk-admin-rename-warn">การเปลี่ยนชื่อจะมีผลกับรายการใหม่ กล่อง/ประวัติเดิมจะยังเก็บชื่อเดิมไว้</p>
       <label class="pk-admin-check"><input id="pk-admin-f-pinned" type="checkbox"> ปักหมุดด้านบน (Pinned)</label>
       <label>ลำดับปักหมุด (Pin order) <input id="pk-admin-f-pin-order" type="number" inputmode="numeric" placeholder="Optional"></label>
@@ -4937,6 +4938,7 @@ var pkAdminPinMem=null;
 var pkAdminCounters=[];
 var pkAdminFilter="all";
 var pkAdminEditing=null;
+var pkAdminBusy=false;
 function pkPAC(){
   return window.PackingAdminCounters||null;
 }
@@ -4956,6 +4958,23 @@ function pkAdminErrMsg(res){
   if(PAC&&PAC.adminCounterRpcErrorMessage) return PAC.adminCounterRpcErrorMessage(res)||"";
   if(res&&res.error) return String(res.error);
   return res&&res.ok===false?"ไม่สำเร็จ · Request failed":"";
+}
+function pkAdminClearPinInput(){
+  if($("pk-admin-pin-in")) $("pk-admin-pin-in").value="";
+}
+function pkAdminSetBusy(busy){
+  pkAdminBusy=!!busy;
+  var save=$("pk-admin-form-save");
+  if(save) save.disabled=pkAdminBusy;
+  var pinBtn=$("pk-admin-pin-submit");
+  if(pinBtn) pinBtn.disabled=pkAdminBusy;
+  var list=$("pk-admin-list");
+  if(list){
+    list.querySelectorAll(".pk-admin-hide,.pk-admin-del").forEach(function(btn){
+      if(btn.hasAttribute("data-in-use-lock")) return;
+      btn.disabled=pkAdminBusy;
+    });
+  }
 }
 function pkAdminPost(action,extra){
   if(!pkAdminPinMem&&action!=="adminverifypin")
@@ -4979,6 +4998,7 @@ function pkAdminVerifyPinSubmit(){
   return apiPost({action:"adminverifypin",pin:pin}).then(function(res){
     if(res&&res.ok){
       pkAdminPinMem=String(pin);
+      pkAdminClearPinInput();
       pkAdminSheet($("pk-admin-pin-sheet"),false);
       return pkAdminOpenManager();
     }
@@ -5027,14 +5047,15 @@ function pkAdminRenderList(){
     var inUse=PAC&&PAC.adminCounterInUse?PAC.adminCounterInUse(c):(Number(c.boxCount||0)+Number(c.sessionCount||0)+Number(c.sohCount||0))>0;
     if(inUse) badges+='<span class="pk-admin-badge warn">มีประวัติ</span>';
     var hideLbl=c.hidden?"👁️ แสดง":"👁️ ซ่อน";
-    var delDis=inUse?' disabled title="ใช้ซ่อนแทนการลบ"':'';
+    var delDis=inUse?' disabled data-in-use-lock="1" title="ใช้ซ่อนแทนการลบ"':'';
+    var rowBusy=pkAdminBusy?' disabled':'';
     return '<div class="pk-admin-row" role="listitem" data-id="'+esc(String(c.id))+'">'+
       '<div class="pk-admin-row-top"><span class="pk-admin-row-code">'+esc(code||"·")+'</span><span class="pk-admin-row-name">'+esc(name)+'</span></div>'+
       (badges?'<div class="pk-admin-badges">'+badges+"</div>":"")+
       '<div class="pk-admin-row-actions">'+
       '<button type="button" class="btn2 pk-admin-edit" data-id="'+esc(String(c.id))+'">✏️ แก้ไข</button>'+
-      '<button type="button" class="btn2 pk-admin-hide" data-id="'+esc(String(c.id))+'">'+hideLbl+'</button>'+
-      '<button type="button" class="btn2 danger pk-admin-del" data-id="'+esc(String(c.id))+'"'+delDis+'>🗑️ ลบ</button>'+
+      '<button type="button" class="btn2 pk-admin-hide" data-id="'+esc(String(c.id))+'"'+rowBusy+'>'+hideLbl+'</button>'+
+      '<button type="button" class="btn2 danger pk-admin-del" data-id="'+esc(String(c.id))+'"'+delDis+rowBusy+'>🗑️ ลบ</button>'+
       "</div></div>";
   }).join("");
   host.querySelectorAll(".pk-admin-edit").forEach(function(btn){
@@ -5063,20 +5084,38 @@ function pkAdminOpenForm(id){
   if($("pk-admin-f-pin-order")) $("pk-admin-f-pin-order").value=c.pin_order!=null?String(c.pin_order):"";
   if($("pk-admin-f-hidden")) $("pk-admin-f-hidden").checked=!!c.hidden;
   if($("pk-admin-form-err")) $("pk-admin-form-err").textContent="";
-  pkAdminSyncRenameWarn();
+  pkAdminSyncFormIdentity();
   pkAdminSheet($("pk-admin-form-sheet"),true);
 }
-function pkAdminSyncRenameWarn(){
-  var w=$("pk-admin-rename-warn"); if(!w) return;
+function pkAdminCounterInUseRow(c){
   var PAC=pkPAC();
+  return !!(c&&(PAC&&PAC.adminCounterInUse?PAC.adminCounterInUse(c):(Number(c.boxCount||0)+Number(c.sessionCount||0)+Number(c.sohCount||0))>0));
+}
+function pkAdminSyncFormIdentity(){
+  var PAC=pkPAC();
+  var codeEl=$("pk-admin-f-code");
   var nameEl=$("pk-admin-f-name");
-  var name=nameEl?String(nameEl.value||"").trim():"";
-  var orig=pkAdminEditing?String(pkAdminEditing.name||"").trim():"";
-  var inUse=pkAdminEditing&&(PAC&&PAC.adminCounterInUse?PAC.adminCounterInUse(pkAdminEditing):false);
-  var show=!!(inUse&&orig&&name&&name!==orig);
-  w.classList.toggle("hidden",!show);
+  var lock=$("pk-admin-identity-lock");
+  var rename=$("pk-admin-rename-warn");
+  var inUse=pkAdminCounterInUseRow(pkAdminEditing);
+  if(codeEl){
+    codeEl.readOnly=!!inUse;
+    codeEl.setAttribute("aria-readonly", inUse?"true":"false");
+  }
+  if(nameEl){
+    nameEl.readOnly=!!inUse;
+    nameEl.setAttribute("aria-readonly", inUse?"true":"false");
+  }
+  if(lock) lock.classList.toggle("hidden", !inUse);
+  if(rename){
+    var name=nameEl?String(nameEl.value||"").trim():"";
+    var orig=pkAdminEditing?String(pkAdminEditing.name||"").trim():"";
+    var showRename=!!(!inUse&&orig&&name&&name!==orig);
+    rename.classList.toggle("hidden", !showRename);
+  }
 }
 function pkAdminSaveForm(){
+  if(pkAdminBusy) return;
   var PAC=pkPAC();
   var errEl=$("pk-admin-form-err");
   if(errEl) errEl.textContent="";
@@ -5094,12 +5133,13 @@ function pkAdminSaveForm(){
   if(pinOrd!=null&&!isFinite(pinOrd)) pinOrd=null;
   var body={
     id:pkAdminEditing?pkAdminEditing.id:null,
-    code:v.code,
-    name:v.name,
+    code:pkAdminCounterInUseRow(pkAdminEditing)?String(pkAdminEditing.code||"").trim():v.code,
+    name:pkAdminCounterInUseRow(pkAdminEditing)?String(pkAdminEditing.name||"").trim():v.name,
     pinned:!!($("pk-admin-f-pinned")&&$("pk-admin-f-pinned").checked),
     pinOrder:pinOrd,
     hidden:!!($("pk-admin-f-hidden")&&$("pk-admin-f-hidden").checked)
   };
+  pkAdminSetBusy(true);
   return pkAdminPost("adminupsertcounter",body).then(function(res){
     if(res&&res.ok){
       pkAdminSheet($("pk-admin-form-sheet"),false);
@@ -5108,16 +5148,22 @@ function pkAdminSaveForm(){
     if(errEl) errEl.textContent=pkAdminErrMsg(res)||"บันทึกไม่สำเร็จ";
   }).catch(function(){
     if(errEl) errEl.textContent="เชื่อมต่อไม่สำเร็จ · Connection failed";
+  }).then(function(){
+    pkAdminSetBusy(false);
   });
 }
 function pkAdminToggleHidden(id){
+  if(pkAdminBusy) return;
   var c=pkAdminFind(id); if(!c) return;
+  pkAdminSetBusy(true);
   return pkAdminPost("adminupsertcounter",{
     id:c.id,code:c.code,name:c.name,pinned:!!c.pinned,pinOrder:c.pin_order!=null?c.pin_order:null,hidden:!c.hidden
   }).then(function(res){
     if(res&&res.ok) return pkAdminReloadList().then(function(){ return pkAdminAfterCounterChange(); });
     var errEl=$("pk-admin-mgr-err");
     if(errEl) errEl.textContent=pkAdminErrMsg(res)||"อัปเดตไม่สำเร็จ";
+  }).then(function(){
+    pkAdminSetBusy(false);
   });
 }
 function pkAdminConfirmDelete(id){
@@ -5127,7 +5173,7 @@ function pkAdminConfirmDelete(id){
     toast("เคาน์เตอร์มีประวัติ — แนะนำซ่อน (Hide) แทนการลบ");
     return;
   }
-  var body=openSheet("ลบเคาน์เตอร์ · Delete counter", esc(String(c.name||"")));
+  var body=openSheet("ลบเคาน์เตอร์ · Delete counter", String(c.name||""));
   var msg=document.createElement("p");
   msg.className="pk-ctr-gate-sub";
   msg.textContent="ยืนยันการลบ? ไม่สามารถกู้คืนได้ · Confirm permanent delete";
@@ -5136,11 +5182,15 @@ function pkAdminConfirmDelete(id){
   ok.className="btn danger";
   ok.textContent="ลบ · Delete";
   ok.onclick=function(){
+    if(pkAdminBusy) return;
     closeSheet(false);
+    pkAdminSetBusy(true);
     pkAdminPost("admindeletecounter",{id:c.id}).then(function(res){
       if(res&&res.ok) return pkAdminReloadList().then(function(){ return pkAdminAfterCounterChange(); });
       if(res&&res.inUse) toast(pkAdminErrMsg(res));
       else toast(pkAdminErrMsg(res)||"ลบไม่สำเร็จ");
+    }).then(function(){
+      pkAdminSetBusy(false);
     });
   };
   var no=document.createElement("button");
@@ -5154,6 +5204,8 @@ function pkAdminExit(){
   pkAdminPinMem=null;
   pkAdminCounters=[];
   pkAdminEditing=null;
+  pkAdminSetBusy(false);
+  pkAdminClearPinInput();
   pkAdminCloseAll();
 }
 function pkAdminEntryClick(){
@@ -5171,7 +5223,7 @@ function pkInitAdminCounterUi(){
   if($("pk-admin-mgr-close")) $("pk-admin-mgr-close").onclick=function(){ pkAdminSheet($("pk-admin-mgr-sheet"),false); pkAfter(); };
   if($("pk-admin-add")) $("pk-admin-add").onclick=function(){ pkAdminOpenForm(null); };
   if($("pk-admin-q")) $("pk-admin-q").oninput=function(){ pkAdminRenderList(); };
-  if($("pk-admin-f-name")) $("pk-admin-f-name").oninput=pkAdminSyncRenameWarn;
+  if($("pk-admin-f-name")) $("pk-admin-f-name").oninput=pkAdminSyncFormIdentity;
   if($("pk-admin-form-save")) $("pk-admin-form-save").onclick=function(){ pkAdminSaveForm(); };
   if($("pk-admin-form-cancel")) $("pk-admin-form-cancel").onclick=function(){ pkAdminSheet($("pk-admin-form-sheet"),false); };
   var filt=$("pk-admin-filters");

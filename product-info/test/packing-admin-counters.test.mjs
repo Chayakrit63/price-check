@@ -115,14 +115,34 @@ test("packingPostToRpc admin counter mappings", () => {
 
 test("admin counters migration sanity", () => {
   assert.match(MIGRATION, /create table if not exists public\.app_admin_secrets/);
+  assert.match(MIGRATION, /alter table public\.app_admin_secrets enable row level security/);
   assert.match(
     MIGRATION,
     /revoke all on table public\.app_admin_secrets from public, anon, authenticated/
   );
+  assert.match(
+    MIGRATION,
+    /revoke all on function public\.set_admin_pin\(text\) from public, anon, authenticated/
+  );
+  assert.match(
+    MIGRATION,
+    /revoke all on function public\._verify_admin_pin\(text\) from public, anon, authenticated/
+  );
   assert.match(MIGRATION, /security definer/i);
   assert.match(MIGRATION, /set search_path = ''/);
   assert.match(MIGRATION, /function public\._verify_admin_pin/);
-  assert.match(MIGRATION, /extensions\.crypt/);
+  assert.match(MIGRATION, /extensions\.crypt\(v_pin, v_hash\) is distinct from v_hash/i);
+  assert.match(MIGRATION, /function public\._admin_counter_box_count/);
+  assert.match(
+    MIGRATION,
+    /lower\(btrim\(b\.from_counter\)\) = lower\(btrim\(p_code\)\)/
+  );
+  assert.match(MIGRATION, /lock table public\.counters in exclusive mode/i);
+  assert.match(MIGRATION, /v_old\.code, v_old\.name/);
+  assert.match(
+    MIGRATION,
+    /เปลี่ยนรหัสหรือชื่อไม่ได้ \(ยังปักหมุด ลำดับ หรือซ่อนได้\)/
+  );
   assert.match(MIGRATION, /function public\.admin_delete_counter/);
   assert.match(MIGRATION, /public\.boxes/);
   assert.match(MIGRATION, /public\.count_sessions/);
@@ -139,6 +159,10 @@ test("index.html wires admin UI (no PIN in localStorage)", () => {
   assert.match(HTML, /pkAdminPinMem=null/);
   assert.match(HTML, /action:"adminverifypin"/);
   assert.match(HTML, /pkLoadCounters\(true\)/);
+  assert.match(HTML, /pkAdminBusy/);
+  assert.match(HTML, /pk-admin-identity-lock/);
+  assert.match(HTML, /pkAdminClearPinInput/);
+  assert.match(HTML, /openSheet\("ลบเคาน์เตอร์ · Delete counter", String\(c\.name/);
   assert.match(HTML, /lib\/packing-admin-counters\.mjs\?v=20261213b/);
   assert.doesNotMatch(HTML, /localStorage\.(setItem|getItem)\([^)]*pkAdminPin/i);
   assert.doesNotMatch(HTML, /sessionStorage\.(setItem|getItem)\([^)]*[Aa]dminPin/i);
