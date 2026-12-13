@@ -11,7 +11,16 @@ export var STOCK_COUNT_RECOUNT_DEBOUNCE_MS = 600;
  * Net counted qty shown in UI (committed + pending debounced delta).
  */
 export function stockCountRecountEffectiveQty(counted, pendingDelta) {
-  return (Number(counted) || 0) + (Number(pendingDelta) || 0);
+  var v = (Number(counted) || 0) + (Number(pendingDelta) || 0);
+  return v < 0 ? 0 : v;
+}
+
+/** Same key as stockCountLineKey (sku → scanned → barcode). */
+export function stockCountRecountLineKey(row) {
+  row = row || {};
+  return String(row.sku || row.scanned || row.barcode || "")
+    .trim()
+    .toUpperCase();
 }
 
 /**
@@ -67,7 +76,7 @@ export function stockCountRecountPosMatchDelta(pos, counted) {
  * Delta from typed target physical count.
  */
 export function stockCountRecountTargetDelta(counted, target) {
-  if (target == null || target === "") return null;
+  if (target == null || String(target).trim() === "") return null;
   var t = Number(target);
   if (!isFinite(t) || t < 0) return null;
   var c = Number(counted) || 0;
@@ -81,7 +90,7 @@ export function stockCountRecountTargetDelta(counted, target) {
  */
 export function stockCountRecountFormatLocation(note) {
   var n = String(note == null ? "" : note).trim();
-  if (!n) return "Recount";
+  if (!n || n.toLowerCase() === "recount") return "Recount";
   return "Recount · " + n;
 }
 
@@ -128,6 +137,7 @@ var ScRecount = {
   VERSION: VERSION,
   STOCK_COUNT_RECOUNT_DEBOUNCE_MS: STOCK_COUNT_RECOUNT_DEBOUNCE_MS,
   stockCountRecountEffectiveQty: stockCountRecountEffectiveQty,
+  stockCountRecountLineKey: stockCountRecountLineKey,
   stockCountRecountClampDelta: stockCountRecountClampDelta,
   stockCountRecountApplyStep: stockCountRecountApplyStep,
   stockCountRecountMergePending: stockCountRecountMergePending,

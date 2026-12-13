@@ -2600,8 +2600,8 @@ export function stockCountVoidMakesNetNegative(lines, event) {
   var key = stockCountLineKey(event);
   if (!key) return true;
   var net = Number(stockCountCountedMap(lines)[key]) || 0;
-  var q = Math.abs(Number(event.qty) || 0);
-  return net - q < 0;
+  var signed = Number(event.qty) || 0;
+  return net - signed < 0;
 }
 
 /** Newest-first by ts, then by original insert index (later first). */
@@ -2722,7 +2722,7 @@ export function stockCountPerEventVoid(event, meta) {
     sku: String(event.sku || "").trim(),
     barcode: String(event.barcode || "").trim(),
     desc: String(event.desc || ""),
-    qty: -Math.abs(qty),
+    qty: -qty,
     flag: String(event.flag || ""),
     location: String(event.location || meta.location || ""),
     mode: meta.mode || "key",
