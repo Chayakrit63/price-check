@@ -1,7 +1,7 @@
 /**
  * USB keyboard-wedge scan helpers (pure). Bump VERSION with APP_VER.
  */
-export var VERSION = "20261214e";
+export var VERSION = "20261214f";
 
 /** Max ms between digit keys to treat as one wedge burst. */
 export var SC_WEDGE_BURST_GAP_MS = 80;
@@ -11,6 +11,21 @@ export var SC_WEDGE_BURST_MIN_LEN = 4;
 
 /** Max ms from first digit to Enter for document-level wedge capture. */
 export var SC_WEDGE_BURST_MAX_MS = 500;
+
+/** Ms after a lone batch-picker digit with no following key → human pick. */
+export var SC_BATCH_PICKER_HUMAN_GAP_MS = 140;
+
+/** Fast keys in batch picker before we treat input as a wedge scan. */
+export var SC_BATCH_PICKER_BURST_MIN = 3;
+
+/** Stock Count #q Enter debounce lock (packing uses the same value). */
+export var SC_ENTER_LOCK_MS = 120;
+
+/** Key-qty mode: hard max quantity. */
+export var SC_QTY_MAX = 99999;
+
+/** Key-qty mode: reject more than this many digits without confirm path in UI. */
+export var SC_QTY_MAX_DIGITS = 5;
 
 /**
  * Fine-pointer / desktop preference for auto-focus (#q wedge).
@@ -43,6 +58,11 @@ export function isWedgeDigitKey(key) {
   return /^[0-9]$/.test(String(key || ""));
 }
 
+/** Barcode / SKU characters allowed in document-level wedge bursts. */
+export function isWedgeBarcodeCharKey(key) {
+  return /^[A-Za-z0-9-]$/.test(String(key || ""));
+}
+
 /**
  * @returns {{chars:string,t0:number,last:number}}
  */
@@ -60,12 +80,25 @@ export function scWedgeBurstPushDigit(state, digit, nowMs) {
   state = state || scWedgeBurstInitial();
   digit = String(digit || "");
   if (!isWedgeDigitKey(digit)) return state;
+  return scWedgeBurstPushChar(state, digit, nowMs);
+}
+
+/**
+ * Update burst buffer on a scanner character; resets if gap too large.
+ * @param {{chars:string,t0:number,last:number}} state
+ * @param {string} ch
+ * @param {number} nowMs
+ */
+export function scWedgeBurstPushChar(state, ch, nowMs) {
+  state = state || scWedgeBurstInitial();
+  ch = String(ch || "");
+  if (!isWedgeBarcodeCharKey(ch)) return state;
   var now = Number(nowMs) || 0;
   if (!state.chars || now - state.last > SC_WEDGE_BURST_GAP_MS) {
-    state.chars = digit;
+    state.chars = ch;
     state.t0 = now;
   } else {
-    state.chars += digit;
+    state.chars += ch;
   }
   state.last = now;
   return state;
@@ -96,6 +129,171 @@ export function scWedgeBurstReset(state) {
   return state;
 }
 
+/**
+ * Enter or Tab after a fast wedge burst (for #q / document wedge).
+ * @param {{chars:string,t0:number,last:number}} state
+ * @param {string} key Enter|Tab
+ * @param {number} nowMs
+ */
+export function scWedgeTerminatorCommit(state, key, nowMs) {
+  key = String(key || "");
+  if (key !== "Enter" && key !== "Tab") {
+    return { commit: false, text: "", slowTab: false };
+  }
+  var text = scWedgeBurstCommitText(state, nowMs);
+  if (!text) {
+    return { commit: false, text: "", slowTab: key === "Tab" };
+  }
+  return { commit: true, text: text, slowTab: false };
+}
+
+/** Whether inter-key gaps in timestamped events are all within wedge burst gap. */
+export function scWedgeKeyEventsAllFast(events) {
+  var ev = events || [];
+  if (ev.length < 2) return true;
+  for (var i = 1; i < ev.length; i++) {
+    if (ev[i].t - ev[i - 1].t > SC_WEDGE_BURST_GAP_MS) return false;
+  }
+  return true;
+}
+
+/**
+ * Scanner-style burst in a list of {key,t} events.
+ * @param {{key:string,t:number}[]} events
+ * @param {boolean} [withTerminator] true when last event is Enter/Tab
+ */
+export function scWedgeKeyEventsIsScannerBurst(events, withTerminator) {
+  events = events || [];
+  var printables = events.filter(function (e) {
+    var k = String(e.key || "");
+    return k.length === 1;
+  });
+  if (printables.length < 2) return false;
+  if (!scWedgeKeyEventsAllFast(events)) return false;
+  if (withTerminator) return printables.length >= 2;
+  return printables.length >= SC_BATCH_PICKER_BURST_MIN;
+}
+
+/** @returns {{events:{key:string,t:number}[]}} */
+export function batchPickerBufInitial() {
+  return { events: [] };
+}
+
+export function batchPickerResetBuf(state) {
+  state = state || batchPickerBufInitial();
+  state.events = [];
+  return state;
+}
+
+export function batchPickerShouldSwallowKey(key) {
+  key = String(key || "");
+  if (key === "Enter" || key === "Tab") return true;
+  return key.length === 1;
+}
+
+export function batchPickerPushKey(state, key, nowMs) {
+  state = state || batchPickerBufInitial();
+  key = String(key || "");
+  if (!batchPickerShouldSwallowKey(key)) return state;
+  state.events = (state.events || []).slice();
+  state.events.push({ key: key, t: Number(nowMs) || 0 });
+  return state;
+}
+
+/**
+ * Immediate reaction to a batch-picker key (burst reject / clear on Enter).
+ * Human digit pick is finalized via batchPickerHumanPickAfterGap.
+ * @param {{events:{key:string,t:number}[]}} state
+ * @returns {{state:object,rejectBurst:boolean}}
+ */
+export function batchPickerEvaluateKey(state, key, nowMs) {
+  state = batchPickerPushKey(state, key, nowMs);
+  if (key === "Enter" || key === "Tab") {
+    var burstEnd = scWedgeKeyEventsIsScannerBurst(state.events, true);
+    return { state: batchPickerResetBuf(state), rejectBurst: burstEnd };
+  }
+  if (scWedgeKeyEventsIsScannerBurst(state.events, false)) {
+    return { state: batchPickerResetBuf(state), rejectBurst: true };
+  }
+  return { state: state, rejectBurst: false };
+}
+
+/**
+ * After SC_BATCH_PICKER_HUMAN_GAP_MS with no new keys, commit a lone 1–9 digit.
+ * @param {string[]} batches
+ */
+export function batchPickerHumanPickAfterGap(state, nowMs, batches) {
+  state = state || batchPickerBufInitial();
+  var ev = state.events || [];
+  if (ev.length !== 1) return { state: batchPickerResetBuf(state), batch: null };
+  var e = ev[0];
+  if (Number(nowMs) - e.t < SC_BATCH_PICKER_HUMAN_GAP_MS) {
+    return { state: state, batch: null };
+  }
+  if (!/^[1-9]$/.test(e.key)) return { state: batchPickerResetBuf(state), batch: null };
+  var d = Number(e.key);
+  var list = batches || [];
+  if (d < 1 || d > list.length) return { state: batchPickerResetBuf(state), batch: null };
+  return { state: batchPickerResetBuf(state), batch: list[d - 1] };
+}
+
+/**
+ * Count tab: block wedge / #q while a sheet is open.
+ */
+export function scCountSheetShouldBlockScan(mode, scView, sheetOpen) {
+  if (String(mode || "") !== "count") return false;
+  if (String(scView || "") !== "work") return false;
+  return !!sheetOpen;
+}
+
+/**
+ * #q Enter lock — queue a full code instead of dropping Enter and leaving digits in the field.
+ */
+export function scEnterLockHandleEnter(nowMs, lockUntil, fieldValue) {
+  var now = Number(nowMs) || 0;
+  var until = Number(lockUntil) || 0;
+  if (now < until) {
+    var v = String(fieldValue || "").trim();
+    return { proceed: false, enqueue: v || null, nextLockUntil: until };
+  }
+  return { proceed: true, enqueue: null, nextLockUntil: now + SC_ENTER_LOCK_MS };
+}
+
+/**
+ * @param {{chars:string,t0:number,last:number}} burstState
+ */
+export function scQtyFieldWedgeBurstReject(burstState, nowMs) {
+  burstState = burstState || scWedgeBurstInitial();
+  var now = Number(nowMs) || 0;
+  if (burstState.chars && burstState.chars.length >= SC_WEDGE_BURST_MIN_LEN) {
+    var committed = scWedgeBurstCommitText(burstState, now);
+    if (committed) return { reject: true };
+  }
+  if (burstState.chars && burstState.chars.length >= SC_BATCH_PICKER_BURST_MIN) {
+    if (now - burstState.t0 <= SC_WEDGE_BURST_MAX_MS && scWedgeKeyEventsAllFastFromBurst(burstState)) {
+      return { reject: true };
+    }
+  }
+  return { reject: false };
+}
+
+function scWedgeKeyEventsAllFastFromBurst(state) {
+  if (!state.chars || state.chars.length < 2) return true;
+  var span = state.last - state.t0;
+  var avg = span / (state.chars.length - 1);
+  return avg <= SC_WEDGE_BURST_GAP_MS;
+}
+
+/** @param {unknown} raw field value */
+export function scQtyCommitValidate(raw) {
+  var s = String(raw == null ? "" : raw).trim();
+  var n = Number(s);
+  if (!isFinite(n) || n === 0) return { ok: false, code: "zero" };
+  var digits = String(Math.abs(Math.round(n)));
+  if (n > SC_QTY_MAX || digits.length > SC_QTY_MAX_DIGITS) return { ok: false, code: "max" };
+  return { ok: true, qty: n };
+}
+
 /** Document-level burst commits use manual scan semantics (no scIsDup / scScanLock camera path). */
 export var SC_WEDGE_BURST_SCAN_MANUAL = true;
 
@@ -121,13 +319,33 @@ var ScScanWedge = {
   SC_WEDGE_BURST_GAP_MS: SC_WEDGE_BURST_GAP_MS,
   SC_WEDGE_BURST_MIN_LEN: SC_WEDGE_BURST_MIN_LEN,
   SC_WEDGE_BURST_MAX_MS: SC_WEDGE_BURST_MAX_MS,
+  SC_BATCH_PICKER_HUMAN_GAP_MS: SC_BATCH_PICKER_HUMAN_GAP_MS,
+  SC_BATCH_PICKER_BURST_MIN: SC_BATCH_PICKER_BURST_MIN,
+  SC_ENTER_LOCK_MS: SC_ENTER_LOCK_MS,
+  SC_QTY_MAX: SC_QTY_MAX,
+  SC_QTY_MAX_DIGITS: SC_QTY_MAX_DIGITS,
   keepScanFocusPreferred: keepScanFocusPreferred,
   isEditableFocused: isEditableFocused,
   isWedgeDigitKey: isWedgeDigitKey,
+  isWedgeBarcodeCharKey: isWedgeBarcodeCharKey,
   scWedgeBurstInitial: scWedgeBurstInitial,
   scWedgeBurstPushDigit: scWedgeBurstPushDigit,
+  scWedgeBurstPushChar: scWedgeBurstPushChar,
   scWedgeBurstCommitText: scWedgeBurstCommitText,
   scWedgeBurstReset: scWedgeBurstReset,
+  scWedgeTerminatorCommit: scWedgeTerminatorCommit,
+  scWedgeKeyEventsAllFast: scWedgeKeyEventsAllFast,
+  scWedgeKeyEventsIsScannerBurst: scWedgeKeyEventsIsScannerBurst,
+  batchPickerBufInitial: batchPickerBufInitial,
+  batchPickerResetBuf: batchPickerResetBuf,
+  batchPickerShouldSwallowKey: batchPickerShouldSwallowKey,
+  batchPickerPushKey: batchPickerPushKey,
+  batchPickerEvaluateKey: batchPickerEvaluateKey,
+  batchPickerHumanPickAfterGap: batchPickerHumanPickAfterGap,
+  scCountSheetShouldBlockScan: scCountSheetShouldBlockScan,
+  scEnterLockHandleEnter: scEnterLockHandleEnter,
+  scQtyFieldWedgeBurstReject: scQtyFieldWedgeBurstReject,
+  scQtyCommitValidate: scQtyCommitValidate,
   SC_WEDGE_BURST_SCAN_MANUAL: SC_WEDGE_BURST_SCAN_MANUAL,
   shouldRefocusScScanInput: shouldRefocusScScanInput,
   shouldSelectQOnRefocus: shouldSelectQOnRefocus,

@@ -33,8 +33,8 @@ import {
   formatStockCountSohStatus,
 } from "../lib/catalog-core.mjs";
 
-test("VERSION lockstep 20261214e", () => {
-  assert.equal(VERSION, "20261214e");
+test("VERSION lockstep 20261214f", () => {
+  assert.equal(VERSION, "20261214f");
 });
 
 test("stockCountEffectiveUseBatch gates session data and toggle", () => {

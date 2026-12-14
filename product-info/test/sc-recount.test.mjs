@@ -26,8 +26,8 @@ import {
 
 var HTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
-test("ScRecount VERSION lockstep 20261214e", () => {
-  assert.equal(VERSION, "20261214e");
+test("ScRecount VERSION lockstep 20261214f", () => {
+  assert.equal(VERSION, "20261214f");
 });
 
 test("stockCountRecountClampDelta never below zero net", () => {
@@ -157,7 +157,7 @@ test("stockCountModeLabel reconcile", () => {
 });
 
 test("index.html wires hybrid recount mode + session flush order", () => {
-  assert.match(HTML, /lib\/sc-recount\.mjs\?v=20261214e/);
+  assert.match(HTML, /lib\/sc-recount\.mjs\?v=20261214f/);
   assert.match(HTML, /id="sc-recount-toggle"/);
   assert.match(HTML, /if\(sessionChanged&&SC\.sess\) scRecountFlushAll\(\)/);
   assert.match(HTML, /scSessionPatchMeta/);

@@ -8,7 +8,7 @@ import {
   packingCounterCheckShortName,
 } from "./catalog-core.mjs";
 
-export var VERSION = "20261214e";
+export var VERSION = "20261214f";
 
 var GRF_COL_HEADERS = [
   "GRF No.",
