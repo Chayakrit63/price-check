@@ -101,12 +101,9 @@ export function importMapHasBatchColumn(map) {
 }
 
 /**
- * True when any SOH or line carries a non-empty batch.
- */
-/**
  * Effective batch mode: session SOH/lines carry batch AND user toggle is on.
  * @param {boolean} sessionHasBatch
- * @param {boolean} batchCheckEnabled device toggle (default on when omitted)
+ * @param {boolean} [batchCheckEnabled] device toggle (default on when omitted)
  */
 export function stockCountEffectiveUseBatch(sessionHasBatch, batchCheckEnabled) {
   if (!sessionHasBatch) return false;
@@ -203,6 +200,7 @@ export function aggregateSohBySku(sohRows) {
   });
 }
 
+/** True when any SOH or line carries a non-empty batch. */
 export function sessionHasBatchData(soh, lines) {
   function anyBatch(rows) {
     var list = rows || [];

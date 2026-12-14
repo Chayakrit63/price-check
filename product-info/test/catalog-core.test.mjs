@@ -1348,6 +1348,40 @@ test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status"
   assert.equal(batchAnn.find(function (r) { return r.line.eventId === "bc1"; }).isVoided, true);
   assert.equal(batchAnn.find(function (r) { return r.line.eventId === "bc2"; }).isVoided, false);
 
+  var batchOffLines = [
+    { eventId: "o1", kind: "count", sku: "S1", batch: "B1", scanned: "S1", qty: 4, ts: "04/12/2026 09:00:01" },
+    { eventId: "o2", kind: "count", sku: "S1", batch: "B2", scanned: "S1", qty: 1, ts: "04/12/2026 09:00:02" },
+    { eventId: "ov", kind: "void", sku: "S1", scanned: "S1", refEventId: "", qty: -5, ts: "04/12/2026 09:00:03" },
+  ];
+  var batchOffAnn = stockCountAnnotateLogLines(batchOffLines, { useBatch: false });
+  assert.equal(batchOffAnn.find(function (r) { return r.line.eventId === "o1"; }).isVoided, true);
+  assert.equal(batchOffAnn.find(function (r) { return r.line.eventId === "o2"; }).isVoided, true);
+
+  var editSkuLines = [
+    { eventId: "o1", kind: "count", sku: "S1", batch: "B1", scanned: "S1", qty: 4, ts: "1" },
+    { eventId: "o2", kind: "count", sku: "S1", batch: "B2", scanned: "S1", qty: 1, ts: "2" },
+    { eventId: "ov", kind: "void", sku: "S1", scanned: "S1", refEventId: "o2", qty: -5, ts: "3" },
+    { eventId: "ne", kind: "count", sku: "S1", scanned: "S1", refEventId: "ov", qty: 20, ts: "4" },
+  ];
+  var editAnn = stockCountAnnotateLogLines(editSkuLines, { useBatch: false });
+  assert.equal(editAnn.find(function (r) { return r.line.eventId === "o1"; }).isVoided, true);
+  assert.equal(editAnn.find(function (r) { return r.line.eventId === "ne"; }).isVoided, false);
+  assert.equal(stockCountCountedMap(editSkuLines).S1, 20);
+  assert.equal(
+    stockCountVoidMakesNetNegative(
+      editSkuLines,
+      editSkuLines.find(function (l) { return l.eventId === "o1"; }),
+      { useBatch: false }
+    ),
+    false
+  );
+  assert.equal(
+    stockCountAnnotateLogLines(batchLines, { useBatch: true }).find(function (r) {
+      return r.line.eventId === "bc2";
+    }).isVoided,
+    false
+  );
+
   var logLines = [
     { eventId: "a1", kind: "count", sku: "SKU1", scanned: "SKU1", qty: 1, ts: "04/12/2026 10:00:01", user: "Ann", location: "Shelf", mode: "scan", flag: "" },
     { eventId: "a2", kind: "count", sku: "SKU1", scanned: "SKU1", qty: 1, ts: "04/12/2026 10:00:02", user: "Ann", location: "Shelf", mode: "scan", flag: "" },
@@ -2199,6 +2233,23 @@ test("stockCheckLookup: shared barcode + negative POS (read-only check)", () => 
   assert.equal(bcOnly.sku, "SKU-NEG");
   assert.equal(bcOnly.flag, "NOT IN MASTER");
   assert.equal(bcOnly.pos, -2);
+
+  var batchSoh = [
+    { sku: "BAT", batch: "B1", qty: 4, brand: "BR", group: "STOCK", desc: "x" },
+    { sku: "BAT", batch: "B2", qty: 6, brand: "BR", group: "STOCK", desc: "x" },
+  ];
+  var batIdx = buildSohLookupIndex(batchSoh);
+  var bat = stockCheckLookup({
+    sohIndex: batIdx,
+    countedMap: { BAT: 5 },
+    sku: "BAT",
+    inMaster: true,
+    useBatch: false,
+    sohRows: batchSoh,
+  });
+  assert.equal(bat.pos, 10);
+  assert.match(bat.status.text, /POS 10/);
+  assert.match(bat.status.text, /เหลือ 5/);
 
   var hist = stockCheckPushHistory([], a, 10);
   hist = stockCheckPushHistory(hist, miss, 10);

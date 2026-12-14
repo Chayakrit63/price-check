@@ -745,7 +745,12 @@ test("index.html: batch check toggle on count tab", () => {
   assert.match(HTML, /เช็ค batch/);
   assert.match(HTML, /function scSessionHasBatchData\(/);
   assert.match(HTML, /function scBatchCheckEnabled\(/);
+  assert.match(HTML, /function scSohRecForSku\(/);
   assert.match(HTML, /stockCountEffectiveUseBatch/);
+  assert.match(HTML, /stockCountBuildLogView\(lines, filt, \{limit:limit\|\|80, useBatch:scUseBatch\(\)\}\)/);
+  assert.match(HTML, /stockCountAnnotateLogLines\(SC\.sess\.lines\|\|\[\], \{useBatch:scUseBatch\(\)\}\)/);
+  assert.match(HTML, /inp\.blur\(\)/);
+  assert.match(HTML, /refocusScScanInput\(\)/);
   assert.match(HTML, /เปิดเช็ค batch/);
   assert.match(HTML, /ปิดเช็ค batch/);
   assert.match(HTML, /scBatchPickerSheetIsActive\(\)\) scBatchPickerCancel/);

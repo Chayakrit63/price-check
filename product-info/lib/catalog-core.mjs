@@ -16,6 +16,7 @@ import {
   aggregateSohImportRows,
   sessionHasBatchData,
   stockCountLineKeyWithBatch,
+  sohRowForSkuAggregated,
 } from "./sc-batch.mjs";
 export {
   stripBarcodeRaw,
@@ -2493,6 +2494,17 @@ function stockCountEventLineKey(line, useBatch) {
   return stockCountLineKey(line);
 }
 
+function stockCountCountedMapForMode(lines, useBatch) {
+  if (!useBatch) return stockCountCountedMap(lines);
+  var map = Object.create(null);
+  (lines || []).forEach(function (l) {
+    var k = stockCountLineKeyWithBatch(l, true);
+    if (!k) return;
+    map[k] = (map[k] || 0) + (Number(l.qty) || 0);
+  });
+  return map;
+}
+
 function stockCountLinesUseBatch(lines, opts) {
   opts = opts || {};
   if (opts.useBatch === true) return true;
@@ -2794,7 +2806,7 @@ export function stockCountVoidMakesNetNegative(lines, event, opts) {
   var useBatch = stockCountLinesUseBatch(lines, opts);
   var key = stockCountEventLineKey(event, useBatch);
   if (!key) return true;
-  var net = Number(stockCountCountedMap(lines)[key]) || 0;
+  var net = Number(stockCountCountedMapForMode(lines, useBatch)[key]) || 0;
   var signed = Number(event.qty) || 0;
   return net - signed < 0;
 }
@@ -2863,7 +2875,7 @@ export function stockCountFilterLogRows(rows, filt) {
 export function stockCountBuildLogView(lines, filt, opts) {
   opts = opts || {};
   var annotated = stockCountSortLogNewestFirst(
-    stockCountAnnotateLogLines(lines)
+    stockCountAnnotateLogLines(lines, opts)
   );
   var filtered = stockCountFilterLogRows(annotated, filt);
   var limit = opts.limit > 0 ? opts.limit : 80;
@@ -3041,6 +3053,22 @@ export function stockCheckLookup(opts) {
     if (!groupOverride) groupOverride = String(soh.groupOverride || "").trim();
     if (!sku) sku = String(soh.sku || "").trim();
     if (!barcode) barcode = String(soh.barcode || "").trim();
+  }
+
+  if (
+    hasSku &&
+    opts.useBatch === false &&
+    Array.isArray(opts.sohRows) &&
+    sessionHasBatchData(opts.sohRows, null)
+  ) {
+    var agg = sohRowForSkuAggregated(opts.sohRows, sku);
+    if (agg) {
+      soh = agg;
+      if (!desc) desc = String(agg.desc || "").trim();
+      if (!brand) brand = String(agg.brand || "").trim();
+      if (!group) group = String(agg.group || "").trim();
+      if (!groupOverride) groupOverride = String(agg.groupOverride || "").trim();
+    }
   }
 
   var countedKey = String(sku || "").trim().toUpperCase();

@@ -24,11 +24,13 @@ import {
   stockCountBatchCheckEnabledFromStorage,
   aggregateSohBySku,
   sohQtySumForSku,
+  sohRowForSkuAggregated,
 } from "../lib/sc-batch.mjs";
 import {
   stockCountCountedMap,
   stockCountLineKey,
   stockCountVoidMakesNetNegative,
+  formatStockCountSohStatus,
 } from "../lib/catalog-core.mjs";
 
 test("VERSION lockstep 20261214e", () => {
@@ -43,6 +45,19 @@ test("stockCountEffectiveUseBatch gates session data and toggle", () => {
   assert.equal(stockCountBatchCheckEnabledFromStorage(null), true);
   assert.equal(stockCountBatchCheckEnabledFromStorage("0"), false);
   assert.equal(stockCountBatchCheckEnabledFromStorage("1"), true);
+});
+
+test("aggregated POS 10 counted 5 shows short (batch toggle off)", () => {
+  var soh = [
+    { sku: "A", batch: "B1", qty: 4, desc: "d" },
+    { sku: "A", batch: "B2", qty: 6, desc: "d" },
+  ];
+  var rec = sohRowForSkuAggregated(soh, "A");
+  assert.equal(rec.qty, 10);
+  var st = formatStockCountSohStatus(rec.qty, 5, {});
+  assert.match(st.text, /POS 10/);
+  assert.match(st.text, /เหลือ 5/);
+  assert.equal(st.status, "ok");
 });
 
 test("aggregateSohBySku sums POS across batches", () => {

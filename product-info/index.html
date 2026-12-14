@@ -9434,14 +9434,30 @@ function scCountedOf(sku){
   var net=scNet();
   return net[k]?Number(net[k].qty)||0:0;
 }
+function scSohRecForSku(sku, batch){
+  var hasSku=!!String(sku||"").trim();
+  if(!hasSku) return null;
+  var soh=(SC.sess&&SC.sess.soh)||[];
+  if(scUseBatch()&&batch!=null&&window.ScBatch&&ScBatch.sohQtyForSkuBatch)
+    return ScBatch.sohQtyForSkuBatch(soh, sku, batch).row;
+  if(scSessionHasBatchData()&&!scUseBatch()&&window.ScBatch&&ScBatch.sohRowForSkuAggregated){
+    var agg=ScBatch.sohRowForSkuAggregated(soh, sku);
+    if(agg) return agg;
+  }
+  return scFindSoh(sku, "");
+}
+function scSohRowForPicker(sku){
+  if(!String(sku||"").trim()) return null;
+  if(scSessionHasBatchData()&&!scUseBatch()&&window.ScBatch&&ScBatch.sohRowForSkuAggregated){
+    var agg=ScBatch.sohRowForSkuAggregated((SC.sess&&SC.sess.soh)||[], sku);
+    if(agg) return agg;
+  }
+  return scFindSoh(sku, "");
+}
 function scSohStatusFor(sku, barcode, counted, batch){
   // NOT-IN-MASTER (no SKU): never inherit POS via barcode — treat as missing / POS 0
   var hasSku=!!String(sku||"").trim();
-  var rec=hasSku
-    ?(scUseBatch()&&batch!=null&&window.ScBatch
-      ?ScBatch.sohQtyForSkuBatch((SC.sess&&SC.sess.soh)||[], sku, batch).row
-      :scFindSoh(sku, ""))
-    :null;
+  var rec=hasSku?scSohRecForSku(sku, batch):null;
   var c=counted!=null?counted:scCountedOf(sku||barcode);
   if(window.CatalogCore&&CatalogCore.formatStockCountSohStatus){
     return CatalogCore.formatStockCountSohStatus(rec?rec.qty:0, c, {missing:!rec});
@@ -10726,14 +10742,26 @@ function scRenderBatchCheckUi(){
       inp._scBound=true;
       inp.addEventListener("change", function(){
         var on=!!inp.checked;
+        var stageCanceled=false;
         scSaveBatchCheckEnabled(on);
-        if(!on&&scBatchPickerSheetIsActive()) scBatchPickerCancel();
+        if(!on){
+          if(scBatchPickerSheetIsActive()) scBatchPickerCancel();
+          if(SC.stage){ delete SC.stage.batch; SC.stage.batch=null; }
+        }else if(SC.stage&&scSessionHasBatchData()){
+          SC.stage=null;
+          var stg=$("sc-stage"); if(stg) show(stg,false);
+          scUnlockScan();
+          stageCanceled=true;
+          toast("ยกเลิกคีย์จำนวน · เปิดเช็ค batch","warn");
+        }
         scRebuildCountedMap();
-        toast(on?"เปิดเช็ค batch":"ปิดเช็ค batch");
+        if(!stageCanceled) toast(on?"เปิดเช็ค batch":"ปิดเช็ค batch");
         if(SC.work==="count") scRenderCount();
         else if(SC.work==="rec") scRenderRec();
         else if(SC.work==="over") scRenderOver();
         scRenderFilt();
+        try{ inp.blur(); }catch(e){}
+        refocusScScanInput();
       });
     }
   }
@@ -11242,7 +11270,7 @@ function scResolve(raw){
     var sku=r.sku||r.SKU; if(!sku) return;
     var k=scKey(sku);
     var ean=scEans(r)[0]||"";
-    if(!bySku[k]) bySku[k]={sku:sku,barcode:r.barcode||ean,desc:r.desc||r.description||r.name||"",brand:r.brand||"",group:r.group||r.Group||"",from:from,pos:scFindSoh(sku,r.barcode||ean)};
+    if(!bySku[k]) bySku[k]={sku:sku,barcode:r.barcode||ean,desc:r.desc||r.description||r.name||"",brand:r.brand||"",group:r.group||r.Group||"",from:from,pos:scSohRowForPicker(sku)||scFindSoh(sku,r.barcode||ean)};
     else if(!bySku[k].barcode&&ean) bySku[k].barcode=ean;
   }
   if(key){
@@ -11364,10 +11392,12 @@ function scCheckLookupFromCand(c, raw, ctx){
       groupOverride:(c&&c.groupOverride)||"",
       inMaster:inMaster,
       bucketFn:function(s,d,g,o){return scBucket(s,d,g,o);},
-      source:ctx.source
+      source:ctx.source,
+      useBatch:scUseBatch(),
+      sohRows:(SC.sess&&SC.sess.soh)||[]
     });
   }
-  var soh=sku?scFindSoh(sku,""):(barcode?scFindSoh("",barcode):null);
+  var soh=sku?scSohRecForSku(sku,null):(barcode?scFindSoh("",barcode):null);
   var counted=sku?scCountedOf(sku):0;
   var st=soh
     ?(window.CatalogCore&&CatalogCore.formatStockCountSohStatus?CatalogCore.formatStockCountSohStatus(soh.qty,counted,{}):{text:"POS "+soh.qty,className:"ok",status:"ok"})
@@ -12368,7 +12398,7 @@ function scLogClock(ts){
 }
 function scBuildLogView(lines, filt, limit){
   if(window.CatalogCore&&CatalogCore.stockCountBuildLogView){
-    return CatalogCore.stockCountBuildLogView(lines, filt, {limit:limit||80});
+    return CatalogCore.stockCountBuildLogView(lines, filt, {limit:limit||80, useBatch:scUseBatch()});
   }
   var rows=(lines||[]).map(function(l,i){return {line:l,index:i,key:scLineKey(l),code:scRowCode(l,scLineKey(l)),canFix:l.kind==="count"&&l.eventId,isVoid:l.kind==="void",isVoided:false,editLabel:""};}).reverse();
   return {rows:rows.slice(0,limit||80),total:rows.length,allTotal:rows.length,hasMore:rows.length>(limit||80)};
@@ -12438,7 +12468,7 @@ function scLogEventIsVoided(eventId){
   eventId=String(eventId||"");
   if(!eventId||!SC.sess) return false;
   if(window.CatalogCore&&CatalogCore.stockCountAnnotateLogLines){
-    var rows=CatalogCore.stockCountAnnotateLogLines(SC.sess.lines||[]);
+    var rows=CatalogCore.stockCountAnnotateLogLines(SC.sess.lines||[], {useBatch:scUseBatch()});
     for(var i=0;i<rows.length;i++){
       if(String(rows[i].line&&rows[i].line.eventId||"")===eventId) return !!rows[i].isVoided;
     }
@@ -12450,7 +12480,7 @@ function scLogVoidWouldGoNegative(ev){
     return ScBatch.stockCountVoidMakesNetNegative((SC.sess&&SC.sess.lines)||[], ev, true);
   }
   if(window.CatalogCore&&CatalogCore.stockCountVoidMakesNetNegative){
-    return CatalogCore.stockCountVoidMakesNetNegative((SC.sess&&SC.sess.lines)||[], ev, {useBatch:false});
+    return CatalogCore.stockCountVoidMakesNetNegative((SC.sess&&SC.sess.lines)||[], ev, {useBatch:scUseBatch()});
   }
   var key=scLineKey(ev);
   var net=scCountedOf(key);
@@ -12496,7 +12526,7 @@ function scLogShowHistory(key){
   key=String(key||"").trim().toUpperCase();
   if(!key||!SC.sess) return;
   var hist=window.CatalogCore&&CatalogCore.stockCountCodeHistory
-    ?CatalogCore.stockCountCodeHistory(SC.sess.lines||[], key)
+    ?CatalogCore.stockCountCodeHistory(SC.sess.lines||[], key, {useBatch:scUseBatch()})
     :[];
   var net=scNetLookup(scNet(), key);
   var total=net?Number(net.qty)||0:(hist.length?hist[hist.length-1].running:0);
