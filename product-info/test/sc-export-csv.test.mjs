@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { stockCountRecCompare } from "../lib/catalog-core.mjs";
+import ScBatch from "../lib/sc-batch.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const HTML = readFileSync(join(ROOT, "index.html"), "utf8");
@@ -17,6 +18,15 @@ test("scExport calls downloadCsv(name, cols, rows) — not downloadCsv(name, row
   assert.match(body, /try\s*\{/);
   assert.match(body, /toast\("Export ไม่สำเร็จ · "/);
   assert.match(body, /แถว · rows exported/);
+});
+
+test("scExport Check1stStep summary ItemNo: batch helper, non-batch n.sku||k fallback", () => {
+  const m = HTML.match(/function scExport\(kind\)\{[\s\S]*?\n\}/);
+  assert.ok(m, "scExport found");
+  assert.match(
+    m[0],
+    /useBSum&&window\.ScBatch&&ScBatch\.check1stStepItemNoFromNet\)\?ScBatch\.check1stStepItemNoFromNet\(n,k\):\(n\.sku\|\|k\)/
+  );
 });
 
 test("downloadCsv keeps BOM and writes window.__lastCsv", () => {
@@ -390,4 +400,77 @@ test("scExport failure surfaces err toast", () => {
   assert.equal(toasts.length, 1);
   assert.equal(toasts[0].kind, "err");
   assert.match(toasts[0].msg, /Export ไม่สำเร็จ · boom/);
+});
+
+test("scExport sum batch: NOT IN MASTER ItemNo is plain code not net key", () => {
+  const csvCell = HTML.match(/function csvCell\([\s\S]*?\n\}/)?.[0];
+  const downloadCsv = HTML.match(/function downloadCsv\(name,cols,rows\)\{[\s\S]*?\n\}/)?.[0];
+  const scExport = HTML.match(/function scExport\(kind\)\{[\s\S]*?\n\}/)?.[0];
+  assert.ok(csvCell && downloadCsv && scExport);
+
+  const SC = {
+    sess: {
+      sessionNo: "SC-BATCH-1",
+      lines: [
+        {
+          sku: "",
+          scanned: "1160011",
+          barcode: "",
+          qty: 2,
+          batch: null,
+          location: "S1",
+          desc: "unknown",
+          ts: "2026-12-14T00:00:00Z",
+        },
+      ],
+      soh: [],
+    },
+  };
+  const SC_C1H = [
+    "No",
+    "ItemNo FDA",
+    "EAN CODE Packaging",
+    "QTY",
+    "Location",
+    "EAN CODE",
+    "SKU",
+    "ItemDescription",
+    "Group",
+    "Check SKU",
+    "Check BarCode",
+    "TimeStamp",
+  ];
+  const win = { ScBatch };
+  const fakeDoc = {
+    body: { appendChild() {} },
+    createElement() {
+      return { href: "", download: "", click() {}, remove() {} };
+    },
+  };
+  const env = {
+    SC,
+    SC_C1H,
+    ScBatch,
+    window: win,
+    toast: function () {},
+    document: fakeDoc,
+    URL: { createObjectURL() { return "blob:x"; }, revokeObjectURL() {} },
+    Blob: function Blob(parts) { this.parts = parts; },
+    setTimeout: function () {},
+    scUseBatch: function () { return true; },
+    scNet: function () { return ScBatch.stockCountNetFromLines(SC.sess.lines, true); },
+    scPassFilters: function () { return true; },
+    scSohRowForNet: function () { return {}; },
+    scRowBucket: function () { return "FG"; },
+  };
+  const run2 = new Function(
+    "env",
+    "with(env){" + csvCell + ";" + downloadCsv + ";" + scExport + "; scExport('sum'); return window.__lastCsv; }"
+  );
+  const last = run2(env);
+  assert.ok(last);
+  const dataLine = last.csv.replace(/^\ufeff/, "").split("\r\n")[1];
+  const cols = dataLine.split(",");
+  assert.equal(cols[1], "1160011", "ItemNo FDA column");
+  assert.doesNotMatch(cols[1], /\x1e/);
 });
