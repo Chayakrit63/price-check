@@ -2,7 +2,7 @@
  * Stock Count batch-level helpers (SOH import, picker, reconcile, CSV).
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261214f";
+export var VERSION = "20261214g";
 
 /** localStorage suffix: productInfo.scBatchCheck.{sessionNo} */
 export var STOCK_COUNT_BATCH_CHECK_STORAGE_PREFIX = "productInfo.scBatchCheck.";
@@ -218,6 +218,27 @@ export function sessionHasBatchData(soh, lines) {
  * @param {string|null|undefined} batch
  * @param {boolean} useBatch
  */
+/** SKU/code segment of a batch-aware net map key (before \\x1e batch suffix). */
+export function stockCountNetKeyCodePart(netKey) {
+  return String(netKey || "").split("\x1e")[0] || "";
+}
+
+/**
+ * ItemNo FDA for Check1stStep summary export (batch mode); never emits internal net key.
+ * @param {object} netEntry entry from stockCountNetFromLines
+ * @param {string} netKey map key
+ */
+export function check1stStepItemNoFromNet(netEntry, netKey) {
+  netEntry = netEntry || {};
+  var sku = String(netEntry.sku || "").trim();
+  if (sku) return sku;
+  var scanned = String(netEntry.scanned || "").trim();
+  if (scanned) return scanned;
+  var barcode = String(netEntry.barcode || "").trim();
+  if (barcode) return barcode;
+  return stockCountNetKeyCodePart(netKey);
+}
+
 export function stockCountNetKey(sku, batch, useBatch) {
   var su = String(sku || "")
     .trim()
@@ -376,7 +397,7 @@ export function stockCountNetFromLines(lines, useBatch) {
     var locs = Object.keys(e.locs || {});
     e.location = locs.length === 1 ? locs[0] : "";
     if (!String(e.sku || "").trim() && !String(e.barcode || "").trim()) {
-      e.barcode = String(e.scanned || k.split("\x1e")[0] || "").trim();
+      e.barcode = String(e.scanned || stockCountNetKeyCodePart(k) || "").trim();
     }
   });
   return map;
@@ -688,6 +709,8 @@ var ScBatch = {
   sohRowForSkuAggregated: sohRowForSkuAggregated,
   aggregateSohBySku: aggregateSohBySku,
   sessionHasBatchData: sessionHasBatchData,
+  stockCountNetKeyCodePart: stockCountNetKeyCodePart,
+  check1stStepItemNoFromNet: check1stStepItemNoFromNet,
   stockCountNetKey: stockCountNetKey,
   stockCountLineKeyWithBatch: stockCountLineKeyWithBatch,
   sohDistinctBatchesForSku: sohDistinctBatchesForSku,

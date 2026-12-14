@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261214f";
+export var VERSION = "20261214g";
 
 /**
  * Fixed-window throttle decision for persist/flush.

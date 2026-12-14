@@ -10,6 +10,9 @@ import {
   batchPickerDecision,
   aggregateSohImportRows,
   stockCountNetKey,
+  stockCountNetKeyCodePart,
+  check1stStepItemNoFromNet,
+  stockCountNetFromLines,
   stockCountLineKeyWithBatch,
   buildStockCountReconcileRows,
   reconcileCsvColumns,
@@ -33,8 +36,38 @@ import {
   formatStockCountSohStatus,
 } from "../lib/catalog-core.mjs";
 
-test("VERSION lockstep 20261214f", () => {
-  assert.equal(VERSION, "20261214f");
+test("VERSION lockstep 20261214g", () => {
+  assert.equal(VERSION, "20261214g");
+});
+
+test("check1stStepItemNoFromNet: batch unknown barcode uses code not internal key", () => {
+  var k = "1160011\x1e" + STOCK_COUNT_NO_BATCH_KEY;
+  var n = { sku: "", scanned: "1160011", barcode: "", qty: 2, batch: null };
+  assert.equal(check1stStepItemNoFromNet(n, k), "1160011");
+  assert.equal(stockCountNetKeyCodePart(k), "1160011");
+});
+
+test("check1stStepItemNoFromNet: batch mode known SKU unchanged", () => {
+  var k = "SKU-A\x1eB1";
+  assert.equal(check1stStepItemNoFromNet({ sku: "SKU-A", scanned: "1160011" }, k), "SKU-A");
+});
+
+test("stockCountNetFromLines + check1stStepItemNoFromNet for NOT IN MASTER batch scan", () => {
+  var lines = [
+    {
+      sku: "",
+      scanned: "1160011",
+      barcode: "",
+      qty: 1,
+      batch: null,
+      location: "A1",
+      ts: "t",
+    },
+  ];
+  var net = stockCountNetFromLines(lines, true);
+  var k = stockCountLineKeyWithBatch(lines[0], true);
+  assert.ok(net[k]);
+  assert.equal(check1stStepItemNoFromNet(net[k], k), "1160011");
 });
 
 test("stockCountEffectiveUseBatch gates session data and toggle", () => {
