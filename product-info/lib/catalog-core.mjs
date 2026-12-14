@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261213b";
+export var VERSION = "20261214a";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -84,6 +84,77 @@ export function stockCountReconcileDiffStatus(pos, counted, inSoh) {
   if (diff === 0) return { diff: diff, status: "Match" };
   if (diff < 0) return { diff: diff, status: "Short" };
   return { diff: diff, status: "Over" };
+}
+
+var STOCK_COUNT_REC_LOCALE_OPTS = { numeric: true, sensitivity: "base" };
+
+function stockCountRecCollapseWs(s) {
+  return String(s || "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function stockCountRecNormBrand(brand) {
+  return stockCountRecCollapseWs(brand).toUpperCase();
+}
+
+function stockCountRecStripLeadingSep(s) {
+  return String(s || "").replace(/^[\s\-:·:]+/, "").trim();
+}
+
+/**
+ * Description sort key for Stock Count reconcile: text after brand prefix.
+ * @param {string} desc
+ * @param {string} brand
+ * @returns {{brandNorm:string, afterBrand:string}}
+ */
+export function stockCountRecDescSortKey(desc, brand) {
+  var brandNorm = stockCountRecNormBrand(brand);
+  var d = stockCountRecCollapseWs(desc);
+  if (!d) return { brandNorm: brandNorm, afterBrand: "" };
+  var dUpper = d.toUpperCase();
+  var after = d;
+  if (brandNorm) {
+    if (dUpper.indexOf(brandNorm) === 0) {
+      after = stockCountRecStripLeadingSep(d.slice(brandNorm.length));
+    } else {
+      var parts = brandNorm.split(/\s+/);
+      if (parts.length > 1 && parts[0]) {
+        var first = parts[0];
+        if (dUpper.indexOf(first) === 0) {
+          after = stockCountRecStripLeadingSep(d.slice(first.length));
+        }
+      }
+    }
+  }
+  after = stockCountRecCollapseWs(after);
+  return { brandNorm: brandNorm, afterBrand: after };
+}
+
+/**
+ * Comparator for reconcile rows ({ sku, desc, brand }).
+ * Brand groups first (empty brand last); then post-brand description; then full desc; then SKU.
+ * @param {{sku?:string,desc?:string,brand?:string}} a
+ * @param {{sku?:string,desc?:string,brand?:string}} b
+ * @returns {number}
+ */
+export function stockCountRecCompare(a, b) {
+  a = a || {};
+  b = b || {};
+  var ka = stockCountRecDescSortKey(a.desc, a.brand);
+  var kb = stockCountRecDescSortKey(b.desc, b.brand);
+  var emptyA = !ka.brandNorm;
+  var emptyB = !kb.brandNorm;
+  if (emptyA !== emptyB) return emptyA ? 1 : -1;
+  var cBrand = ka.brandNorm.localeCompare(kb.brandNorm, "en", STOCK_COUNT_REC_LOCALE_OPTS);
+  if (cBrand !== 0) return cBrand;
+  var cAfter = ka.afterBrand.localeCompare(kb.afterBrand, "en", STOCK_COUNT_REC_LOCALE_OPTS);
+  if (cAfter !== 0) return cAfter;
+  var fullA = stockCountRecCollapseWs(a.desc);
+  var fullB = stockCountRecCollapseWs(b.desc);
+  var cDesc = fullA.localeCompare(fullB, "en", STOCK_COUNT_REC_LOCALE_OPTS);
+  if (cDesc !== 0) return cDesc;
+  return String(a.sku || "").localeCompare(String(b.sku || ""), "en", STOCK_COUNT_REC_LOCALE_OPTS);
 }
 
 /**
@@ -6621,6 +6692,8 @@ if (typeof window !== "undefined") {
     stockCountFlushNeedsRetry: stockCountFlushNeedsRetry,
     stockCountBrandPassesFilter: stockCountBrandPassesFilter,
     stockCountReconcileDiffStatus: stockCountReconcileDiffStatus,
+    stockCountRecDescSortKey: stockCountRecDescSortKey,
+    stockCountRecCompare: stockCountRecCompare,
     itemTypeBucket: itemTypeBucket,
     rowTypeBucket: rowTypeBucket,
     lookupMasterForSohRow: lookupMasterForSohRow,

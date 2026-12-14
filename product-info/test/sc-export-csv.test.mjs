@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { stockCountRecCompare } from "../lib/catalog-core.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const HTML = readFileSync(join(ROOT, "index.html"), "utf8");
@@ -65,6 +66,8 @@ test("downloadCsv keeps BOM and writes window.__lastCsv", () => {
 test("scExport: sum/rec/log each produce header + data rows via __lastCsv", () => {
   const csvCell = HTML.match(/function csvCell\([\s\S]*?\n\}/)?.[0];
   const downloadCsv = HTML.match(/function downloadCsv\(name,cols,rows\)\{[\s\S]*?\n\}/)?.[0];
+  const scRecRowCompareFn =
+    "function scRecRowCompare(a,b){return stockCountRecCompare(a,b);}";
   const scExport = HTML.match(/function scExport\(kind\)\{[\s\S]*?\n\}/)?.[0];
   assert.ok(csvCell && downloadCsv && scExport);
 
@@ -176,6 +179,7 @@ test("scExport: sum/rec/log each produce header + data rows via __lastCsv", () =
     scRowBucket,
     scBrandOf,
     scReconcile,
+    stockCountRecCompare,
     state,
     toast: function (msg, kind) {
       state.toasts.push({ msg: msg, kind: kind });
@@ -193,6 +197,8 @@ test("scExport: sum/rec/log each produce header + data rows via __lastCsv", () =
       csvCell +
       ";" +
       downloadCsv +
+      ";" +
+      scRecRowCompareFn +
       ";" +
       scExport +
       ";" +
@@ -230,6 +236,7 @@ test("scExport failure surfaces err toast", () => {
   const scExport = HTML.match(/function scExport\(kind\)\{[\s\S]*?\n\}/)?.[0];
   assert.ok(scExport);
   const toasts = [];
+  const scRecRowCompareStub = "function scRecRowCompare(a,b){return 0;}";
   const run = new Function(
     "SC",
     "toast",
@@ -240,7 +247,7 @@ test("scExport failure surfaces err toast", () => {
     "scFindSoh",
     "scRowBucket",
     "SC_C1H",
-    scExport + "; scExport('rec');"
+    scRecRowCompareStub + ";" + scExport + "; scExport('rec');"
   );
   run(
     { sess: { sessionNo: "X", lines: [], soh: [] } },
