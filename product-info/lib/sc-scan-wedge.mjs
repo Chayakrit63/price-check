@@ -96,6 +96,26 @@ export function scWedgeBurstReset(state) {
   return state;
 }
 
+/** Document-level burst commits use manual scan semantics (no scIsDup / scScanLock camera path). */
+export var SC_WEDGE_BURST_SCAN_MANUAL = true;
+
+/**
+ * Whether to call focus() on #q after a count-tab scan (desktop wedge only).
+ * @param {{scanReady?:boolean,sheetOpen?:boolean,keepFocusPreferred?:boolean,qValue?:string,activeIsQ?:boolean,otherEditableFocused?:boolean}} o
+ */
+export function shouldRefocusScScanInput(o) {
+  o = o || {};
+  if (!o.scanReady || o.sheetOpen || !o.keepFocusPreferred) return false;
+  if (String(o.qValue || "").trim()) return false;
+  if (o.otherEditableFocused && !o.activeIsQ) return false;
+  return true;
+}
+
+/** Never selectAll on #q when it already has characters (wedge in progress). */
+export function shouldSelectQOnRefocus(qValue) {
+  return !String(qValue || "").trim();
+}
+
 var ScScanWedge = {
   VERSION: VERSION,
   SC_WEDGE_BURST_GAP_MS: SC_WEDGE_BURST_GAP_MS,
@@ -108,6 +128,9 @@ var ScScanWedge = {
   scWedgeBurstPushDigit: scWedgeBurstPushDigit,
   scWedgeBurstCommitText: scWedgeBurstCommitText,
   scWedgeBurstReset: scWedgeBurstReset,
+  SC_WEDGE_BURST_SCAN_MANUAL: SC_WEDGE_BURST_SCAN_MANUAL,
+  shouldRefocusScScanInput: shouldRefocusScScanInput,
+  shouldSelectQOnRefocus: shouldSelectQOnRefocus,
 };
 
 if (typeof globalThis !== "undefined") {

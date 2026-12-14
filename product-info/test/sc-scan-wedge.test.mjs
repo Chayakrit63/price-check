@@ -3,11 +3,14 @@ import assert from "node:assert/strict";
 import {
   VERSION,
   SC_WEDGE_BURST_GAP_MS,
+  SC_WEDGE_BURST_SCAN_MANUAL,
   keepScanFocusPreferred,
   isWedgeDigitKey,
   scWedgeBurstPushDigit,
   scWedgeBurstCommitText,
   scWedgeBurstReset,
+  shouldRefocusScScanInput,
+  shouldSelectQOnRefocus,
 } from "../lib/sc-scan-wedge.mjs";
 
 test("sc-scan-wedge VERSION lockstep", () => {

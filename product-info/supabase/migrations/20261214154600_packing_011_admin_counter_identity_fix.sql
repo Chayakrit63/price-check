@@ -21,8 +21,6 @@ declare
   v_name text := btrim(coalesce(p_name, ''));
   v_row public.counters%rowtype;
   v_old public.counters%rowtype;
-  v_seq text;
-  v_new_id bigint;
   v_box integer;
   v_sess integer;
   v_soh integer;

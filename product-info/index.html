@@ -1712,7 +1712,7 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 <style id="page-size">@page{size:A5 portrait;margin:8mm}</style>
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / GrfExport.VERSION on every release -->
+<!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / GrfExport.VERSION on every release -->
 <script type="module" src="lib/catalog-core.mjs?v=20261214b"></script>
 <script type="module" src="lib/cam-scan.mjs?v=20261214b"></script>
 <script type="module" src="lib/sc-cache.mjs?v=20261214b"></script>
@@ -2782,29 +2782,42 @@ function scCountWedgeScanReady(){
 }
 function scUpdateScanHint(){
   var el=$("sc-scan-hint"); if(!el) return;
-  var on=scCountWedgeScanReady()&&keepScanFocusPreferred()&&document.activeElement===$("q");
-  show(el, MODE==="count"&&SC.view==="work");
+  var onCountTab=!!(MODE==="count"&&SC.view==="work"&&SC.work==="count");
+  var on=onCountTab&&scCountWedgeScanReady()&&keepScanFocusPreferred()&&document.activeElement===$("q");
+  show(el, onCountTab);
   el.classList.toggle("on", on);
 }
 function refocusScScanInput(){
-  if(!scCountWedgeScanReady()){ scUpdateScanHint(); return; }
-  if(pkSheetOpen){ scUpdateScanHint(); return; }
+  var qel=$("q");
+  var active=document.activeElement;
+  var otherEd=!!(active&&qel&&active!==qel&&window.ScScanWedge&&ScScanWedge.isEditableFocused&&ScScanWedge.isEditableFocused(active));
+  var doFocus=window.ScScanWedge&&ScScanWedge.shouldRefocusScScanInput
+    ?ScScanWedge.shouldRefocusScScanInput({
+      scanReady:scCountWedgeScanReady(),
+      sheetOpen:pkSheetOpen,
+      keepFocusPreferred:keepScanFocusPreferred(),
+      qValue:qel?qel.value:"",
+      activeIsQ:!!(qel&&active===qel),
+      otherEditableFocused:otherEd
+    })
+    :scCountWedgeScanReady()&&!pkSheetOpen&&keepScanFocusPreferred()&&qel&&!String(qel.value||"").trim()&&!otherEd;
+  scUpdateScanHint();
+  if(!doFocus||!qel) return;
   hideSug();
-  var qel=$("q"); if(!qel) return;
-  if(keepScanFocusPreferred()){
-    skipSugOnFocus=true;
-    setTyping(true);
+  skipSugOnFocus=true;
+  var sel=window.ScScanWedge&&ScScanWedge.shouldSelectQOnRefocus
+    ?ScScanWedge.shouldSelectQOnRefocus(qel.value)
+    :!String(qel.value||"").trim();
+  try{
+    qel.focus({preventScroll:true});
+    if(sel&&typeof qel.select==="function") qel.select();
+  }catch(e){
     try{
-      qel.focus({preventScroll:true});
-      if(typeof qel.select==="function") qel.select();
-    }catch(e){
-      try{qel.focus(); if(typeof qel.select==="function") qel.select();}catch(e2){}
-    }
-    setTimeout(function(){ skipSugOnFocus=false; scUpdateScanHint(); }, 0);
-  }else{
-    try{qel.blur();}catch(e){}
-    scUpdateScanHint();
+      qel.focus();
+      if(sel&&typeof qel.select==="function") qel.select();
+    }catch(e2){}
   }
+  setTimeout(function(){ skipSugOnFocus=false; scUpdateScanHint(); }, 0);
 }
 function scOnDocKeydownWedge(e){
   if(!scCountWedgeScanReady()) return;
@@ -2821,7 +2834,7 @@ function scOnDocKeydownWedge(e){
     if(code){
       e.preventDefault();
       if($("q")) $("q").value="";
-      scScan(code, false);
+      scScan(code, !!(W&&W.SC_WEDGE_BURST_SCAN_MANUAL));
     }
     return;
   }
@@ -2833,8 +2846,7 @@ function scOnDocKeydownWedge(e){
 }
 function scReconcileMasterForRow(r){
   if(!r||!r.sku) return null;
-  var hits=lookup(r.sku);
-  return hits&&hits.length?hits[0]:null;
+  return catalogRowByOwnSku(r.sku);
 }
 function scReconcileBarcodeForRow(r){
   if(window.CatalogCore&&CatalogCore.stockCountReconcileBarcodeDisplay){
@@ -2848,11 +2860,12 @@ function scRecBarcodeHtml(view){
   return esc(view.primary)+extra;
 }
 function scReconcileRowMatchesQ(r, q){
+  q=String(q||"").trim();
+  if(!q) return true;
   if(window.CatalogCore&&CatalogCore.stockCountReconcileRowMatchesQuery){
     return CatalogCore.stockCountReconcileRowMatchesQuery(r, q, scReconcileBarcodeForRow(r));
   }
-  q=String(q||"").trim().toLowerCase();
-  if(!q) return true;
+  q=q.toLowerCase();
   var hay=((r&&r.sku)||"")+" "+((r&&r.desc)||"")+" "+((r&&r.barcode)||"")+" "+((r&&r.scanned)||"");
   return hay.toLowerCase().indexOf(q)>=0;
 }
@@ -3415,6 +3428,7 @@ $("q").addEventListener("keydown",function(e){
     // Ignore IME composition Enter; flush pending suggest debounce so wedge digits aren't raced
     if(e.isComposing||e.keyCode===229) return;
     e.preventDefault();
+    if(scCountWedgeScanReady()) scWedgeBufReset();
     if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
     var now=Date.now();
     if(pkPackBoxActive()&&now<pkEnterLockUntil) return;
@@ -3571,7 +3585,7 @@ function pkPersist(){
 function pkDot(){var n=Object.keys(PK.drafts).length;var d=$("tab-dot");if(d){d.textContent=n;d.classList.toggle("on",n>0);}}
 function curBox(){return (PK.cur&&PK.drafts[PK.cur])||null;}
 function uid(){return "c"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
-function toast(msg,kind){var t=$("toast");if(!t)return;t.textContent=msg;t.className="toast show "+(kind||"");clearTimeout(toast.t);toast.t=setTimeout(function(){t.className="toast";refocusScScanInput();},kind==="err"?3600:2000);}
+function toast(msg,kind){var t=$("toast");if(!t)return;t.textContent=msg;t.className="toast show "+(kind||"");clearTimeout(toast.t);toast.t=setTimeout(function(){t.className="toast";},kind==="err"?3600:2000);}
 function pkDraftKey(b){return "productInfo.pack.draft."+(b&&(b.boxNo||b.id)||"new");}
 function pkWriteMirrorDraft(b){
   if(!b) return;
