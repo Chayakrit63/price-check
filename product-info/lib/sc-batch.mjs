@@ -7,17 +7,13 @@ export var VERSION = "20261214d";
 /** Internal reconcile key segment when batch is null but session uses batches. */
 export var STOCK_COUNT_NO_BATCH_KEY = "__NO_BATCH__";
 
+/** Exact header match only (trimmed, case-insensitive). */
 export var BATCH_HEADER_ALIASES = [
   "batch",
   "batch no",
-  "batch no.",
-  "batch number",
   "lot",
   "lot no",
-  "lot no.",
-  "เลข batch",
-  "แบทช์",
-  "ล็อต",
+  "batch/lot",
 ];
 
 /**
@@ -49,11 +45,51 @@ export function detectBatchColumnIndex(header) {
     var h = normHeader(header[i]);
     if (!h) continue;
     for (var j = 0; j < BATCH_HEADER_ALIASES.length; j++) {
-      var a = BATCH_HEADER_ALIASES[j];
-      if (h === a || h.indexOf(a) >= 0) return i;
+      if (h === BATCH_HEADER_ALIASES[j]) return i;
     }
   }
   return -1;
+}
+
+/** Column index where Batch is inserted in Check1stStep header (after ItemNo FDA). */
+export function check1stStepBatchColumnIndex(baseHeader) {
+  var h = baseHeader || [];
+  var idx = h.indexOf("ItemNo FDA");
+  return idx >= 0 ? idx + 1 : 1;
+}
+
+export function check1stStepLogHeader(baseHeader, useBatch) {
+  var h = (baseHeader || []).slice();
+  if (useBatch) {
+    h.splice(check1stStepBatchColumnIndex(baseHeader), 0, "Batch");
+  }
+  return h;
+}
+
+/** Insert batch value at the same index as check1stStepLogHeader. */
+export function check1stStepInsertBatchInRow(baseRow, baseHeader, useBatch, batchValue) {
+  var row = (baseRow || []).slice();
+  if (!useBatch) return row;
+  row.splice(check1stStepBatchColumnIndex(baseHeader), 0, batchValue == null ? "" : String(batchValue));
+  return row;
+}
+
+export function batchPickerShouldIgnoreKeyTarget(target) {
+  if (!target) return false;
+  var tag = String(target.tagName || "").toUpperCase();
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  return !!target.isContentEditable;
+}
+
+/**
+ * @returns {string|null} batch chosen by digit key 1-9, or null if not a pick
+ */
+export function batchPickerDigitPick(batches, digitKey) {
+  if (!/^[1-9]$/.test(String(digitKey || ""))) return null;
+  var d = Number(digitKey);
+  var list = batches || [];
+  if (d < 1 || d > list.length) return null;
+  return list[d - 1];
 }
 
 /** @param {object} map guessed column map from parse */
@@ -506,16 +542,6 @@ export function reconcileRowToCsv(row, useBatch) {
   return base;
 }
 
-export function check1stStepLogHeader(baseHeader, useBatch) {
-  var h = (baseHeader || []).slice();
-  if (useBatch) {
-    var idx = h.indexOf("ItemNo FDA");
-    var at = idx >= 0 ? idx + 1 : 1;
-    h.splice(at, 0, "Batch");
-  }
-  return h;
-}
-
 export function batchBadgeHtml(batch) {
   var b = normalizeBatch(batch);
   if (!b) return "";
@@ -567,7 +593,11 @@ var ScBatch = {
   buildStockCountReconcileRows: buildStockCountReconcileRows,
   reconcileCsvColumns: reconcileCsvColumns,
   reconcileRowToCsv: reconcileRowToCsv,
+  check1stStepBatchColumnIndex: check1stStepBatchColumnIndex,
   check1stStepLogHeader: check1stStepLogHeader,
+  check1stStepInsertBatchInRow: check1stStepInsertBatchInRow,
+  batchPickerShouldIgnoreKeyTarget: batchPickerShouldIgnoreKeyTarget,
+  batchPickerDigitPick: batchPickerDigitPick,
   batchBadgeHtml: batchBadgeHtml,
   stockCountVoidMakesNetNegative: stockCountVoidMakesNetNegative,
 };

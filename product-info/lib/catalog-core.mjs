@@ -14,7 +14,8 @@ import {
   detectBatchColumnIndex,
   importMapHasBatchColumn,
   aggregateSohImportRows,
-  BATCH_HEADER_ALIASES,
+  sessionHasBatchData,
+  stockCountLineKeyWithBatch,
 } from "./sc-batch.mjs";
 export {
   stripBarcodeRaw,
@@ -1661,7 +1662,6 @@ var SC_SOH_HEADERS = {
   qty: POS_SOH_HEADERS.qty,
   avgCost: ["ราคาทุนเฉลี่ย", "avg cost", "average cost", "cost"],
   value: ["มูลค่ารวม", "value", "amount", "มูลค่า", "total"],
-  batch: BATCH_HEADER_ALIASES,
 };
 
 function guessStockCountSohMap(header) {
@@ -2467,7 +2467,7 @@ export function stockCountVoidEvent(entry, key, meta) {
     (entry && (entry.scanned || entry.barcode)) || code || ""
   ).trim();
   var barcode = String((entry && entry.barcode) || (!sku ? scanned : "")).trim();
-  return {
+  var out = {
     kind: "void",
     refEventId: meta.refEventId || "",
     scanned: scanned,
@@ -2480,6 +2480,24 @@ export function stockCountVoidEvent(entry, key, meta) {
     mode: meta.mode || "key",
     user: meta.user || (entry && entry.user) || "",
   };
+  if (entry && entry.batch != null && String(entry.batch).trim() !== "") {
+    out.batch = String(entry.batch).trim();
+  } else if (entry && entry.batch === null) {
+    out.batch = null;
+  }
+  return out;
+}
+
+function stockCountEventLineKey(line, useBatch) {
+  if (useBatch) return stockCountLineKeyWithBatch(line, true);
+  return stockCountLineKey(line);
+}
+
+function stockCountLinesUseBatch(lines, opts) {
+  opts = opts || {};
+  if (opts.useBatch === true) return true;
+  if (opts.useBatch === false) return false;
+  return sessionHasBatchData(null, lines);
 }
 
 /**
@@ -2631,8 +2649,10 @@ export function stockCountModeLabel(mode) {
  *   before it, up to |qty|, newest first (remainder unused).
  * - A count with refEventId pointing at a void is an edit result (active).
  */
-export function stockCountAnnotateLogLines(lines) {
+export function stockCountAnnotateLogLines(lines, opts) {
+  opts = opts || {};
   lines = lines || [];
+  var useBatch = stockCountLinesUseBatch(lines, opts);
   var n = lines.length;
   var byId = Object.create(null);
   var byKey = Object.create(null);
@@ -2640,7 +2660,7 @@ export function stockCountAnnotateLogLines(lines) {
   for (i = 0; i < n; i++) {
     var L = lines[i] || {};
     if (L.eventId) byId[String(L.eventId)] = { line: L, index: i };
-    var k = stockCountLineKey(L);
+    var k = stockCountEventLineKey(L, useBatch);
     if (!k) continue;
     if (!byKey[k]) byKey[k] = [];
     byKey[k].push(i);
@@ -2729,7 +2749,7 @@ export function stockCountAnnotateLogLines(lines) {
   return lines.map(function (raw, index) {
     var l = raw || {};
     var id = String(l.eventId || "");
-    var key = stockCountLineKey(l);
+    var key = stockCountEventLineKey(l, useBatch);
     var code = stockCountRowCode(l, key);
     var voided = !!(id && isVoided[id]);
     var editLabel = "";
@@ -2768,9 +2788,11 @@ export function stockCountAnnotateLogLines(lines) {
  * True if voiding `event` (subtracting its qty from the key net) would
  * push that key's counted net below zero.
  */
-export function stockCountVoidMakesNetNegative(lines, event) {
+export function stockCountVoidMakesNetNegative(lines, event, opts) {
+  opts = opts || {};
   if (!event) return true;
-  var key = stockCountLineKey(event);
+  var useBatch = stockCountLinesUseBatch(lines, opts);
+  var key = stockCountEventLineKey(event, useBatch);
   if (!key) return true;
   var net = Number(stockCountCountedMap(lines)[key]) || 0;
   var signed = Number(event.qty) || 0;
@@ -2856,13 +2878,15 @@ export function stockCountBuildLogView(lines, filt, opts) {
 /**
  * Chronological history for one stockCountLineKey with running totals.
  */
-export function stockCountCodeHistory(lines, key) {
+export function stockCountCodeHistory(lines, key, opts) {
+  opts = opts || {};
   key = String(key || "")
     .trim()
     .toUpperCase();
+  var useBatch = stockCountLinesUseBatch(lines, opts);
   var chron = [];
   (lines || []).forEach(function (l, index) {
-    if (stockCountLineKey(l) === key) chron.push({ line: l, index: index });
+    if (stockCountEventLineKey(l, useBatch) === key) chron.push({ line: l, index: index });
   });
   chron.sort(function (a, b) {
     var am = stockCountParseTsMs(a.line && a.line.ts);

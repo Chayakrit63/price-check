@@ -2487,7 +2487,8 @@ function applyDecoded(text){
 function onScanFromCam(text, meta){
   text=String(text||"").trim();
   if(!text||pkSheetOpen){
-    if(pkSheetOpen&&$("sh-body")&&$("sh-body").classList.contains("sc-batch-sheet")){
+    if(scBatchPickerSheetIsActive()) scBatchPickerRejectScan();
+    else if(pkSheetOpen&&$("sh-body")&&$("sh-body").classList.contains("sc-batch-sheet")){
       toast("ปิดตัวเลือก batch ก่อนสแกน · Close batch picker first","warn");
     }
     return;
@@ -2830,7 +2831,50 @@ function refocusScScanInput(){
   }
   setTimeout(function(){ skipSugOnFocus=false; scUpdateScanHint(); }, 0);
 }
+function scBatchPickerSheetIsActive(){
+  return !!(scBatchPicker.active&&pkSheetOpen&&$("sh-body")&&$("sh-body").classList.contains("sc-batch-sheet"));
+}
+function scBatchPickerTeardown(){
+  if(scBatchPicker.onKey){
+    window.removeEventListener("keydown", scBatchPicker.onKey, true);
+    scBatchPicker.onKey=null;
+  }
+  scBatchPicker.active=false;
+  if($("sh-body")) $("sh-body").classList.remove("sc-batch-sheet");
+}
+function scBatchPickerCancel(){
+  scBatchPickerTeardown();
+  closeSheet(false);
+  scUnlockScan();
+  refocusScScanInput();
+}
+function scBatchPickerRejectScan(){
+  if(!scBatchPickerSheetIsActive()) return false;
+  toast("เลือก batch ก่อน · Pick batch first","warn");
+  return true;
+}
 function scOnDocKeydownWedge(e){
+  if(scBatchPickerSheetIsActive()){
+    var Wb=window.ScScanWedge;
+    var bufb=scWedgeBufEnsure();
+    var nowb=Date.now();
+    if(e.key==="Enter"){
+      var codeb=Wb&&Wb.scWedgeBurstCommitText?Wb.scWedgeBurstCommitText(bufb, nowb):"";
+      scWedgeBufReset();
+      if(codeb){
+        e.preventDefault();
+        e.stopPropagation();
+        scBatchPickerRejectScan();
+      }
+      return;
+    }
+    if(Wb&&Wb.isWedgeDigitKey&&Wb.isWedgeDigitKey(e.key)){
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    return;
+  }
   if(!scCountWedgeScanReady()) return;
   var el=document.activeElement;
   if(window.ScScanWedge&&ScScanWedge.isEditableFocused&&ScScanWedge.isEditableFocused(el)) return;
@@ -3235,6 +3279,7 @@ function onQueryInput(){
   sugTimer=setTimeout(runSuggest, 120);
 }
 function searchManual(){
+  if(scBatchPickerRejectScan()) return;
   var q=$("q").value.trim();
   if(!q){$("q").focus();return;}
   if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
@@ -8071,6 +8116,7 @@ function pkAfter(){
   },650);
 }
 function openSheet(title,sub){
+  scBatchPickerTeardown();
   if(scanning) pauseCam();
   var tt=$("toast"); if(tt) tt.className="toast";
   pkSheetOpen=true;
@@ -8081,8 +8127,8 @@ function openSheet(title,sub){
 }
 function closeSheet(resume){
   if(!pkSheetOpen&&$("sheet").classList.contains("hidden")) return;
+  scBatchPickerTeardown();
   pkSheetOpen=false; show($("sheet"),false);
-  if($("sh-body")) $("sh-body").classList.remove("sc-batch-sheet");
   $("sh-body").innerHTML="";
   if(MODE==="count"&&scScanLock&&!SC.stage) scUnlockScan();
   refocusScScanInput();
@@ -9014,6 +9060,7 @@ function selectedCsv(){
 
 var SCKEY=(window.__SC_PERSIST_KEY||(COUNT_BACKEND==="supabase"?"productInfo.count.sb.v1":"productInfo.count.v1")), SCNAME="productInfo.count.by";
 var SC={sessions:[],sessionsBase:[],sessionsSavedAt:0,cur:"",view:"home",work:"count",mode:"scan",countMode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,pkSohSnap:null,lineLimit:80,logLimit:80,logFilt:{q:"",user:"",location:"",onlyFixes:false,onlyNim:false},impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,packSohInflight:null,packSohLoading:false,scrollPinAfterScan:false,lastScanSku:"",listUpdating:false,openGen:0,listGen:0,localMut:Object.create(null),sohMut:Object.create(null),createdLocal:[],deadSessions:Object.create(null),ackedAt:Object.create(null),busyRetryNo:"",openAbort:null,openProgressTimer:0,openProgressStartedAt:0,openProgressExpected:11000,openOverlayOn:false,openLoadingNo:"",openDownloadPhase:false,openPctShown:0,thinBarOwners:Object.create(null),recountMode:false,recountPending:Object.create(null),recountTimers:Object.create(null),recountRowSnap:Object.create(null),recountUndoStack:[]};
+var scBatchPicker={onKey:null,active:false};
 /* Multi-phone delta poll (Supabase Count only — no Realtime). */
 var SC_DELTA={timer:null,inFlight:false,lastSeq:0,sessionNo:"",gen:0};
 var SC_PERSIST_MS=1200;
@@ -10606,7 +10653,7 @@ function scPull(){
 /* ===== POS SOH parser ===== */
 function scStripTick(s){return String(s==null?"":s).replace(/^['\u2018\u2019]+/,"").trim();}
 function scNormH(h){return String(h||"").replace(/\s+/g," ").trim().toLowerCase();}
-var SC_AL={sku:["รหัสสินค้า","sku","item id","itemid","itemno","item no","item number","itemcode","code"],barcode:["รหัสบาร์โค้ด","barcode","ean","ean code","bar code","บาร์โค้ด"],brand:["หมวดหมู่","brand","category","หมวด"],desc:["ชื่อสินค้า","description","item name","name","desc","สินค้า"],qty:["จำนวนสินค้าคงเหลือ","quantity balance","qty","quantity","soh","on hand","จำนวนคงเหลือ","จำนวน"],avgCost:["ราคาทุนเฉลี่ย","avg cost","average cost","cost"],value:["มูลค่ารวม","value","amount","มูลค่า","total"],batch:["batch","batch no","lot","lot no","เลข batch","แบทช์","ล็อต"]};
+var SC_AL={sku:["รหัสสินค้า","sku","item id","itemid","itemno","item no","item number","itemcode","code"],barcode:["รหัสบาร์โค้ด","barcode","ean","ean code","bar code","บาร์โค้ด"],brand:["หมวดหมู่","brand","category","หมวด"],desc:["ชื่อสินค้า","description","item name","name","desc","สินค้า"],qty:["จำนวนสินค้าคงเหลือ","quantity balance","qty","quantity","soh","on hand","จำนวนคงเหลือ","จำนวน"],avgCost:["ราคาทุนเฉลี่ย","avg cost","average cost","cost"],value:["มูลค่ารวม","value","amount","มูลค่า","total"]};
 function scHeaderLooksLikeBarcode(h){return /barcode|bar code|\bean\b|บาร์โค้ด|รหัสบาร์โค้ด/.test(scNormH(h));}
 function scGuessMap(header){
   var map={}, used={};
@@ -11521,6 +11568,9 @@ function scBatchPickSheet(c, batches, raw, opt, done){
   var title=String(c.desc||c.sku||raw||"Batch");
   var body=openSheet(title, "บาร์โค้ดนี้มี "+batches.length+" batch · แตะ batch ที่อยู่บนกล่อง");
   body.classList.add("sc-batch-sheet");
+  scBatchPicker.active=true;
+  scWedgeBufReset();
+  var qel=$("q"); if(qel){ try{ qel.blur(); }catch(e){} }
   var soh=(SC.sess&&SC.sess.soh)||[];
   function posOf(b){
     if(window.ScBatch&&ScBatch.sohQtyForSkuBatch) return ScBatch.sohQtyForSkuBatch(soh, c.sku, b).qty;
@@ -11530,13 +11580,12 @@ function scBatchPickSheet(c, batches, raw, opt, done){
     if(!window.ScBatch) return 0;
     return scCountedOf(ScBatch.stockCountNetKey(c.sku, b, true));
   }
-  function pick(batch){
+  function finishPick(batch){
+    scBatchPickerTeardown();
     closeSheet(false);
-    window.removeEventListener("keydown", onKey, true);
+    scUnlockScan();
     done(batch);
-  }
-  function onKey(e){
-    if(e.key==="Escape"){ e.preventDefault(); closeSheet(false); window.removeEventListener("keydown", onKey, true); scUnlockScan(); refocusScScanInput(); return; }
+    refocusScScanInput();
   }
   var html=batches.map(function(b,i){
     var n=i+1;
@@ -11546,24 +11595,31 @@ function scBatchPickSheet(c, batches, raw, opt, done){
   html+='<button type="button" class="btn2" id="sc-batch-cancel" style="width:100%;margin-top:6px">ยกเลิก</button>';
   body.innerHTML=html;
   body.querySelectorAll(".sc-batch-pick[data-b]").forEach(function(btn){
-    btn.onclick=function(){
-      pick(btn.getAttribute("data-b")||"");
-    };
+    btn.onclick=function(){ finishPick(btn.getAttribute("data-b")||""); };
   });
   $("sc-batch-other").onclick=function(){
     var v=prompt("พิมพ์ batch · Type batch on the box", "");
-    if(v==null){return;}
+    if(v==null) return;
     var b=String(v||"").trim().toUpperCase();
     if(!b){toast("batch ว่าง");return;}
-    pick(b);
+    finishPick(b);
   };
-  $("sc-batch-cancel").onclick=function(){ closeSheet(false); window.removeEventListener("keydown", onKey, true); scUnlockScan(); refocusScScanInput(); };
-  onKey=function(e){
-    if(e.key==="Escape"){ e.preventDefault(); closeSheet(false); window.removeEventListener("keydown", onKey, true); scUnlockScan(); refocusScScanInput(); return; }
-    var d=e.key&&/^[1-9]$/.test(e.key)?Number(e.key):0;
-    if(d>0&&d<=batches.length){ e.preventDefault(); pick(batches[d-1]); }
+  $("sc-batch-cancel").onclick=function(){ scBatchPickerCancel(); };
+  scBatchPicker.onKey=function(e){
+    if(!scBatchPickerSheetIsActive()) return;
+    if(window.ScBatch&&ScBatch.batchPickerShouldIgnoreKeyTarget&&ScBatch.batchPickerShouldIgnoreKeyTarget(e.target)) return;
+    if(e.key==="Escape"){
+      e.preventDefault(); e.stopPropagation();
+      scBatchPickerCancel();
+      return;
+    }
+    var picked=window.ScBatch&&ScBatch.batchPickerDigitPick?ScBatch.batchPickerDigitPick(batches, e.key):null;
+    if(picked!=null){
+      e.preventDefault(); e.stopPropagation();
+      finishPick(picked);
+    }
   };
-  window.addEventListener("keydown", onKey, true);
+  window.addEventListener("keydown", scBatchPicker.onKey, true);
 }
 function scAccept(c, raw, opt){
   opt=opt||{};
@@ -11602,7 +11658,7 @@ function scRenderStage(){
     var n=Number(inp.value); if(!isFinite(n)||n===0){toast("ใส่จำนวน");return;}
     var rec=Object.assign({},SC.stage,{qty:n,eventId:uid(),ts:scTime()});
     SC.stage=null; show(el,false);
-    SC.lastScanSku=String(rec.sku||rec.scanned||"").trim().toUpperCase();
+    SC.lastScanSku=scLineKey(rec);
     SC.scrollPinAfterScan=true;
     scQueueLines([rec]);
     scMarkAccepted(rec.scanned);
@@ -11752,7 +11808,7 @@ function scEditSku(sku){
   var voidId=uid(), newId=uid();
   var voidBase=window.CatalogCore&&CatalogCore.stockCountVoidEvent
     ?CatalogCore.stockCountVoidEvent(n, key, {refEventId:last.eventId||"",location:n.location||SC.loc,user:scBy(),mode:"key"})
-    :{kind:"void",refEventId:last.eventId||"",scanned:last.scanned||code,sku:n.sku||"",barcode:n.barcode||"",desc:n.desc||"",qty:-n.qty,flag:n.flag||"",location:n.location||SC.loc,mode:"key",user:scBy()};
+    :{kind:"void",refEventId:last.eventId||"",scanned:last.scanned||code,sku:n.sku||"",barcode:n.barcode||"",desc:n.desc||"",qty:-n.qty,flag:n.flag||"",location:n.location||SC.loc,mode:"key",user:scBy(),batch:n.batch!=null?n.batch:null};
   var scanned=voidBase.scanned||last.scanned||code;
   scQueueLines([
     Object.assign({}, voidBase, {eventId:voidId,ts:scTime(),user:scBy()}),
@@ -11767,7 +11823,7 @@ function scVoidSku(sku){
   var key=String(sku).trim().toUpperCase();
   var voidBase=window.CatalogCore&&CatalogCore.stockCountVoidEvent
     ?CatalogCore.stockCountVoidEvent(n, key, {location:n.location||SC.loc,user:scBy(),mode:"key"})
-    :{kind:"void",refEventId:"",scanned:n.scanned||n.barcode||code,sku:n.sku||"",barcode:n.barcode||"",desc:n.desc||"",qty:-n.qty,flag:n.flag||"",location:n.location||SC.loc,mode:"key",user:scBy()};
+    :{kind:"void",refEventId:"",scanned:n.scanned||n.barcode||code,sku:n.sku||"",barcode:n.barcode||"",desc:n.desc||"",qty:-n.qty,flag:n.flag||"",location:n.location||SC.loc,mode:"key",user:scBy(),batch:n.batch!=null?n.batch:null};
   scQueueLines([Object.assign({}, voidBase, {eventId:uid(),ts:scTime(),user:scBy()})]);
 }
 function scRecountMs(){
@@ -12422,9 +12478,9 @@ function scExport(kind){
       rows=[c1hLog.concat(["Mode"])].concat(lines.map(function(l,i){
         var rec=scFindSoh(l.sku,l.barcode)||{};
         var base=[i+1,l.sku||l.scanned,l.barcode||"",l.qty,l.location||"",l.barcode||"",l.sku||"",l.desc||"",scRowBucket({sku:l.sku,desc:l.desc,group:rec.group,groupOverride:rec.groupOverride}),"","",l.ts||"",l.mode||""];
-        if(useBLog){
+        if(useBLog&&window.ScBatch&&ScBatch.check1stStepInsertBatchInRow){
           var b=l.batch!=null&&String(l.batch).trim()?String(l.batch).trim():"";
-          base.splice(1,0,b);
+          return ScBatch.check1stStepInsertBatchInRow(base, SC_C1H, true, b);
         }
         return base;
       }));
@@ -12439,9 +12495,9 @@ function scExport(kind){
       rows=[c1hSum].concat(keys.map(function(k,i){
         var n=net[k], rec=scSohRowForNet(n)||{};
         var base=[i+1,n.sku||k,n.barcode||"",n.qty,n.location||"",n.barcode||"",n.sku||"",n.desc||"",scRowBucket({sku:n.sku,desc:n.desc,group:rec.group,groupOverride:rec.groupOverride}),"","",n.ts||""];
-        if(useBSum){
+        if(useBSum&&window.ScBatch&&ScBatch.check1stStepInsertBatchInRow){
           var b2=n.batch!=null&&String(n.batch).trim()?String(n.batch).trim():"";
-          base.splice(1,0,b2);
+          return ScBatch.check1stStepInsertBatchInRow(base, SC_C1H, true, b2);
         }
         return base;
       }));

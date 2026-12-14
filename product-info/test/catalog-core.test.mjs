@@ -1328,6 +1328,26 @@ test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status"
   assert.equal(stockCountModeLabel("scan"), "scan +1");
   assert.equal(stockCountModeLabel("key"), "key qty");
 
+  // Batch session: void / annotate keys are SKU+batch (other batches untouched)
+  var batchVoidNet = {
+    sku: "S1",
+    batch: "B1",
+    scanned: "S1",
+    qty: 2,
+    desc: "d",
+  };
+  var batchVoidEv = stockCountVoidEvent(batchVoidNet, "S1\x1eB1", {});
+  assert.equal(batchVoidEv.batch, "B1");
+  assert.equal(batchVoidEv.qty, -2);
+  var batchLines = [
+    { eventId: "bc1", kind: "count", sku: "S1", batch: "B1", scanned: "S1", qty: 2, ts: "04/12/2026 09:00:01" },
+    { eventId: "bc2", kind: "count", sku: "S1", batch: "B2", scanned: "S1", qty: 3, ts: "04/12/2026 09:00:02" },
+    Object.assign({ eventId: "bv1", ts: "04/12/2026 09:00:03" }, batchVoidEv),
+  ];
+  var batchAnn = stockCountAnnotateLogLines(batchLines);
+  assert.equal(batchAnn.find(function (r) { return r.line.eventId === "bc1"; }).isVoided, true);
+  assert.equal(batchAnn.find(function (r) { return r.line.eventId === "bc2"; }).isVoided, false);
+
   var logLines = [
     { eventId: "a1", kind: "count", sku: "SKU1", scanned: "SKU1", qty: 1, ts: "04/12/2026 10:00:01", user: "Ann", location: "Shelf", mode: "scan", flag: "" },
     { eventId: "a2", kind: "count", sku: "SKU1", scanned: "SKU1", qty: 1, ts: "04/12/2026 10:00:02", user: "Ann", location: "Shelf", mode: "scan", flag: "" },

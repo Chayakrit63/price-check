@@ -15,6 +15,10 @@ import {
   reconcileCsvColumns,
   reconcileRowToCsv,
   STOCK_COUNT_NO_BATCH_KEY,
+  check1stStepLogHeader,
+  check1stStepInsertBatchInRow,
+  batchPickerShouldIgnoreKeyTarget,
+  batchPickerDigitPick,
 } from "../lib/sc-batch.mjs";
 
 test("VERSION lockstep 20261214d", () => {
@@ -27,10 +31,56 @@ test("normalizeBatch uppercase trim and null blank", () => {
   assert.equal(normalizeBatch(null), null);
 });
 
-test("detectBatchColumnIndex aliases", () => {
+test("detectBatchColumnIndex exact aliases only", () => {
   assert.equal(detectBatchColumnIndex(["SKU", "Batch No", "Qty"]), 1);
   assert.equal(detectBatchColumnIndex(["SKU", "Lot", "Qty"]), 1);
+  assert.equal(detectBatchColumnIndex(["SKU", " batch/lot ", "Qty"]), 1);
   assert.equal(detectBatchColumnIndex(["SKU", "Qty"]), -1);
+  assert.equal(detectBatchColumnIndex(["SKU", "Allocated", "Qty"]), -1);
+  assert.equal(detectBatchColumnIndex(["SKU", "Embossed Batch No", "Qty"]), -1);
+});
+
+test("check1stStep header and row batch column aligned", () => {
+  var base = [
+    "No",
+    "ItemNo FDA",
+    "EAN CODE Packaging",
+    "QTY",
+    "Location",
+    "EAN CODE",
+    "SKU",
+    "ItemDescription",
+    "Group",
+    "Check SKU",
+    "Check BarCode",
+    "TimeStamp",
+  ];
+  var hdr = check1stStepLogHeader(base, true);
+  assert.equal(hdr[1], "ItemNo FDA");
+  assert.equal(hdr[2], "Batch");
+  assert.equal(hdr[3], "EAN CODE Packaging");
+  var row = check1stStepInsertBatchInRow(
+    [1, "ITEM1", "8850", 2, "A1", "8850", "ITEM1", "desc", "G", "", "", "12/14/2026 10:00:00"],
+    base,
+    true,
+    "LOT9"
+  );
+  assert.equal(row[1], "ITEM1");
+  assert.equal(row[2], "LOT9");
+  assert.equal(row[3], "8850");
+});
+
+test("batchPicker key helpers", () => {
+  assert.equal(batchPickerDigitPick(["A", "B"], "2"), "B");
+  assert.equal(batchPickerDigitPick(["A"], "9"), null);
+  assert.equal(
+    batchPickerShouldIgnoreKeyTarget({ tagName: "INPUT", isContentEditable: false }),
+    true
+  );
+  assert.equal(
+    batchPickerShouldIgnoreKeyTarget({ tagName: "DIV", isContentEditable: false }),
+    false
+  );
 });
 
 test("importMapHasBatchColumn", () => {
