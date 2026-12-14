@@ -1703,19 +1703,19 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261213b"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261213b"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261213b"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261213b"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261213b"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261213b"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261213b"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261213b"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261213b"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261213b"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261213b"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261214a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261214a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261214a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261214a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261214a"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261214a"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261214a"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261214a"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261214a"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261214a"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261214a"></script>
 <script>
-var APP_VER="20261213b";
+var APP_VER="20261214a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -11818,6 +11818,26 @@ function scRecountResetSession(){
   scRecountFlushAll();
   scRecountClearStateNoFlush();
 }
+function scRecRowCompare(a,b){
+  if(window.CatalogCore&&CatalogCore.stockCountRecCompare) return CatalogCore.stockCountRecCompare(a,b);
+  function col(s){return String(s||"").replace(/\s+/g," ").trim();}
+  function nb(b){return col(b).toUpperCase();}
+  function bnd(d,i){return i>=d.length||/[\s\-:·:\/|.,\u2013\u2014]/.test(d.charAt(i));}
+  function sep(s){return String(s||"").replace(/^[\s\-:·:\/|.,\u2013\u2014]+/,"").trim();}
+  function key(desc,brand){
+    var bn=nb(brand),d=col(desc),du=d.toUpperCase(),af=d;
+    if(bn&&d){if(du.indexOf(bn)===0&&bnd(d,bn.length))af=sep(d.slice(bn.length));else{var p=bn.split(/\s+/);if(p.length>1&&p[0]&&du.indexOf(p[0])===0&&bnd(d,p[0].length))af=sep(d.slice(p[0].length));}}
+    return {b:bn,af:col(af)};
+  }
+  var o={numeric:true,sensitivity:"base"};
+  a=a||{};b=b||{};
+  var ka=key(a.desc,a.brand),kb=key(b.desc,b.brand);
+  if(!ka.b!==!kb.b)return ka.b?-1:1;
+  var c=ka.b.localeCompare(kb.b,"en",o);if(c)return c;
+  c=ka.af.localeCompare(kb.af,"en",o);if(c)return c;
+  c=col(a.desc).localeCompare(col(b.desc),"en",o);if(c)return c;
+  return String(a.sku||"").localeCompare(String(b.sku||""),"en",o);
+}
 function scReconcile(allRows){
   var soh=(SC.sess&&SC.sess.soh)||[], net=scNet(), seen={}, rows=[];
   function push(rec, n, inSoh){
@@ -11851,6 +11871,7 @@ function scRenderRec(){
   $("sc-rfilt").innerHTML=Object.keys(filt).map(function(k){return '<button type="button" data-f="'+k+'"'+(SC.rfilt===k?' class="on"':"")+">"+k+"</button>";}).join("");
   if($("sc-zero")) $("sc-zero").checked=!SC.hideZero;
   var rows=all.filter(filt[SC.rfilt]||filt.All).filter(scZeroOk);
+  rows.sort(scRecRowCompare);
   var short=all.filter(function(r){return r.status==="Short";}).reduce(function(n,r){return n+r.diff;},0);
   var over=all.filter(function(r){return r.status==="Over";}).reduce(function(n,r){return n+r.diff;},0);
   var recOn=!!(SC.recountMode&&scRecountSessionOpen());
@@ -12072,7 +12093,8 @@ function scExport(kind){
     var no=SC.sess.sessionNo, rows=[], name=no+"_";
     if(kind==="rec"){
       name+="reconcile.csv";
-      rows=[["SKU","Barcode","Brand","Description","POS SOH","Counted","Diff","Status"]].concat(scReconcile().map(function(r){return [r.sku,r.barcode,r.brand,r.desc,r.pos,r.counted,r.diff,r.status];}));
+      var recRows=scReconcile().slice(); recRows.sort(scRecRowCompare);
+      rows=[["SKU","Barcode","Brand","Description","POS SOH","Counted","Diff","Status"]].concat(recRows.map(function(r){return [r.sku,r.barcode,r.brand,r.desc,r.pos,r.counted,r.diff,r.status];}));
     } else if(kind==="log"){
       name+="Check1stStep_log.csv";
       var lines=(SC.sess.lines||[]).filter(function(l){return scPassFilters({sku:l.sku,barcode:l.barcode,desc:l.desc,brand:(scFindSoh(l.sku,l.barcode)||{}).brand,group:(scFindSoh(l.sku,l.barcode)||{}).group,groupOverride:(scFindSoh(l.sku,l.barcode)||{}).groupOverride});});
