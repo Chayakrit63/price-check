@@ -3,7 +3,7 @@
  * Mirrors Apps Script SC actions and RPCs from packing_009_stock_count.
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261214b";
+export var VERSION = "20261214d";
 
 /** Default is Supabase; use ?count=appscript / ?backend=appscript to roll back to Sheet. */
 export var COUNT_BACKEND_DEFAULT = "supabase";
@@ -153,7 +153,7 @@ export function filterCountSohRows(rows) {
     if (!sku) continue;
     var qty = Number(r.qty);
     if (!isFinite(qty) || qty === 0) continue;
-    out.push({
+    var row = {
       sku: sku,
       barcode: String(r.barcode == null ? "" : r.barcode).trim(),
       brand: String(r.brand == null ? "" : r.brand).trim(),
@@ -164,7 +164,11 @@ export function filterCountSohRows(rows) {
       line: Number(r.line) || out.length + 1,
       group: String(r.group == null ? "" : r.group).trim(),
       groupOverride: String(r.groupOverride == null ? "" : r.groupOverride).trim(),
-    });
+    };
+    if (r.batch != null && String(r.batch).trim()) {
+      row.batch = String(r.batch).trim();
+    }
+    out.push(row);
   }
   return out;
 }
@@ -214,6 +218,11 @@ export function normalizeCountLine(line) {
     qty: Number(line.qty) || 0,
     flag: String(line.flag || "").trim(),
   };
+  if (line.batch != null && String(line.batch).trim()) {
+    out.batch = String(line.batch).trim();
+  } else if (line.batch === null) {
+    out.batch = null;
+  }
   if (isFinite(seqRaw)) out.seq = seqRaw;
   return out;
 }
@@ -482,6 +491,12 @@ export function normalizeGetSessionResponse(res) {
         groupOverride: String(
           (r && (r.groupOverride || r.group_override)) || ""
         ).trim(),
+        batch:
+          r && r.batch != null && String(r.batch).trim()
+            ? String(r.batch).trim()
+            : r && r.batch === null
+              ? null
+              : undefined,
       };
     }),
     lines: (Array.isArray(res.lines) ? res.lines : []).map(normalizeCountLine),

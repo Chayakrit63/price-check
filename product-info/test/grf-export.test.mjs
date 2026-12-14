@@ -130,8 +130,8 @@ function fillRgb(cell) {
   return cell && cell.s && cell.s.fill && cell.s.fill.fgColor && cell.s.fill.fgColor.rgb;
 }
 
-test("VERSION lockstep 20261214b", () => {
-  assert.equal(VERSION, "20261214b");
+test("VERSION lockstep 20261214d", () => {
+  assert.equal(VERSION, "20261214d");
 });
 
 test("formatGrfDocDateBangkok DD-MMM-YYYY uppercase", () => {

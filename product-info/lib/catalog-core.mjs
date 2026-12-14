@@ -10,6 +10,12 @@ import {
   barcodeConsensusPush,
   barcodeFormatsForMode,
 } from "./cam-barcode.mjs";
+import {
+  detectBatchColumnIndex,
+  importMapHasBatchColumn,
+  aggregateSohImportRows,
+  BATCH_HEADER_ALIASES,
+} from "./sc-batch.mjs";
 export {
   stripBarcodeRaw,
   gtinChecksumOk,
@@ -19,7 +25,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261214b";
+export var VERSION = "20261214d";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -1655,6 +1661,7 @@ var SC_SOH_HEADERS = {
   qty: POS_SOH_HEADERS.qty,
   avgCost: ["ราคาทุนเฉลี่ย", "avg cost", "average cost", "cost"],
   value: ["มูลค่ารวม", "value", "amount", "มูลค่า", "total"],
+  batch: BATCH_HEADER_ALIASES,
 };
 
 function guessStockCountSohMap(header) {
@@ -1674,6 +1681,10 @@ function guessStockCountSohMap(header) {
       }
     }
   });
+  if (map.batch == null) {
+    var bi = detectBatchColumnIndex(header);
+    if (bi >= 0) map.batch = bi;
+  }
   return map;
 }
 
@@ -1747,7 +1758,7 @@ export function parseStockCountSohAoa(aoa, fileName) {
     }
     if (brand) brands[brand] = (brands[brand] || 0) + 1;
     pcs += qty;
-    out.push({
+    var row = {
       sku: sku,
       barcode: barcode,
       brand: brand,
@@ -1756,8 +1767,16 @@ export function parseStockCountSohAoa(aoa, fileName) {
       avgCost: Number(String(cell("avgCost")).replace(/,/g, "")) || 0,
       value: Number(String(cell("value")).replace(/,/g, "")) || 0,
       line: out.length + 1,
-    });
+    };
+    if (map.batch != null) row.batch = cell("batch");
+    out.push(row);
   }
+  var hasBatchCol = importMapHasBatchColumn(map);
+  out = aggregateSohImportRows(out, hasBatchCol);
+  pcs = 0;
+  out.forEach(function (r) {
+    pcs += Number(r.qty) || 0;
+  });
   var brandList = Object.keys(brands).sort(function (a, b) {
     return brands[b] - brands[a] || a.localeCompare(b);
   });
@@ -2881,6 +2900,7 @@ export function stockCountPerEventVoid(event, meta) {
     location: String(event.location || meta.location || ""),
     mode: meta.mode || "key",
     user: meta.user || "",
+    batch: event.batch == null ? null : String(event.batch || "").trim() || null,
     group: String(event.group || ""),
   };
 }
@@ -2914,6 +2934,7 @@ export function stockCountPerEventEdit(event, newQty, meta) {
       mode: meta.mode || "key",
       user: meta.user || "",
       group: voidEv.group || "",
+      batch: voidEv.batch == null ? null : voidEv.batch,
     },
   };
 }
