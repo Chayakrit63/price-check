@@ -2,7 +2,9 @@
  * Hybrid Recount Mode — pure helpers for reconcile inline edits.
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261214b";
+import { STOCK_COUNT_NO_BATCH_KEY } from "./sc-batch.mjs";
+
+export var VERSION = "20261214d";
 
 /** Debounce window (ms) for batching stepper taps per SKU. */
 export var STOCK_COUNT_RECOUNT_DEBOUNCE_MS = 600;
@@ -18,6 +20,24 @@ export function stockCountRecountEffectiveQty(counted, pendingDelta) {
 /** Same key as stockCountLineKey (sku → scanned → barcode). */
 export function stockCountRecountLineKey(row) {
   row = row || {};
+  if (
+    row.useBatch &&
+    typeof row.reconcileKey === "string" &&
+    row.reconcileKey.trim()
+  ) {
+    return row.reconcileKey.trim().toUpperCase();
+  }
+  if (row.useBatch && row.sku != null) {
+    var su = String(row.sku || row.scanned || row.barcode || "")
+      .trim()
+      .toUpperCase();
+    if (!su) return "";
+    var b =
+      row.batch == null || row.batch === ""
+        ? STOCK_COUNT_NO_BATCH_KEY
+        : String(row.batch).trim().toUpperCase();
+    return su + "\x1e" + b;
+  }
   return String(row.sku || row.scanned || row.barcode || "")
     .trim()
     .toUpperCase();
@@ -118,6 +138,10 @@ export function stockCountRecountBuildLine(row, delta, meta) {
     group: String(row.group || "").trim(),
     flag: String(row.flag || "").trim(),
     scanned: String(row.scanned || row.sku || row.barcode || "").trim(),
+    batch:
+      row.batch == null || row.batch === ""
+        ? null
+        : String(row.batch).trim() || null,
   };
 }
 

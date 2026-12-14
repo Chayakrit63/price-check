@@ -274,7 +274,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261214b");
+  assert.equal(VERSION, "20261214d");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -1327,6 +1327,26 @@ test("Stock Count SOH: drop zeros keep negatives, as-of, index, realtime status"
   );
   assert.equal(stockCountModeLabel("scan"), "scan +1");
   assert.equal(stockCountModeLabel("key"), "key qty");
+
+  // Batch session: void / annotate keys are SKU+batch (other batches untouched)
+  var batchVoidNet = {
+    sku: "S1",
+    batch: "B1",
+    scanned: "S1",
+    qty: 2,
+    desc: "d",
+  };
+  var batchVoidEv = stockCountVoidEvent(batchVoidNet, "S1\x1eB1", {});
+  assert.equal(batchVoidEv.batch, "B1");
+  assert.equal(batchVoidEv.qty, -2);
+  var batchLines = [
+    { eventId: "bc1", kind: "count", sku: "S1", batch: "B1", scanned: "S1", qty: 2, ts: "04/12/2026 09:00:01" },
+    { eventId: "bc2", kind: "count", sku: "S1", batch: "B2", scanned: "S1", qty: 3, ts: "04/12/2026 09:00:02" },
+    Object.assign({ eventId: "bv1", ts: "04/12/2026 09:00:03" }, batchVoidEv),
+  ];
+  var batchAnn = stockCountAnnotateLogLines(batchLines);
+  assert.equal(batchAnn.find(function (r) { return r.line.eventId === "bc1"; }).isVoided, true);
+  assert.equal(batchAnn.find(function (r) { return r.line.eventId === "bc2"; }).isVoided, false);
 
   var logLines = [
     { eventId: "a1", kind: "count", sku: "SKU1", scanned: "SKU1", qty: 1, ts: "04/12/2026 10:00:01", user: "Ann", location: "Shelf", mode: "scan", flag: "" },
@@ -2713,7 +2733,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261214b");
+  assert.equal(VERSION, "20261214d");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -3558,7 +3578,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261214b");
+  assert.equal(VERSION, "20261214d");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,

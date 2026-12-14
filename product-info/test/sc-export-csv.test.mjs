@@ -170,6 +170,15 @@ test("scExport: sum/rec/log each produce header + data rows via __lastCsv", () =
     },
   };
   const win = {};
+  function scUseBatch() {
+    return false;
+  }
+  function scSohRowForNet(n) {
+    return scFindSoh(n.sku, n.barcode) || null;
+  }
+  function scPosForNet(n, rec) {
+    return rec ? Number(rec.qty) || 0 : 0;
+  }
   const env = {
     SC,
     SC_C1H,
@@ -179,6 +188,9 @@ test("scExport: sum/rec/log each produce header + data rows via __lastCsv", () =
     scRowBucket,
     scBrandOf,
     scReconcile,
+    scUseBatch,
+    scSohRowForNet,
+    scPosForNet,
     stockCountRecCompare,
     state,
     toast: function (msg, kind) {
@@ -289,10 +301,14 @@ test("scExport rec: data rows sorted by post-brand description", () => {
     },
   };
   const win = {};
+  function scUseBatch() {
+    return false;
+  }
   const env = {
     SC,
     scNet,
     scReconcile,
+    scUseBatch,
     stockCountRecCompare,
     state,
     toast() {},
@@ -338,6 +354,8 @@ test("scExport failure surfaces err toast", () => {
     "scFindSoh",
     "scRowBucket",
     "SC_C1H",
+    "scUseBatch",
+    "window",
     scRecRowCompareStub + ";" + scExport + "; scExport('rec');"
   );
   run(
@@ -363,7 +381,11 @@ test("scExport failure surfaces err toast", () => {
     function () {
       return "FG";
     },
-    []
+    [],
+    function () {
+      return false;
+    },
+    {}
   );
   assert.equal(toasts.length, 1);
   assert.equal(toasts[0].kind, "err");

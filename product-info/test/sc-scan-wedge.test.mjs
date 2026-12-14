@@ -14,7 +14,7 @@ import {
 } from "../lib/sc-scan-wedge.mjs";
 
 test("sc-scan-wedge VERSION lockstep", () => {
-  assert.equal(VERSION, "20261214b");
+  assert.equal(VERSION, "20261214d");
 });
 
 test("isWedgeDigitKey", () => {
