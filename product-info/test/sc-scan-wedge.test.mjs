@@ -24,6 +24,9 @@ import {
   scCountSheetShouldBlockScan,
   scEnterLockHandleEnter,
   scQtyFieldWedgeBurstReject,
+  scQtyBurstSessionInitial,
+  scQtyBurstOnDigitKey,
+  scQtyBurstOnEnter,
   scQtyCommitValidate,
   shouldRefocusScScanInput,
   shouldSelectQOnRefocus,
@@ -145,6 +148,43 @@ test("scQtyFieldWedgeBurstReject and scQtyCommitValidate (bug B)", () => {
   assert.equal(scQtyCommitValidate("0").ok, false);
   assert.equal(scQtyCommitValidate(String(SC_QTY_MAX + 1)).ok, false);
   assert.equal(scQtyCommitValidate("100000").code, "max");
+});
+
+test("scQtyBurst: 8056209881928 after item — rollback first digit, Enter swallowed", () => {
+  var session = scQtyBurstSessionInitial();
+  var field = "";
+  var t = 0;
+  var code = "8056209881928";
+  for (var i = 0; i < code.length; i++) {
+    t += 5;
+    var r = scQtyBurstOnDigitKey(session, code[i], t, field);
+    session = r.session;
+    if (r.preventDefault) {
+      if (r.restoreValue != null) field = r.restoreValue;
+    } else {
+      field = field + code[i];
+    }
+  }
+  assert.equal(field, "", "leaked first digit must be rolled back before Enter");
+  t += 5;
+  var ent = scQtyBurstOnEnter(session, t);
+  session = ent.session;
+  assert.equal(ent.swallow, true);
+  assert.equal(ent.restoreValue, "");
+  assert.equal(scQtyCommitValidate(field).ok, false);
+});
+
+test("scQtyBurst: slow 3 then Enter still commits", () => {
+  var session = scQtyBurstSessionInitial();
+  var field = "";
+  var r1 = scQtyBurstOnDigitKey(session, "3", 0, field);
+  session = r1.session;
+  assert.equal(r1.preventDefault, false);
+  field = "3";
+  var ent = scQtyBurstOnEnter(session, 500);
+  assert.equal(ent.swallow, false);
+  assert.equal(scQtyCommitValidate(field).ok, true);
+  assert.equal(scQtyCommitValidate(field).qty, 3);
 });
 
 test("scCountSheetShouldBlockScan (bug C)", () => {

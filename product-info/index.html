@@ -11831,7 +11831,7 @@ function scRenderStage(){
     '<div class="sc-soh '+esc(st.className)+'" id="sc-stage-soh">'+esc(st.text)+'</div>'+
     '<div style="margin-top:6px">จำนวน <input id="sc-qty" type="number" inputmode="numeric" value="" style="width:100px;font-size:20px;font-weight:700"></div><div class="sc-pad">'+[1,2,3,4,5,6,7,8,9,"⌫",0,"Enter"].map(function(k){return '<button type="button" data-k="'+k+'"'+(k==="Enter"?' class="ok"':"")+">"+k+"</button>";}).join("")+"</div><button type='button' class='btn2' id='sc-stage-x' style='margin-top:8px;width:100%'>ยกเลิก</button>";
   var inp=$("sc-qty"); inp.focus();
-  var qtyBurst=window.ScScanWedge&&ScScanWedge.scWedgeBurstInitial?ScScanWedge.scWedgeBurstInitial():{chars:"",t0:0,last:0};
+  var qtyBurst=window.ScScanWedge&&ScScanWedge.scQtyBurstSessionInitial?ScScanWedge.scQtyBurstSessionInitial():{burst:{chars:"",t0:0,last:0},preBurstValue:"",wedgeActive:false,enterSwallowUntil:0};
   function refreshPreview(){
     var typed=Number(inp.value)||0;
     var preview=scSohStatusFor(s.sku, s.barcode||s.scanned, already+typed, s.batch);
@@ -11840,12 +11840,11 @@ function scRenderStage(){
   }
   function commit(){
     var Wq=window.ScScanWedge;
-    if(Wq&&Wq.scQtyFieldWedgeBurstReject){
-      var br=Wq.scQtyFieldWedgeBurstReject(qtyBurst, Date.now());
-      if(br.reject){
-        inp.value="";
-        if(Wq.scWedgeBurstReset) Wq.scWedgeBurstReset(qtyBurst);
-        else{ qtyBurst.chars=""; qtyBurst.t0=0; qtyBurst.last=0; }
+    if(Wq&&Wq.scQtyBurstOnEnter){
+      var entW=Wq.scQtyBurstOnEnter(qtyBurst, Date.now());
+      qtyBurst=entW.session;
+      if(entW.swallow){
+        inp.value=entW.restoreValue!=null?entW.restoreValue:"";
         refreshPreview();
         toast("สแกนซ้อน – ใส่จำนวนก่อน","warn");
         return;
@@ -11874,39 +11873,39 @@ function scRenderStage(){
     inp.value=String(inp.value||"")+k;
     refreshPreview();
   };
-  inp.oninput=function(){
-    refreshPreview();
-    var Wqi=window.ScScanWedge;
-    if(Wqi&&Wqi.scQtyFieldWedgeBurstReject){
-      var bri=Wqi.scQtyFieldWedgeBurstReject(qtyBurst, Date.now());
-      if(bri.reject){
-        inp.value="";
-        if(Wqi.scWedgeBurstReset) Wqi.scWedgeBurstReset(qtyBurst);
-        refreshPreview();
-        toast("สแกนซ้อน – ใส่จำนวนก่อน","warn");
-      }
-    }
-  };
+  inp.oninput=refreshPreview;
   inp.onkeydown=function(e){
     var Wqk=window.ScScanWedge;
     var nowk=Date.now();
-    if(Wqk&&Wqk.isWedgeDigitKey&&Wqk.isWedgeDigitKey(e.key)&&Wqk.scWedgeBurstPushDigit){
-      Wqk.scWedgeBurstPushDigit(qtyBurst, e.key, nowk);
-      if(Wqk.scQtyFieldWedgeBurstReject){
-        var brk=Wqk.scQtyFieldWedgeBurstReject(qtyBurst, nowk);
-        if(brk.reject){
-          e.preventDefault();
-          inp.value="";
-          if(Wqk.scWedgeBurstReset) Wqk.scWedgeBurstReset(qtyBurst);
+    if(e.key==="Enter"){
+      e.preventDefault();
+      if(Wqk&&Wqk.scQtyBurstOnEnter){
+        var ent=Wqk.scQtyBurstOnEnter(qtyBurst, nowk);
+        qtyBurst=ent.session;
+        if(ent.swallow){
+          inp.value=ent.restoreValue!=null?ent.restoreValue:"";
           refreshPreview();
           toast("สแกนซ้อน – ใส่จำนวนก่อน","warn");
           return;
         }
       }
-    }else if(e.key&&e.key.length===1&&Wqk&&Wqk.scWedgeBurstReset){
-      Wqk.scWedgeBurstReset(qtyBurst);
+      commit();
+      return;
     }
-    if(e.key==="Enter"){e.preventDefault();commit();}
+    if(Wqk&&Wqk.scQtyBurstOnDigitKey&&Wqk.isWedgeDigitKey&&Wqk.isWedgeDigitKey(e.key)){
+      var fieldBefore=inp.value;
+      var dk=Wqk.scQtyBurstOnDigitKey(qtyBurst, e.key, nowk, fieldBefore);
+      qtyBurst=dk.session;
+      if(dk.preventDefault){
+        e.preventDefault();
+        if(dk.restoreValue!=null) inp.value=dk.restoreValue;
+        refreshPreview();
+        if(dk.rejectBurst) toast("สแกนซ้อน – ใส่จำนวนก่อน","warn");
+        return;
+      }
+    }else if(e.key&&e.key.length===1&&Wqk&&Wqk.scQtyBurstSessionReset){
+      qtyBurst=Wqk.scQtyBurstSessionReset(qtyBurst);
+    }
   };
   $("sc-stage-x").onclick=function(){SC.stage=null;show(el,false);scUnlockScan();refocusScScanInput();};
 }

@@ -259,6 +259,100 @@ export function scEnterLockHandleEnter(nowMs, lockUntil, fieldValue) {
   return { proceed: true, enqueue: null, nextLockUntil: now + SC_ENTER_LOCK_MS };
 }
 
+/** @returns {{burst:object,preBurstValue:string,wedgeActive:boolean,enterSwallowUntil:number}} */
+export function scQtyBurstSessionInitial() {
+  return {
+    burst: scWedgeBurstInitial(),
+    preBurstValue: "",
+    wedgeActive: false,
+    enterSwallowUntil: 0,
+  };
+}
+
+export function scQtyBurstSessionReset(session) {
+  session = session || scQtyBurstSessionInitial();
+  scWedgeBurstReset(session.burst || scWedgeBurstInitial());
+  session.preBurstValue = "";
+  session.wedgeActive = false;
+  session.enterSwallowUntil = 0;
+  return session;
+}
+
+function scWedgeBurstIsNewKey(burst, nowMs) {
+  burst = burst || scWedgeBurstInitial();
+  var now = Number(nowMs) || 0;
+  return !burst.chars || now - burst.last > SC_WEDGE_BURST_GAP_MS;
+}
+
+/**
+ * Key-qty #sc-qty: detect wedge on 2nd fast digit; restore field to pre-burst value.
+ * @param {string} fieldValue value in the input before this keydown (default action not applied).
+ */
+export function scQtyBurstOnDigitKey(session, digitKey, nowMs, fieldValue) {
+  session = session || scQtyBurstSessionInitial();
+  digitKey = String(digitKey || "");
+  if (!isWedgeDigitKey(digitKey)) {
+    return {
+      session: scQtyBurstSessionReset(session),
+      preventDefault: false,
+      restoreValue: null,
+      rejectBurst: false,
+    };
+  }
+  var now = Number(nowMs) || 0;
+  var field = String(fieldValue == null ? "" : fieldValue);
+  var burst = session.burst || scWedgeBurstInitial();
+  if (scWedgeBurstIsNewKey(burst, now)) {
+    session.preBurstValue = field;
+  }
+  scWedgeBurstPushDigit(burst, digitKey, now);
+  session.burst = burst;
+
+  var fastRun = burst.chars.length >= 2 && scWedgeKeyEventsAllFastFromBurst(burst);
+  if (fastRun) {
+    session.wedgeActive = true;
+    session.enterSwallowUntil = Math.max(session.enterSwallowUntil, burst.last + SC_WEDGE_BURST_MAX_MS);
+    return {
+      session: session,
+      preventDefault: true,
+      restoreValue: session.preBurstValue,
+      rejectBurst: true,
+    };
+  }
+  return {
+    session: session,
+    preventDefault: false,
+    restoreValue: null,
+    rejectBurst: false,
+  };
+}
+
+/**
+ * Swallow Enter that terminates (or trails) a wedge burst in #sc-qty.
+ */
+export function scQtyBurstOnEnter(session, nowMs) {
+  session = session || scQtyBurstSessionInitial();
+  var now = Number(nowMs) || 0;
+  var burst = session.burst || scWedgeBurstInitial();
+  var fastRun = burst.chars.length >= 2 && scWedgeKeyEventsAllFastFromBurst(burst);
+  var inSwallow = session.wedgeActive || fastRun || now <= session.enterSwallowUntil;
+  if (inSwallow) {
+    var restore = session.preBurstValue != null ? session.preBurstValue : "";
+    return {
+      session: scQtyBurstSessionReset(session),
+      swallow: true,
+      restoreValue: restore,
+      rejectBurst: true,
+    };
+  }
+  return {
+    session: scQtyBurstSessionReset(session),
+    swallow: false,
+    restoreValue: null,
+    rejectBurst: false,
+  };
+}
+
 /**
  * @param {{chars:string,t0:number,last:number}} burstState
  */
@@ -344,6 +438,10 @@ var ScScanWedge = {
   batchPickerHumanPickAfterGap: batchPickerHumanPickAfterGap,
   scCountSheetShouldBlockScan: scCountSheetShouldBlockScan,
   scEnterLockHandleEnter: scEnterLockHandleEnter,
+  scQtyBurstSessionInitial: scQtyBurstSessionInitial,
+  scQtyBurstSessionReset: scQtyBurstSessionReset,
+  scQtyBurstOnDigitKey: scQtyBurstOnDigitKey,
+  scQtyBurstOnEnter: scQtyBurstOnEnter,
   scQtyFieldWedgeBurstReject: scQtyFieldWedgeBurstReject,
   scQtyCommitValidate: scQtyCommitValidate,
   SC_WEDGE_BURST_SCAN_MANUAL: SC_WEDGE_BURST_SCAN_MANUAL,
