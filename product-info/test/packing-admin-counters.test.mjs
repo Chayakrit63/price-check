@@ -26,8 +26,8 @@ const MIGRATION = readFileSync(
 );
 const HTML = readFileSync(join(ROOT, "index.html"), "utf8");
 
-test("packing-admin-counters VERSION 20261214d", () => {
-  assert.equal(VERSION, "20261214d");
+test("packing-admin-counters VERSION 20261214e", () => {
+  assert.equal(VERSION, "20261214e");
 });
 
 test("validateAdminCounterFields requires code and name", () => {
@@ -163,7 +163,7 @@ test("index.html wires admin UI (no PIN in localStorage)", () => {
   assert.match(HTML, /pk-admin-identity-lock/);
   assert.match(HTML, /pkAdminClearPinInput/);
   assert.match(HTML, /openSheet\("ลบเคาน์เตอร์ · Delete counter", String\(c\.name/);
-  assert.match(HTML, /lib\/packing-admin-counters\.mjs\?v=20261214d/);
+  assert.match(HTML, /lib\/packing-admin-counters\.mjs\?v=20261214e/);
   assert.doesNotMatch(HTML, /localStorage\.(setItem|getItem)\([^)]*pkAdminPin/i);
   assert.doesNotMatch(HTML, /sessionStorage\.(setItem|getItem)\([^)]*[Aa]dminPin/i);
 });

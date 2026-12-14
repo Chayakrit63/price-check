@@ -2,7 +2,10 @@
  * Stock Count batch-level helpers (SOH import, picker, reconcile, CSV).
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261214d";
+export var VERSION = "20261214e";
+
+/** localStorage suffix: productInfo.scBatchCheck.{sessionNo} */
+export var STOCK_COUNT_BATCH_CHECK_STORAGE_PREFIX = "productInfo.scBatchCheck.";
 
 /** Internal reconcile key segment when batch is null but session uses batches. */
 export var STOCK_COUNT_NO_BATCH_KEY = "__NO_BATCH__";
@@ -100,6 +103,106 @@ export function importMapHasBatchColumn(map) {
 /**
  * True when any SOH or line carries a non-empty batch.
  */
+/**
+ * Effective batch mode: session SOH/lines carry batch AND user toggle is on.
+ * @param {boolean} sessionHasBatch
+ * @param {boolean} batchCheckEnabled device toggle (default on when omitted)
+ */
+export function stockCountEffectiveUseBatch(sessionHasBatch, batchCheckEnabled) {
+  if (!sessionHasBatch) return false;
+  if (batchCheckEnabled === false) return false;
+  return true;
+}
+
+export function stockCountBatchCheckStorageKey(sessionNo) {
+  return STOCK_COUNT_BATCH_CHECK_STORAGE_PREFIX + String(sessionNo || "").trim();
+}
+
+/** @param {string|null|undefined} stored raw localStorage value */
+export function stockCountBatchCheckEnabledFromStorage(stored) {
+  if (stored == null || stored === "") return true;
+  var s = String(stored).trim().toLowerCase();
+  if (s === "0" || s === "false" || s === "off" || s === "no") return false;
+  return true;
+}
+
+/**
+ * Sum POS qty across all batch rows for one SKU (SKU-level reconcile when toggle off).
+ */
+export function sohQtySumForSku(sohRows, sku) {
+  var su = String(sku || "")
+    .trim()
+    .toUpperCase();
+  if (!su) return 0;
+  var sum = 0;
+  (sohRows || []).forEach(function (r) {
+    if (
+      String(r.sku || "")
+        .trim()
+        .toUpperCase() !== su
+    )
+      return;
+    sum += Number(r.qty) || 0;
+  });
+  return sum;
+}
+
+/**
+ * First SOH row for SKU with qty = sum across batches (metadata from first hit).
+ */
+export function sohRowForSkuAggregated(sohRows, sku) {
+  var su = String(sku || "")
+    .trim()
+    .toUpperCase();
+  if (!su) return null;
+  var base = null;
+  var sum = 0;
+  (sohRows || []).forEach(function (r) {
+    if (
+      String(r.sku || "")
+        .trim()
+        .toUpperCase() !== su
+    )
+      return;
+    if (!base) base = r;
+    sum += Number(r.qty) || 0;
+  });
+  if (!base) return null;
+  var out = Object.assign({}, base);
+  out.qty = sum;
+  delete out.batch;
+  return out;
+}
+
+/**
+ * Collapse per-batch SOH into one row per SKU (sums qty; drops batch).
+ */
+export function aggregateSohBySku(sohRows) {
+  var map = Object.create(null);
+  var order = [];
+  (sohRows || []).forEach(function (r) {
+    r = r || {};
+    var su = String(r.sku || "")
+      .trim()
+      .toUpperCase();
+    if (!su) return;
+    if (!map[su]) {
+      var row = Object.assign({}, r);
+      row.qty = 0;
+      delete row.batch;
+      map[su] = row;
+      order.push(su);
+    }
+    map[su].qty += Number(r.qty) || 0;
+    if (!map[su].barcode && r.barcode) map[su].barcode = r.barcode;
+    if (!map[su].desc && r.desc) map[su].desc = r.desc;
+    if (!map[su].brand && r.brand) map[su].brand = r.brand;
+  });
+  return order.map(function (k) {
+    return map[k];
+  });
+}
+
 export function sessionHasBatchData(soh, lines) {
   function anyBatch(rows) {
     var list = rows || [];
@@ -579,6 +682,13 @@ var ScBatch = {
   normalizeBatch: normalizeBatch,
   detectBatchColumnIndex: detectBatchColumnIndex,
   importMapHasBatchColumn: importMapHasBatchColumn,
+  STOCK_COUNT_BATCH_CHECK_STORAGE_PREFIX: STOCK_COUNT_BATCH_CHECK_STORAGE_PREFIX,
+  stockCountEffectiveUseBatch: stockCountEffectiveUseBatch,
+  stockCountBatchCheckStorageKey: stockCountBatchCheckStorageKey,
+  stockCountBatchCheckEnabledFromStorage: stockCountBatchCheckEnabledFromStorage,
+  sohQtySumForSku: sohQtySumForSku,
+  sohRowForSkuAggregated: sohRowForSkuAggregated,
+  aggregateSohBySku: aggregateSohBySku,
   sessionHasBatchData: sessionHasBatchData,
   stockCountNetKey: stockCountNetKey,
   stockCountLineKeyWithBatch: stockCountLineKeyWithBatch,

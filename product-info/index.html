@@ -119,6 +119,10 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .sug-item:last-child{border-bottom:0}
 .sug-item:active,.sug-item.on{background:var(--bg)}
 .sc-batch-badge{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:8px;background:var(--soft);color:var(--muted);vertical-align:middle;margin-left:4px}
+.sc-batch-check-lab{display:flex;gap:8px;align-items:center;font:400 12.5px Prompt;color:var(--muted);margin:6px 0 4px;flex-wrap:wrap}
+.sc-batch-check-lab input{width:16px;height:16px;margin:0;accent-color:var(--primary);flex-shrink:0}
+.sc-batch-check-lab.hidden{display:none}
+html[data-theme="dark"] .sc-batch-check-lab{color:#c8b8a8}
 .sc-batch-pick{display:block;width:100%;text-align:left;border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:14px 16px;margin-bottom:10px;cursor:pointer;font:600 16px Prompt;color:var(--text)}
 .sc-batch-pick .sub{font-weight:400;font-size:13px;color:var(--muted);margin-top:4px}
 .sc-batch-pick.other{border-style:dashed;opacity:.92}
@@ -1660,6 +1664,7 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
         <button type="button" data-m="check">เช็คสต๊อก</button>
       </div>
       <div id="sc-mode-banner" class="sc-mode-banner count" role="status">โหมดนับ · สแกนแล้ว +1</div>
+      <label class="sc-batch-check-lab hidden" id="sc-batch-check-wrap"><input type="checkbox" id="sc-batch-check" checked> เช็ค batch</label>
       <div class="sc-loc pk-combo-wrap" id="sc-loc-wrap"><label>ที่เก็บ · Location</label><input id="sc-loc" autocomplete="off" placeholder="Shelf / Stock room / Tester หรือพิมพ์เอง" aria-autocomplete="list"></div>
       <div id="sc-check-panel" class="hidden">
         <div class="sc-check-search">
@@ -1718,21 +1723,21 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261214d"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261214d"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261214d"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261214d"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261214d"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261214d"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261214d"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261214d"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261214d"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261214d"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261214d"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261214d"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261214d"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261214e"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261214e"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261214e"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261214e"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261214e"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261214e"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261214e"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261214e"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261214e"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261214e"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261214e"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261214e"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261214e"></script>
 <script>
-var APP_VER="20261214d";
+var APP_VER="20261214e";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -9483,7 +9488,7 @@ function scTypeCountsForFilt(){
       return {sku:r.sku,desc:r.desc,brand:r.brand,group:r.group,groupOverride:r.groupOverride,batch:r.batch,pos:Number(r.pos)||0,counted:Number(r.counted)||0};
     });
   }else{
-    var net=scNet(), soh=(SC.sess&&SC.sess.soh)||[];
+    var net=scNet(), soh=scSohRowsForCounting();
     soh.forEach(function(r){
       var k=String(r.sku||"").toUpperCase();
       var c=net[k]?net[k].qty:0;
@@ -10671,11 +10676,67 @@ function scGuessMap(header){
   }
   return map;
 }
-function scUseBatch(){
+function scSessionHasBatchData(){
   if(!SC.sess) return false;
   if(window.ScBatch&&ScBatch.sessionHasBatchData)
     return ScBatch.sessionHasBatchData(SC.sess.soh, SC.sess.lines);
   return false;
+}
+function scBatchCheckStorageKey(){
+  if(!SC.sess||!SC.sess.sessionNo) return "";
+  if(window.ScBatch&&ScBatch.stockCountBatchCheckStorageKey)
+    return ScBatch.stockCountBatchCheckStorageKey(SC.sess.sessionNo);
+  return "productInfo.scBatchCheck."+String(SC.sess.sessionNo).trim();
+}
+function scBatchCheckEnabled(){
+  var key=scBatchCheckStorageKey();
+  if(!key) return true;
+  var stored=null;
+  try{stored=localStorage.getItem(key);}catch(e){}
+  if(window.ScBatch&&ScBatch.stockCountBatchCheckEnabledFromStorage)
+    return ScBatch.stockCountBatchCheckEnabledFromStorage(stored);
+  return stored!=="0";
+}
+function scSaveBatchCheckEnabled(on){
+  var key=scBatchCheckStorageKey();
+  if(!key) return;
+  try{localStorage.setItem(key, on?"1":"0");}catch(e){}
+}
+function scUseBatch(){
+  if(!SC.sess) return false;
+  var has=scSessionHasBatchData();
+  if(window.ScBatch&&ScBatch.stockCountEffectiveUseBatch)
+    return ScBatch.stockCountEffectiveUseBatch(has, scBatchCheckEnabled());
+  return !!(has&&scBatchCheckEnabled());
+}
+function scSohRowsForCounting(){
+  var soh=(SC.sess&&SC.sess.soh)||[];
+  if(scSessionHasBatchData()&&!scUseBatch()&&window.ScBatch&&ScBatch.aggregateSohBySku)
+    return ScBatch.aggregateSohBySku(soh);
+  return soh;
+}
+function scRenderBatchCheckUi(){
+  var wrap=$("sc-batch-check-wrap"), inp=$("sc-batch-check");
+  if(!wrap||!inp) return;
+  var show=!!(SC.sess&&SC.work==="count"&&scSessionHasBatchData());
+  wrap.classList.toggle("hidden", !show);
+  if(show){
+    inp.checked=scBatchCheckEnabled();
+    if(!inp._scBound){
+      inp._scBound=true;
+      inp.addEventListener("change", function(){
+        var on=!!inp.checked;
+        scSaveBatchCheckEnabled(on);
+        if(!on&&scBatchPickerSheetIsActive()) scBatchPickerCancel();
+        scRebuildCountedMap();
+        toast(on?"เปิดเช็ค batch":"ปิดเช็ค batch");
+        if(SC.work==="count") scRenderCount();
+        else if(SC.work==="rec") scRenderRec();
+        else if(SC.work==="over") scRenderOver();
+        scRenderFilt();
+      });
+    }
+  }
 }
 function scImportHasBatchColumn(map){
   if(window.ScBatch&&ScBatch.importMapHasBatchColumn) return ScBatch.importMapHasBatchColumn(map);
@@ -10691,12 +10752,18 @@ function scSohRowForNet(n){
   var soh=(SC.sess&&SC.sess.soh)||[];
   if(scUseBatch()&&window.ScBatch&&ScBatch.sohQtyForSkuBatch)
     return ScBatch.sohQtyForSkuBatch(soh, n.sku, n.batch).row;
+  if(scSessionHasBatchData()&&window.ScBatch&&ScBatch.sohRowForSkuAggregated){
+    var agg=ScBatch.sohRowForSkuAggregated(soh, n.sku);
+    if(agg) return agg;
+  }
   return scFindSoh(n.sku,"");
 }
 function scPosForNet(n, rec){
   if(scUseBatch()&&window.ScBatch&&ScBatch.sohQtyForSkuBatch){
     return ScBatch.sohQtyForSkuBatch((SC.sess&&SC.sess.soh)||[], n.sku, n.batch).qty;
   }
+  if(scSessionHasBatchData()&&window.ScBatch&&ScBatch.sohQtySumForSku)
+    return ScBatch.sohQtySumForSku((SC.sess&&SC.sess.soh)||[], n.sku);
   return rec?Number(rec.qty)||0:0;
 }
 function scBatchBadge(batch){
@@ -11632,7 +11699,7 @@ function scAccept(c, raw, opt){
   }
   scMaybePickBatch(c, raw, opt, function(batch){
     var rec={eventId:uid(),kind:"count",refEventId:"",ts:scTime(),user:scBy(),location:($("sc-loc")&&$("sc-loc").value.trim())||SC.loc,mode:SC.mode,scanned:raw,sku:sku,barcode:barcode,desc:c.desc||"",qty:1,flag:opt.flag||(!sku?"NOT IN MASTER":""),group:c.group||""};
-    if(batch!=null&&batch!=="") rec.batch=batch;
+    if(scUseBatch()&&batch!=null&&batch!=="") rec.batch=batch;
     scCommitCountRec(rec, raw);
   });
 }
@@ -11693,6 +11760,7 @@ function scCamPreviewLive(){
 }
 function scRenderCount(){
   if(!SC.sess) return;
+  scRenderBatchCheckUi();
   [].forEach.call($("sc-mode").querySelectorAll("button"),function(b){b.classList.toggle("on",b.getAttribute("data-m")===SC.mode);});
   scRenderCheckPanel();
   if(SC.mode==="check"){
@@ -12200,7 +12268,7 @@ function scReconcile(allRows){
     if(!allRows) rowsB=rowsB.filter(function(row){ return scPassFilters(row); });
     return rowsB;
   }
-  var soh=(SC.sess&&SC.sess.soh)||[], net=scNet(), seen={}, rows=[];
+  var soh=scSohRowsForCounting(), net=scNet(), seen={}, rows=[];
   function push(rec, n, inSoh){
     var sku=rec.sku||rec.SKU||(n&&n.sku)||"", barcode=rec.barcode||(n&&n.barcode)||"", desc=rec.desc||rec.Description||(n&&n.desc)||"", brand=scBrandOf(rec);
     var pos=Number(rec.qty)||0, counted=n?n.qty:0;
@@ -12382,7 +12450,7 @@ function scLogVoidWouldGoNegative(ev){
     return ScBatch.stockCountVoidMakesNetNegative((SC.sess&&SC.sess.lines)||[], ev, true);
   }
   if(window.CatalogCore&&CatalogCore.stockCountVoidMakesNetNegative){
-    return CatalogCore.stockCountVoidMakesNetNegative((SC.sess&&SC.sess.lines)||[], ev);
+    return CatalogCore.stockCountVoidMakesNetNegative((SC.sess&&SC.sess.lines)||[], ev, {useBatch:false});
   }
   var key=scLineKey(ev);
   var net=scCountedOf(key);
