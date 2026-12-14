@@ -44,6 +44,28 @@ test("scWedgeBurstReset clears buffer", () => {
   assert.equal(s.chars, "");
 });
 
+test("document burst uses manual scan semantics", () => {
+  assert.equal(SC_WEDGE_BURST_SCAN_MANUAL, true);
+});
+
+test("shouldRefocusScScanInput guards wedge refocus", () => {
+  var base = { scanReady: true, sheetOpen: false, keepFocusPreferred: true, qValue: "", activeIsQ: false, otherEditableFocused: false };
+  assert.equal(shouldRefocusScScanInput(base), true);
+  assert.equal(shouldRefocusScScanInput({ ...base, qValue: "3360374507206" }), false);
+  assert.equal(shouldRefocusScScanInput({ ...base, keepFocusPreferred: false }), false);
+  assert.equal(shouldRefocusScScanInput({ ...base, otherEditableFocused: true }), false);
+  assert.equal(
+    shouldRefocusScScanInput({ ...base, otherEditableFocused: true, activeIsQ: true }),
+    true
+  );
+});
+
+test("shouldSelectQOnRefocus only when empty", () => {
+  assert.equal(shouldSelectQOnRefocus(""), true);
+  assert.equal(shouldSelectQOnRefocus("   "), true);
+  assert.equal(shouldSelectQOnRefocus("123"), false);
+});
+
 test("keepScanFocusPreferred respects coarse pointer", () => {
   assert.equal(
     keepScanFocusPreferred({
