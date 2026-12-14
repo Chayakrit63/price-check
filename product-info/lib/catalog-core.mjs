@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261214b";
+export var VERSION = "20261214c";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -84,6 +84,23 @@ export function stockCountReconcileDiffStatus(pos, counted, inSoh) {
   if (diff === 0) return { diff: diff, status: "Match" };
   if (diff < 0) return { diff: diff, status: "Short" };
   return { diff: diff, status: "Over" };
+}
+
+/**
+ * Whether a reconcile row should appear (table, filters, chips, CSV).
+ * Drops POS-zero / not-in-SOH lines with net count zero (e.g. scan then fully voided).
+ * Negative POS or any non-zero net count is kept.
+ * @param {number} pos POS SOH qty (0 when no SOH row)
+ * @param {number} counted Net counted qty from count lines
+ * @returns {boolean}
+ */
+export function stockCountReconcileRowIncluded(pos, counted) {
+  var p = Number(pos);
+  if (!isFinite(p)) p = 0;
+  var c = Number(counted);
+  if (!isFinite(c)) c = 0;
+  if (p === 0 && c === 0) return false;
+  return true;
 }
 
 /**
@@ -6775,6 +6792,7 @@ if (typeof window !== "undefined") {
     stockCountFlushNeedsRetry: stockCountFlushNeedsRetry,
     stockCountBrandPassesFilter: stockCountBrandPassesFilter,
     stockCountReconcileDiffStatus: stockCountReconcileDiffStatus,
+    stockCountReconcileRowIncluded: stockCountReconcileRowIncluded,
     stockCountCollectEans: stockCountCollectEans,
     stockCountReconcileBarcodeDisplay: stockCountReconcileBarcodeDisplay,
     stockCountReconcileRowMatchesQuery: stockCountReconcileRowMatchesQuery,

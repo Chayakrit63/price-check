@@ -69,6 +69,7 @@ import {
   stockCountFlushNeedsRetry,
   stockCountBrandPassesFilter,
   stockCountReconcileDiffStatus,
+  stockCountReconcileRowIncluded,
   stockCountLineKey,
   stockCountRowCode,
   stockCountNotInMasterBarcode,
@@ -274,7 +275,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261214b");
+  assert.equal(VERSION, "20261214c");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -1509,6 +1510,14 @@ test("reconcile: neg POS diff = counted - pos (matches scOverSum)", () => {
   assert.equal(e.status, "Match");
 });
 
+test("reconcile: stockCountReconcileRowIncluded hides voided-only zero POS rows", () => {
+  assert.equal(stockCountReconcileRowIncluded(0, 0), false);
+  assert.equal(stockCountReconcileRowIncluded(5, 0), true);
+  assert.equal(stockCountReconcileRowIncluded(0, 1), true);
+  assert.equal(stockCountReconcileRowIncluded(0, -1), true);
+  assert.equal(stockCountReconcileRowIncluded(-2, 0), true);
+});
+
 test("fixed-window throttle: pending timer never restarts", () => {
   assert.equal(fixedWindowThrottleAction(false, false), "schedule");
   assert.equal(fixedWindowThrottleAction(true, false), "skip");
@@ -2713,7 +2722,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261214b");
+  assert.equal(VERSION, "20261214c");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -3558,7 +3567,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261214b");
+  assert.equal(VERSION, "20261214c");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
