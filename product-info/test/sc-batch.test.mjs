@@ -19,10 +19,94 @@ import {
   check1stStepInsertBatchInRow,
   batchPickerShouldIgnoreKeyTarget,
   batchPickerDigitPick,
+  stockCountEffectiveUseBatch,
+  stockCountBatchCheckStorageKey,
+  stockCountBatchCheckEnabledFromStorage,
+  aggregateSohBySku,
+  sohQtySumForSku,
+  sohRowForSkuAggregated,
 } from "../lib/sc-batch.mjs";
+import {
+  stockCountCountedMap,
+  stockCountLineKey,
+  stockCountVoidMakesNetNegative,
+  formatStockCountSohStatus,
+} from "../lib/catalog-core.mjs";
 
-test("VERSION lockstep 20261214d", () => {
-  assert.equal(VERSION, "20261214d");
+test("VERSION lockstep 20261214e", () => {
+  assert.equal(VERSION, "20261214e");
+});
+
+test("stockCountEffectiveUseBatch gates session data and toggle", () => {
+  assert.equal(stockCountEffectiveUseBatch(false, true), false);
+  assert.equal(stockCountEffectiveUseBatch(true, true), true);
+  assert.equal(stockCountEffectiveUseBatch(true, false), false);
+  assert.equal(stockCountBatchCheckStorageKey("SC-9"), "productInfo.scBatchCheck.SC-9");
+  assert.equal(stockCountBatchCheckEnabledFromStorage(null), true);
+  assert.equal(stockCountBatchCheckEnabledFromStorage("0"), false);
+  assert.equal(stockCountBatchCheckEnabledFromStorage("1"), true);
+});
+
+test("aggregated POS 10 counted 5 shows short (batch toggle off)", () => {
+  var soh = [
+    { sku: "A", batch: "B1", qty: 4, desc: "d" },
+    { sku: "A", batch: "B2", qty: 6, desc: "d" },
+  ];
+  var rec = sohRowForSkuAggregated(soh, "A");
+  assert.equal(rec.qty, 10);
+  var st = formatStockCountSohStatus(rec.qty, 5, {});
+  assert.match(st.text, /POS 10/);
+  assert.match(st.text, /เหลือ 5/);
+  assert.equal(st.status, "ok");
+});
+
+test("aggregateSohBySku sums POS across batches", () => {
+  var soh = [
+    { sku: "A", batch: "B1", qty: 4, desc: "d" },
+    { sku: "A", batch: "B2", qty: 6, desc: "d" },
+    { sku: "X", qty: 1 },
+  ];
+  var agg = aggregateSohBySku(soh);
+  assert.equal(agg.length, 2);
+  assert.equal(agg.find((r) => r.sku === "A").qty, 10);
+  assert.equal("batch" in agg.find((r) => r.sku === "A"), false);
+  assert.equal(sohQtySumForSku(soh, "A"), 10);
+});
+
+test("SKU-level net when toggle off aggregates batch and no-batch lines", () => {
+  var lines = [
+    { sku: "A", batch: "B1", qty: 2 },
+    { sku: "A", batch: null, qty: 3 },
+    { kind: "void", sku: "A", batch: "B1", qty: -2 },
+  ];
+  var map = stockCountCountedMap(lines);
+  assert.equal(map.A, 3);
+  assert.equal(stockCountLineKey({ sku: "a", batch: "B1" }), "A");
+});
+
+test("reconcile SKU-only with aggregated SOH when useBatch false", () => {
+  var soh = [
+    { sku: "A", batch: "B1", qty: 4, brand: "br", desc: "d" },
+    { sku: "A", batch: "B2", qty: 6, brand: "br", desc: "d" },
+  ];
+  var sohAgg = aggregateSohBySku(soh);
+  var net = { A: { sku: "A", qty: 5 } };
+  var rows = buildStockCountReconcileRows(sohAgg, net, { useBatch: false });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].pos, 10);
+  assert.equal(rows[0].counted, 5);
+});
+
+test("mid-session flip: void batch line nets at SKU while toggle off", () => {
+  var lines = [
+    { sku: "A", batch: "B1", qty: 4 },
+    { kind: "void", sku: "A", batch: "B1", qty: -4 },
+  ];
+  assert.equal(stockCountCountedMap(lines).A, 0);
+  assert.equal(
+    stockCountVoidMakesNetNegative(lines, { sku: "A", batch: "B1", qty: 4 }, { useBatch: false }),
+    true
+  );
 });
 
 test("normalizeBatch uppercase trim and null blank", () => {
