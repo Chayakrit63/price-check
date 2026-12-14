@@ -8,6 +8,7 @@ import {
   SC_BATCH_PICKER_BURST_MIN,
   SC_ENTER_LOCK_MS,
   SC_QTY_MAX,
+  SC_QTY_BURST_HUMAN_GAP_MS,
   keepScanFocusPreferred,
   isWedgeDigitKey,
   isWedgeBarcodeCharKey,
@@ -25,7 +26,10 @@ import {
   scEnterLockHandleEnter,
   scQtyFieldWedgeBurstReject,
   scQtyBurstSessionInitial,
+  scQtyBurstMaybeExpireSession,
   scQtyBurstOnDigitKey,
+  scQtyBurstOnPrintableKey,
+  scQtyBurstOnTerminator,
   scQtyBurstOnEnter,
   scQtyCommitValidate,
   shouldRefocusScScanInput,
@@ -157,7 +161,7 @@ test("scQtyBurst: 8056209881928 after item — rollback first digit, Enter swall
   var code = "8056209881928";
   for (var i = 0; i < code.length; i++) {
     t += 5;
-    var r = scQtyBurstOnDigitKey(session, code[i], t, field);
+    var r = scQtyBurstOnPrintableKey(session, code[i], t, field);
     session = r.session;
     if (r.preventDefault) {
       if (r.restoreValue != null) field = r.restoreValue;
@@ -167,7 +171,7 @@ test("scQtyBurst: 8056209881928 after item — rollback first digit, Enter swall
   }
   assert.equal(field, "", "leaked first digit must be rolled back before Enter");
   t += 5;
-  var ent = scQtyBurstOnEnter(session, t);
+  var ent = scQtyBurstOnTerminator(session, "Enter", t);
   session = ent.session;
   assert.equal(ent.swallow, true);
   assert.equal(ent.restoreValue, "");
@@ -181,10 +185,99 @@ test("scQtyBurst: slow 3 then Enter still commits", () => {
   session = r1.session;
   assert.equal(r1.preventDefault, false);
   field = "3";
-  var ent = scQtyBurstOnEnter(session, 500);
+  var ent = scQtyBurstOnTerminator(session, "Enter", 500);
   assert.equal(ent.swallow, false);
   assert.equal(scQtyCommitValidate(field).ok, true);
   assert.equal(scQtyCommitValidate(field).qty, 3);
+});
+
+test("scQtyBurst: CRLF double Enter keeps pre-burst 5, no commit", () => {
+  var session = scQtyBurstSessionInitial();
+  var field = "5";
+  var t = 0;
+  ["8", "0", "5", "6"].forEach(function (k) {
+    t += 5;
+    var r = scQtyBurstOnPrintableKey(session, k, t, field);
+    session = r.session;
+    if (r.preventDefault && r.restoreValue != null) field = r.restoreValue;
+    else field = field + k;
+  });
+  t += 5;
+  var e1 = scQtyBurstOnTerminator(session, "Enter", t);
+  session = e1.session;
+  assert.equal(e1.swallow, true);
+  field = e1.restoreValue;
+  assert.equal(field, "5");
+  t += 15;
+  var e2 = scQtyBurstOnTerminator(session, "Enter", t);
+  assert.equal(e2.swallow, true);
+  assert.equal(e2.restoreValue, "5");
+});
+
+test("scQtyBurst: fast 1107552F + Enter does not reset latch on F", () => {
+  var session = scQtyBurstSessionInitial();
+  var field = "5";
+  var t = 0;
+  "1107552F".split("").forEach(function (k) {
+    t += 5;
+    var r = scQtyBurstOnPrintableKey(session, k, t, field);
+    session = r.session;
+    if (r.preventDefault && r.restoreValue != null) field = r.restoreValue;
+    else field = field + k;
+  });
+  t += 5;
+  var ent = scQtyBurstOnTerminator(session, "Enter", t);
+  session = ent.session;
+  assert.equal(ent.swallow, true);
+  assert.equal(field, "5");
+  t += 10;
+  var e2 = scQtyBurstOnTerminator(session, "Enter", t);
+  assert.equal(e2.swallow, true);
+});
+
+test("scQtyBurst: Tab suffix swallowed like Enter", () => {
+  var session = scQtyBurstSessionInitial();
+  var field = "1";
+  var t = 0;
+  ["8", "0"].forEach(function (k) {
+    t += 5;
+    var r = scQtyBurstOnPrintableKey(session, k, t, field);
+    session = r.session;
+    if (r.preventDefault && r.restoreValue != null) field = r.restoreValue;
+    else field = field + k;
+  });
+  t += 5;
+  var tab = scQtyBurstOnTerminator(session, "Tab", t);
+  assert.equal(tab.swallow, true);
+  assert.equal(tab.restoreValue, "1");
+});
+
+test("scQtyBurst: human 12 Enter after expired latch saves 12", () => {
+  var session = scQtyBurstSessionInitial();
+  var field = "";
+  var t = 0;
+  "8056".split("").forEach(function (k) {
+    t += 5;
+    var r = scQtyBurstOnPrintableKey(session, k, t, field);
+    session = r.session;
+    if (r.preventDefault && r.restoreValue != null) field = r.restoreValue;
+    else field = field + k;
+  });
+  t += 5;
+  session = scQtyBurstOnTerminator(session, "Enter", t).session;
+  t += SC_QTY_BURST_HUMAN_GAP_MS + 50;
+  session = scQtyBurstMaybeExpireSession(session, t);
+  field = "";
+  ["1", "2"].forEach(function (k) {
+    t += 120;
+    var r = scQtyBurstOnPrintableKey(session, k, t, field);
+    session = r.session;
+    if (!r.preventDefault) field += k;
+  });
+  t += 120;
+  var ent = scQtyBurstOnTerminator(session, "Enter", t);
+  assert.equal(ent.swallow, false);
+  assert.equal(scQtyCommitValidate(field).qty, 12);
 });
 
 test("scCountSheetShouldBlockScan (bug C)", () => {

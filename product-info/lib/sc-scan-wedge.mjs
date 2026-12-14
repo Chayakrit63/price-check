@@ -259,13 +259,17 @@ export function scEnterLockHandleEnter(nowMs, lockUntil, fieldValue) {
   return { proceed: true, enqueue: null, nextLockUntil: now + SC_ENTER_LOCK_MS };
 }
 
-/** @returns {{burst:object,preBurstValue:string,wedgeActive:boolean,enterSwallowUntil:number}} */
+/** Human-speed gap before latch expires and qty field accepts commit again. */
+export var SC_QTY_BURST_HUMAN_GAP_MS = SC_BATCH_PICKER_HUMAN_GAP_MS;
+
+/** @returns {{burst:object,preBurstValue:string,wedgeActive:boolean,swallowTerminatorsUntil:number,lastBurstKeyAt:number}} */
 export function scQtyBurstSessionInitial() {
   return {
     burst: scWedgeBurstInitial(),
     preBurstValue: "",
     wedgeActive: false,
-    enterSwallowUntil: 0,
+    swallowTerminatorsUntil: 0,
+    lastBurstKeyAt: -1,
   };
 }
 
@@ -274,7 +278,36 @@ export function scQtyBurstSessionReset(session) {
   scWedgeBurstReset(session.burst || scWedgeBurstInitial());
   session.preBurstValue = "";
   session.wedgeActive = false;
-  session.enterSwallowUntil = 0;
+  session.swallowTerminatorsUntil = 0;
+  session.lastBurstKeyAt = -1;
+  return session;
+}
+
+function scQtyBurstInSwallowWindow(session, nowMs) {
+  var until = session.swallowTerminatorsUntil || 0;
+  return until > 0 && Number(nowMs) <= until;
+}
+
+export function scQtyBurstIsTerminatorKey(key) {
+  key = String(key || "");
+  return key === "Enter" || key === "Tab" || key === "NumpadEnter";
+}
+
+/** Drop latch after human gap so the next slow typing starts clean. */
+export function scQtyBurstMaybeExpireSession(session, nowMs) {
+  session = session || scQtyBurstSessionInitial();
+  var now = Number(nowMs) || 0;
+  if ((session.swallowTerminatorsUntil || 0) > 0 && now > session.swallowTerminatorsUntil) {
+    return scQtyBurstSessionReset(session);
+  }
+  return session;
+}
+
+function scQtyBurstExtendSwallowWindow(session, nowMs) {
+  var now = Number(nowMs) || 0;
+  var until = Math.max(session.lastBurstKeyAt || 0, now) + SC_QTY_BURST_HUMAN_GAP_MS;
+  session.swallowTerminatorsUntil = Math.max(session.swallowTerminatorsUntil || 0, until);
+  session.wedgeActive = true;
   return session;
 }
 
@@ -285,33 +318,46 @@ function scWedgeBurstIsNewKey(burst, nowMs) {
 }
 
 /**
- * Key-qty #sc-qty: detect wedge on 2nd fast digit; restore field to pre-burst value.
+ * Key-qty #sc-qty: printable key (digit or alnum wedge char).
  * @param {string} fieldValue value in the input before this keydown (default action not applied).
  */
-export function scQtyBurstOnDigitKey(session, digitKey, nowMs, fieldValue) {
+export function scQtyBurstOnPrintableKey(session, key, nowMs, fieldValue) {
   session = session || scQtyBurstSessionInitial();
-  digitKey = String(digitKey || "");
-  if (!isWedgeDigitKey(digitKey)) {
+  key = String(key || "");
+  var now = Number(nowMs) || 0;
+  session = scQtyBurstMaybeExpireSession(session, now);
+
+  if (key.length !== 1 || !isWedgeBarcodeCharKey(key)) {
     return {
-      session: scQtyBurstSessionReset(session),
+      session: session,
       preventDefault: false,
       restoreValue: null,
       rejectBurst: false,
     };
   }
-  var now = Number(nowMs) || 0;
+
   var field = String(fieldValue == null ? "" : fieldValue);
   var burst = session.burst || scWedgeBurstInitial();
+  var gapSinceLatch = session.lastBurstKeyAt >= 0 ? now - session.lastBurstKeyAt : Infinity;
+  var inSwallowWindow = scQtyBurstInSwallowWindow(session, now);
+  var fastContinuation =
+    inSwallowWindow || session.wedgeActive || gapSinceLatch <= SC_WEDGE_BURST_GAP_MS;
+
+  if (!fastContinuation && gapSinceLatch >= SC_QTY_BURST_HUMAN_GAP_MS) {
+    session = scQtyBurstSessionReset(session);
+    burst = session.burst;
+  }
+
   if (scWedgeBurstIsNewKey(burst, now)) {
     session.preBurstValue = field;
   }
-  scWedgeBurstPushDigit(burst, digitKey, now);
+  scWedgeBurstPushChar(burst, key, now);
   session.burst = burst;
+  session.lastBurstKeyAt = now;
 
   var fastRun = burst.chars.length >= 2 && scWedgeKeyEventsAllFastFromBurst(burst);
-  if (fastRun) {
-    session.wedgeActive = true;
-    session.enterSwallowUntil = Math.max(session.enterSwallowUntil, burst.last + SC_WEDGE_BURST_MAX_MS);
+  if (fastRun || (fastContinuation && (session.wedgeActive || inSwallowWindow))) {
+    session = scQtyBurstExtendSwallowWindow(session, now);
     return {
       session: session,
       preventDefault: true,
@@ -319,6 +365,7 @@ export function scQtyBurstOnDigitKey(session, digitKey, nowMs, fieldValue) {
       rejectBurst: true,
     };
   }
+
   return {
     session: session,
     preventDefault: false,
@@ -328,18 +375,30 @@ export function scQtyBurstOnDigitKey(session, digitKey, nowMs, fieldValue) {
 }
 
 /**
- * Swallow Enter that terminates (or trails) a wedge burst in #sc-qty.
+ * Key-qty #sc-qty: detect wedge on 2nd fast digit; restore field to pre-burst value.
+ * @param {string} fieldValue value in the input before this keydown (default action not applied).
  */
-export function scQtyBurstOnEnter(session, nowMs) {
+export function scQtyBurstOnDigitKey(session, digitKey, nowMs, fieldValue) {
+  return scQtyBurstOnPrintableKey(session, digitKey, nowMs, fieldValue);
+}
+
+/**
+ * Swallow Enter / Tab / second CRLF Enter while qty burst latch is active.
+ */
+export function scQtyBurstOnTerminator(session, key, nowMs) {
   session = session || scQtyBurstSessionInitial();
   var now = Number(nowMs) || 0;
+  session = scQtyBurstMaybeExpireSession(session, now);
   var burst = session.burst || scWedgeBurstInitial();
   var fastRun = burst.chars.length >= 2 && scWedgeKeyEventsAllFastFromBurst(burst);
-  var inSwallow = session.wedgeActive || fastRun || now <= session.enterSwallowUntil;
-  if (inSwallow) {
+  var latched =
+    session.wedgeActive || fastRun || scQtyBurstInSwallowWindow(session, now);
+  if (latched) {
     var restore = session.preBurstValue != null ? session.preBurstValue : "";
+    session = scQtyBurstExtendSwallowWindow(session, now);
+    scWedgeBurstReset(session.burst || scWedgeBurstInitial());
     return {
-      session: scQtyBurstSessionReset(session),
+      session: session,
       swallow: true,
       restoreValue: restore,
       rejectBurst: true,
@@ -351,6 +410,11 @@ export function scQtyBurstOnEnter(session, nowMs) {
     restoreValue: null,
     rejectBurst: false,
   };
+}
+
+/** @deprecated use scQtyBurstOnTerminator */
+export function scQtyBurstOnEnter(session, nowMs) {
+  return scQtyBurstOnTerminator(session, "Enter", nowMs);
 }
 
 /**
@@ -438,9 +502,14 @@ var ScScanWedge = {
   batchPickerHumanPickAfterGap: batchPickerHumanPickAfterGap,
   scCountSheetShouldBlockScan: scCountSheetShouldBlockScan,
   scEnterLockHandleEnter: scEnterLockHandleEnter,
+  SC_QTY_BURST_HUMAN_GAP_MS: SC_QTY_BURST_HUMAN_GAP_MS,
   scQtyBurstSessionInitial: scQtyBurstSessionInitial,
   scQtyBurstSessionReset: scQtyBurstSessionReset,
+  scQtyBurstMaybeExpireSession: scQtyBurstMaybeExpireSession,
+  scQtyBurstIsTerminatorKey: scQtyBurstIsTerminatorKey,
+  scQtyBurstOnPrintableKey: scQtyBurstOnPrintableKey,
   scQtyBurstOnDigitKey: scQtyBurstOnDigitKey,
+  scQtyBurstOnTerminator: scQtyBurstOnTerminator,
   scQtyBurstOnEnter: scQtyBurstOnEnter,
   scQtyFieldWedgeBurstReject: scQtyFieldWedgeBurstReject,
   scQtyCommitValidate: scQtyCommitValidate,

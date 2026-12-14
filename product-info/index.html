@@ -11831,7 +11831,7 @@ function scRenderStage(){
     '<div class="sc-soh '+esc(st.className)+'" id="sc-stage-soh">'+esc(st.text)+'</div>'+
     '<div style="margin-top:6px">จำนวน <input id="sc-qty" type="number" inputmode="numeric" value="" style="width:100px;font-size:20px;font-weight:700"></div><div class="sc-pad">'+[1,2,3,4,5,6,7,8,9,"⌫",0,"Enter"].map(function(k){return '<button type="button" data-k="'+k+'"'+(k==="Enter"?' class="ok"':"")+">"+k+"</button>";}).join("")+"</div><button type='button' class='btn2' id='sc-stage-x' style='margin-top:8px;width:100%'>ยกเลิก</button>";
   var inp=$("sc-qty"); inp.focus();
-  var qtyBurst=window.ScScanWedge&&ScScanWedge.scQtyBurstSessionInitial?ScScanWedge.scQtyBurstSessionInitial():{burst:{chars:"",t0:0,last:0},preBurstValue:"",wedgeActive:false,enterSwallowUntil:0};
+  var qtyBurst=window.ScScanWedge&&ScScanWedge.scQtyBurstSessionInitial?ScScanWedge.scQtyBurstSessionInitial():{burst:{chars:"",t0:0,last:0},preBurstValue:"",wedgeActive:false,swallowTerminatorsUntil:0,lastBurstKeyAt:-1};
   function refreshPreview(){
     var typed=Number(inp.value)||0;
     var preview=scSohStatusFor(s.sku, s.barcode||s.scanned, already+typed, s.batch);
@@ -11840,8 +11840,8 @@ function scRenderStage(){
   }
   function commit(){
     var Wq=window.ScScanWedge;
-    if(Wq&&Wq.scQtyBurstOnEnter){
-      var entW=Wq.scQtyBurstOnEnter(qtyBurst, Date.now());
+    if(Wq&&Wq.scQtyBurstOnTerminator){
+      var entW=Wq.scQtyBurstOnTerminator(qtyBurst, "Enter", Date.now());
       qtyBurst=entW.session;
       if(entW.swallow){
         inp.value=entW.restoreValue!=null?entW.restoreValue:"";
@@ -11877,10 +11877,11 @@ function scRenderStage(){
   inp.onkeydown=function(e){
     var Wqk=window.ScScanWedge;
     var nowk=Date.now();
-    if(e.key==="Enter"){
+    if(Wqk&&Wqk.scQtyBurstMaybeExpireSession) qtyBurst=Wqk.scQtyBurstMaybeExpireSession(qtyBurst, nowk);
+    if(Wqk&&Wqk.scQtyBurstIsTerminatorKey&&Wqk.scQtyBurstIsTerminatorKey(e.key)){
       e.preventDefault();
-      if(Wqk&&Wqk.scQtyBurstOnEnter){
-        var ent=Wqk.scQtyBurstOnEnter(qtyBurst, nowk);
+      if(Wqk.scQtyBurstOnTerminator){
+        var ent=Wqk.scQtyBurstOnTerminator(qtyBurst, e.key, nowk);
         qtyBurst=ent.session;
         if(ent.swallow){
           inp.value=ent.restoreValue!=null?ent.restoreValue:"";
@@ -11889,22 +11890,20 @@ function scRenderStage(){
           return;
         }
       }
-      commit();
+      if(e.key==="Enter"||e.key==="NumpadEnter") commit();
       return;
     }
-    if(Wqk&&Wqk.scQtyBurstOnDigitKey&&Wqk.isWedgeDigitKey&&Wqk.isWedgeDigitKey(e.key)){
+    if(Wqk&&Wqk.scQtyBurstOnPrintableKey&&e.key&&e.key.length===1){
       var fieldBefore=inp.value;
-      var dk=Wqk.scQtyBurstOnDigitKey(qtyBurst, e.key, nowk, fieldBefore);
-      qtyBurst=dk.session;
-      if(dk.preventDefault){
+      var pk=Wqk.scQtyBurstOnPrintableKey(qtyBurst, e.key, nowk, fieldBefore);
+      qtyBurst=pk.session;
+      if(pk.preventDefault){
         e.preventDefault();
-        if(dk.restoreValue!=null) inp.value=dk.restoreValue;
+        if(pk.restoreValue!=null) inp.value=pk.restoreValue;
         refreshPreview();
-        if(dk.rejectBurst) toast("สแกนซ้อน – ใส่จำนวนก่อน","warn");
+        if(pk.rejectBurst) toast("สแกนซ้อน – ใส่จำนวนก่อน","warn");
         return;
       }
-    }else if(e.key&&e.key.length===1&&Wqk&&Wqk.scQtyBurstSessionReset){
-      qtyBurst=Wqk.scQtyBurstSessionReset(qtyBurst);
     }
   };
   $("sc-stage-x").onclick=function(){SC.stage=null;show(el,false);scUnlockScan();refocusScScanInput();};
