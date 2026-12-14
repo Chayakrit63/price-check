@@ -98,8 +98,18 @@ function stockCountRecNormBrand(brand) {
   return stockCountRecCollapseWs(brand).toUpperCase();
 }
 
+var STOCK_COUNT_REC_PREFIX_BOUNDARY_RE = /[\s\-:·:\/|.,\u2013\u2014]/;
+
+function stockCountRecPrefixAtBoundary(d, prefixLen) {
+  if (prefixLen <= 0) return false;
+  if (prefixLen >= d.length) return true;
+  return STOCK_COUNT_REC_PREFIX_BOUNDARY_RE.test(d.charAt(prefixLen));
+}
+
 function stockCountRecStripLeadingSep(s) {
-  return String(s || "").replace(/^[\s\-:·:]+/, "").trim();
+  return String(s || "")
+    .replace(/^[\s\-:·:\/|.,\u2013\u2014]+/, "")
+    .trim();
 }
 
 /**
@@ -115,13 +125,13 @@ export function stockCountRecDescSortKey(desc, brand) {
   var dUpper = d.toUpperCase();
   var after = d;
   if (brandNorm) {
-    if (dUpper.indexOf(brandNorm) === 0) {
+    if (dUpper.indexOf(brandNorm) === 0 && stockCountRecPrefixAtBoundary(d, brandNorm.length)) {
       after = stockCountRecStripLeadingSep(d.slice(brandNorm.length));
     } else {
       var parts = brandNorm.split(/\s+/);
       if (parts.length > 1 && parts[0]) {
         var first = parts[0];
-        if (dUpper.indexOf(first) === 0) {
+        if (dUpper.indexOf(first) === 0 && stockCountRecPrefixAtBoundary(d, first.length)) {
           after = stockCountRecStripLeadingSep(d.slice(first.length));
         }
       }

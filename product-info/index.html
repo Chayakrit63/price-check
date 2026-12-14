@@ -11822,10 +11822,11 @@ function scRecRowCompare(a,b){
   if(window.CatalogCore&&CatalogCore.stockCountRecCompare) return CatalogCore.stockCountRecCompare(a,b);
   function col(s){return String(s||"").replace(/\s+/g," ").trim();}
   function nb(b){return col(b).toUpperCase();}
-  function sep(s){return String(s||"").replace(/^[\s\-:·:]+/,"").trim();}
+  function bnd(d,i){return i>=d.length||/[\s\-:·:\/|.,\u2013\u2014]/.test(d.charAt(i));}
+  function sep(s){return String(s||"").replace(/^[\s\-:·:\/|.,\u2013\u2014]+/,"").trim();}
   function key(desc,brand){
     var bn=nb(brand),d=col(desc),du=d.toUpperCase(),af=d;
-    if(bn&&d){if(du.indexOf(bn)===0)af=sep(d.slice(bn.length));else{var p=bn.split(/\s+/);if(p.length>1&&p[0]&&du.indexOf(p[0])===0)af=sep(d.slice(p[0].length));}}
+    if(bn&&d){if(du.indexOf(bn)===0&&bnd(d,bn.length))af=sep(d.slice(bn.length));else{var p=bn.split(/\s+/);if(p.length>1&&p[0]&&du.indexOf(p[0])===0&&bnd(d,p[0].length))af=sep(d.slice(p[0].length));}}
     return {b:bn,af:col(af)};
   }
   var o={numeric:true,sensitivity:"base"};

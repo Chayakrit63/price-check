@@ -232,6 +232,97 @@ test("scExport: sum/rec/log each produce header + data rows via __lastCsv", () =
   }
 });
 
+test("scExport rec: data rows sorted by post-brand description", () => {
+  const csvCell = HTML.match(/function csvCell\([\s\S]*?\n\}/)?.[0];
+  const downloadCsv = HTML.match(/function downloadCsv\(name,cols,rows\)\{[\s\S]*?\n\}/)?.[0];
+  const scRecRowCompareFn =
+    "function scRecRowCompare(a,b){return stockCountRecCompare(a,b);}";
+  const scExport = HTML.match(/function scExport\(kind\)\{[\s\S]*?\n\}/)?.[0];
+  assert.ok(csvCell && downloadCsv && scExport);
+
+  const state = { toasts: [] };
+  const SC = {
+    sess: {
+      sessionNo: "SC-SORT-REC",
+      lines: [],
+      soh: [
+        {
+          sku: "D-SAU",
+          barcode: "",
+          desc: "DIOR Sauvage",
+          brand: "DIOR",
+          qty: 0,
+          group: "FG",
+        },
+        {
+          sku: "D-ISS",
+          barcode: "",
+          desc: "DIORISSIMO EDT",
+          brand: "DIOR",
+          qty: 0,
+          group: "FG",
+        },
+      ],
+    },
+  };
+  function scNet() {
+    return {};
+  }
+  function scReconcile() {
+    return (SC.sess.soh || []).map(function (r) {
+      return {
+        sku: r.sku,
+        barcode: r.barcode,
+        brand: r.brand,
+        desc: r.desc,
+        pos: Number(r.qty) || 0,
+        counted: 0,
+        diff: 0,
+        status: "Not counted",
+      };
+    });
+  }
+  const fakeDoc = {
+    body: { appendChild() {} },
+    createElement() {
+      return { href: "", download: "", click() {}, remove() {} };
+    },
+  };
+  const win = {};
+  const env = {
+    SC,
+    scNet,
+    scReconcile,
+    stockCountRecCompare,
+    state,
+    toast() {},
+    document: fakeDoc,
+    URL: { createObjectURL() { return "blob:x"; }, revokeObjectURL() {} },
+    Blob: function Blob(parts) { this.parts = parts; },
+    window: win,
+    setTimeout: function () {},
+  };
+  const run = new Function(
+    "env",
+    "with(env){" +
+      csvCell +
+      ";" +
+      downloadCsv +
+      ";" +
+      scRecRowCompareFn +
+      ";" +
+      scExport +
+      "; scExport('rec'); }"
+  );
+  run(env);
+  const csv = win.__lastCsv.csv.replace(/^\ufeff/, "");
+  const rows = csv.split("\r\n").filter(Boolean);
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0], "SKU,Barcode,Brand,Description,POS SOH,Counted,Diff,Status");
+  assert.match(rows[1], /^D-ISS,/);
+  assert.match(rows[2], /^D-SAU,/);
+});
+
 test("scExport failure surfaces err toast", () => {
   const scExport = HTML.match(/function scExport\(kind\)\{[\s\S]*?\n\}/)?.[0];
   assert.ok(scExport);
