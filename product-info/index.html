@@ -1723,21 +1723,21 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261214e"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261214e"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261214e"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261214e"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261214e"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261214e"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261214e"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261214e"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261214e"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261214e"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261214e"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261214e"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261214e"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261214f"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261214f"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261214f"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261214f"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261214f"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261214f"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261214f"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261214f"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261214f"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261214f"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261214f"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261214f"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261214f"></script>
 <script>
-var APP_VER="20261214e";
+var APP_VER="20261214f";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -2492,10 +2492,7 @@ function applyDecoded(text){
 function onScanFromCam(text, meta){
   text=String(text||"").trim();
   if(!text||pkSheetOpen){
-    if(scBatchPickerSheetIsActive()) scBatchPickerRejectScan();
-    else if(pkSheetOpen&&$("sh-body")&&$("sh-body").classList.contains("sc-batch-sheet")){
-      toast("ปิดตัวเลือก batch ก่อนสแกน · Close batch picker first","warn");
-    }
+    if(scCountSheetBlocksScan()) scRejectCountScanWhileSheet();
     return;
   }
   syncCamState();
@@ -2782,6 +2779,7 @@ function keepScanFocusPreferred(){
 var skipSugOnFocus=false;
 var pkEnterLockUntil=0;
 var scEnterLockUntil=0;
+var scEnterLockQueue=[];
 var scWedgeBuf=null;
 function scWedgeBufEnsure(){
   if(!scWedgeBuf){
@@ -2844,6 +2842,9 @@ function scBatchPickerTeardown(){
     window.removeEventListener("keydown", scBatchPicker.onKey, true);
     scBatchPicker.onKey=null;
   }
+  if(scBatchPicker.humanPickTimer){ clearTimeout(scBatchPicker.humanPickTimer); scBatchPicker.humanPickTimer=null; }
+  if(window.ScScanWedge&&ScScanWedge.batchPickerResetBuf&&scBatchPicker.buf) ScScanWedge.batchPickerResetBuf(scBatchPicker.buf);
+  scBatchPicker.buf=null;
   scBatchPicker.active=false;
   if($("sh-body")) $("sh-body").classList.remove("sc-batch-sheet");
 }
@@ -2853,33 +2854,38 @@ function scBatchPickerCancel(){
   scUnlockScan();
   refocusScScanInput();
 }
-function scBatchPickerRejectScan(){
-  if(!scBatchPickerSheetIsActive()) return false;
+function scCountSheetBlocksScan(){
+  return !!(window.ScScanWedge&&ScScanWedge.scCountSheetShouldBlockScan
+    ?ScScanWedge.scCountSheetShouldBlockScan(MODE, SC.view, pkSheetOpen)
+    :(MODE==="count"&&SC.view==="work"&&pkSheetOpen));
+}
+function scRejectCountScanWhileSheet(){
+  if(!scCountSheetBlocksScan()) return false;
   toast("เลือก batch ก่อน · Pick batch first","warn");
   return true;
 }
+function scBatchPickerRejectScan(){
+  return scRejectCountScanWhileSheet();
+}
+function scDrainEnterLockQueue(){
+  if(!scEnterLockQueue.length) return;
+  var qel=$("q");
+  var pending=scEnterLockQueue.slice();
+  scEnterLockQueue=[];
+  pending.forEach(function(code){
+    if(!code) return;
+    if(scCountSheetBlocksScan()){ scRejectCountScanWhileSheet(); return; }
+    hideSug();
+    if(qel) qel.value="";
+    scScan(code,true);
+  });
+}
 function scOnDocKeydownWedge(e){
   if(scBatchPickerSheetIsActive()){
-    var Wb=window.ScScanWedge;
-    var bufb=scWedgeBufEnsure();
-    var nowb=Date.now();
-    if(e.key==="Enter"){
-      var codeb=Wb&&Wb.scWedgeBurstCommitText?Wb.scWedgeBurstCommitText(bufb, nowb):"";
-      scWedgeBufReset();
-      if(codeb){
-        e.preventDefault();
-        e.stopPropagation();
-        scBatchPickerRejectScan();
-      }
-      return;
-    }
-    if(Wb&&Wb.isWedgeDigitKey&&Wb.isWedgeDigitKey(e.key)){
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
+    /* Batch picker keys handled by capture listener on scBatchPicker.onKey */
     return;
   }
+  if(scCountSheetBlocksScan()) return;
   if(!scCountWedgeScanReady()) return;
   var el=document.activeElement;
   if(window.ScScanWedge&&ScScanWedge.isEditableFocused&&ScScanWedge.isEditableFocused(el)) return;
@@ -2888,18 +2894,23 @@ function scOnDocKeydownWedge(e){
   var W=window.ScScanWedge;
   var buf=scWedgeBufEnsure();
   var now=Date.now();
-  if(e.key==="Enter"){
-    var code=W&&W.scWedgeBurstCommitText?W.scWedgeBurstCommitText(buf, now):"";
-    scWedgeBufReset();
-    if(code){
+  if(e.key==="Enter"||e.key==="Tab"){
+    var term=W&&W.scWedgeTerminatorCommit?W.scWedgeTerminatorCommit(buf, e.key, now):{commit:false,text:"",slowTab:e.key==="Tab"};
+    if(term.commit&&term.text){
       e.preventDefault();
+      scWedgeBufReset();
       if($("q")) $("q").value="";
-      scScan(code, !!(W&&W.SC_WEDGE_BURST_SCAN_MANUAL));
+      scScan(term.text, !!(W&&W.SC_WEDGE_BURST_SCAN_MANUAL));
+    }else if(e.key==="Enter"){
+      scWedgeBufReset();
+    }else if(!term.slowTab){
+      scWedgeBufReset();
     }
     return;
   }
-  if(W&&W.isWedgeDigitKey&&W.isWedgeDigitKey(e.key)){
-    W.scWedgeBurstPushDigit(buf, e.key, now);
+  if(W&&W.isWedgeBarcodeCharKey&&W.isWedgeBarcodeCharKey(e.key)){
+    if(W.scWedgeBurstPushChar) W.scWedgeBurstPushChar(buf, e.key, now);
+    else if(W.scWedgeBurstPushDigit) W.scWedgeBurstPushDigit(buf, e.key, now);
     return;
   }
   if(e.key&&e.key.length===1) scWedgeBufReset();
@@ -3284,7 +3295,7 @@ function onQueryInput(){
   sugTimer=setTimeout(runSuggest, 120);
 }
 function searchManual(){
-  if(scBatchPickerRejectScan()) return;
+  if(scRejectCountScanWhileSheet()) return;
   var q=$("q").value.trim();
   if(!q){$("q").focus();return;}
   if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
@@ -3485,18 +3496,65 @@ $("q").addEventListener("keydown",function(e){
     if(on) on.scrollIntoView({block:"nearest"});
     return;
   }
-  if(e.key==="Enter"){
+  if(scCountWedgeScanReady()){
+    var Wpush=window.ScScanWedge;
+    if(Wpush&&Wpush.isWedgeBarcodeCharKey&&Wpush.isWedgeBarcodeCharKey(e.key)&&e.key.length===1){
+      Wpush.scWedgeBurstPushChar(scWedgeBufEnsure(), e.key, Date.now());
+    }
+  }
+  if(e.key==="Enter"||e.key==="Tab"){
     // Ignore IME composition Enter; flush pending suggest debounce so wedge digits aren't raced
     if(e.isComposing||e.keyCode===229) return;
+  }
+  if(e.key==="Tab"){
+    var Wt=window.ScScanWedge;
+    var buft=scWedgeBufEnsure();
+    var nowt=Date.now();
+    if(scCountWedgeScanReady()&&Wt&&Wt.scWedgeTerminatorCommit){
+      var tabC=Wt.scWedgeTerminatorCommit(buft, "Tab", nowt);
+      if(tabC.commit&&tabC.text){
+        e.preventDefault();
+        scWedgeBufReset();
+        $("q").value="";
+        if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
+        if(scRejectCountScanWhileSheet()) return;
+        scScan(tabC.text, !!(Wt.SC_WEDGE_BURST_SCAN_MANUAL));
+        return;
+      }
+    }
+    return;
+  }
+  if(e.key==="Enter"){
+    if(e.isComposing||e.keyCode===229) return;
     e.preventDefault();
+    var W=window.ScScanWedge;
+    var buf=scWedgeBufEnsure();
+    var now=Date.now();
+    var term=W&&W.scWedgeTerminatorCommit?W.scWedgeTerminatorCommit(buf, "Enter", now):{commit:false,text:""};
+    if(scCountWedgeScanReady()&&term.commit&&term.text){
+      scWedgeBufReset();
+      $("q").value="";
+      if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
+      if(scRejectCountScanWhileSheet()) return;
+      scScan(term.text, !!(W&&W.SC_WEDGE_BURST_SCAN_MANUAL));
+      return;
+    }
     if(scCountWedgeScanReady()) scWedgeBufReset();
     if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
-    var now=Date.now();
     if(pkPackBoxActive()&&now<pkEnterLockUntil) return;
-    if(pkPackBoxActive()) pkEnterLockUntil=now+120;
-    if(scCountWedgeScanReady()&&now<scEnterLockUntil) return;
-    if(scCountWedgeScanReady()) scEnterLockUntil=now+120;
+    if(pkPackBoxActive()) pkEnterLockUntil=now+(W&&W.SC_ENTER_LOCK_MS?W.SC_ENTER_LOCK_MS:120);
+    if(scCountWedgeScanReady()){
+      var lock=W&&W.scEnterLockHandleEnter?W.scEnterLockHandleEnter(now, scEnterLockUntil, $("q").value):{proceed:now>=scEnterLockUntil,enqueue:null,nextLockUntil:now+120};
+      if(!lock.proceed){
+        if(lock.enqueue) scEnterLockQueue.push(lock.enqueue);
+        if($("q")) $("q").value="";
+        setTimeout(function(){ scDrainEnterLockQueue(); }, Math.max(0, scEnterLockUntil-now)+5);
+        return;
+      }
+      scEnterLockUntil=lock.nextLockUntil;
+    }
     searchManual();
+    scDrainEnterLockQueue();
   }
 });
 document.addEventListener("mousedown",function(e){
@@ -8128,6 +8186,10 @@ function openSheet(title,sub){
   $("sh-t").textContent=title; $("sh-p").textContent=sub||"";
   $("sh-body").innerHTML="";
   show($("sheet"),true);
+  if(MODE==="count"&&SC.view==="work"){
+    var qel=$("q");
+    if(qel){ try{ qel.blur(); }catch(e){} }
+  }
   return $("sh-body");
 }
 function closeSheet(resume){
@@ -9065,7 +9127,7 @@ function selectedCsv(){
 
 var SCKEY=(window.__SC_PERSIST_KEY||(COUNT_BACKEND==="supabase"?"productInfo.count.sb.v1":"productInfo.count.v1")), SCNAME="productInfo.count.by";
 var SC={sessions:[],sessionsBase:[],sessionsSavedAt:0,cur:"",view:"home",work:"count",mode:"scan",countMode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,pkSohSnap:null,lineLimit:80,logLimit:80,logFilt:{q:"",user:"",location:"",onlyFixes:false,onlyNim:false},impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,packSohInflight:null,packSohLoading:false,scrollPinAfterScan:false,lastScanSku:"",listUpdating:false,openGen:0,listGen:0,localMut:Object.create(null),sohMut:Object.create(null),createdLocal:[],deadSessions:Object.create(null),ackedAt:Object.create(null),busyRetryNo:"",openAbort:null,openProgressTimer:0,openProgressStartedAt:0,openProgressExpected:11000,openOverlayOn:false,openLoadingNo:"",openDownloadPhase:false,openPctShown:0,thinBarOwners:Object.create(null),recountMode:false,recountPending:Object.create(null),recountTimers:Object.create(null),recountRowSnap:Object.create(null),recountUndoStack:[]};
-var scBatchPicker={onKey:null,active:false};
+var scBatchPicker={onKey:null,active:false,buf:null,humanPickTimer:null};
 /* Multi-phone delta poll (Supabase Count only — no Realtime). */
 var SC_DELTA={timer:null,inFlight:false,lastSeq:0,sessionNo:"",gen:0};
 var SC_PERSIST_MS=1200;
@@ -11702,6 +11764,9 @@ function scBatchPickSheet(c, batches, raw, opt, done){
     finishPick(b);
   };
   $("sc-batch-cancel").onclick=function(){ scBatchPickerCancel(); };
+  var Wbp=window.ScScanWedge;
+  if(!scBatchPicker.buf&&Wbp&&Wbp.batchPickerBufInitial) scBatchPicker.buf=Wbp.batchPickerBufInitial();
+  else if(!scBatchPicker.buf) scBatchPicker.buf={events:[]};
   scBatchPicker.onKey=function(e){
     if(!scBatchPickerSheetIsActive()) return;
     if(window.ScBatch&&ScBatch.batchPickerShouldIgnoreKeyTarget&&ScBatch.batchPickerShouldIgnoreKeyTarget(e.target)) return;
@@ -11710,10 +11775,31 @@ function scBatchPickSheet(c, batches, raw, opt, done){
       scBatchPickerCancel();
       return;
     }
-    var picked=window.ScBatch&&ScBatch.batchPickerDigitPick?ScBatch.batchPickerDigitPick(batches, e.key):null;
-    if(picked!=null){
-      e.preventDefault(); e.stopPropagation();
-      finishPick(picked);
+    if(Wbp&&Wbp.batchPickerShouldSwallowKey&&!Wbp.batchPickerShouldSwallowKey(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if(scBatchPicker.humanPickTimer){ clearTimeout(scBatchPicker.humanPickTimer); scBatchPicker.humanPickTimer=null; }
+    var now=Date.now();
+    if(Wbp&&Wbp.batchPickerEvaluateKey){
+      var ev=Wbp.batchPickerEvaluateKey(scBatchPicker.buf, e.key, now);
+      scBatchPicker.buf=ev.state;
+      if(ev.rejectBurst){
+        scBatchPicker.buf=Wbp.batchPickerResetBuf?Wbp.batchPickerResetBuf(scBatchPicker.buf):{events:[]};
+        scWedgeBufReset();
+        toast("เลือก batch ก่อน · Pick batch first","warn");
+        return;
+      }
+    }
+    if(/^[1-9]$/.test(String(e.key||""))){
+      var gap=Wbp&&Wbp.SC_BATCH_PICKER_HUMAN_GAP_MS?Wbp.SC_BATCH_PICKER_HUMAN_GAP_MS:140;
+      scBatchPicker.humanPickTimer=setTimeout(function(){
+        scBatchPicker.humanPickTimer=null;
+        if(!scBatchPickerSheetIsActive()) return;
+        if(!Wbp||!Wbp.batchPickerHumanPickAfterGap) return;
+        var res=Wbp.batchPickerHumanPickAfterGap(scBatchPicker.buf, Date.now(), batches);
+        scBatchPicker.buf=res.state;
+        if(res.batch!=null) finishPick(res.batch);
+      }, gap+5);
     }
   };
   window.addEventListener("keydown", scBatchPicker.onKey, true);
@@ -11745,6 +11831,7 @@ function scRenderStage(){
     '<div class="sc-soh '+esc(st.className)+'" id="sc-stage-soh">'+esc(st.text)+'</div>'+
     '<div style="margin-top:6px">จำนวน <input id="sc-qty" type="number" inputmode="numeric" value="" style="width:100px;font-size:20px;font-weight:700"></div><div class="sc-pad">'+[1,2,3,4,5,6,7,8,9,"⌫",0,"Enter"].map(function(k){return '<button type="button" data-k="'+k+'"'+(k==="Enter"?' class="ok"':"")+">"+k+"</button>";}).join("")+"</div><button type='button' class='btn2' id='sc-stage-x' style='margin-top:8px;width:100%'>ยกเลิก</button>";
   var inp=$("sc-qty"); inp.focus();
+  var qtyBurst=window.ScScanWedge&&ScScanWedge.scQtyBurstSessionInitial?ScScanWedge.scQtyBurstSessionInitial():{burst:{chars:"",t0:0,last:0},preBurstValue:"",wedgeActive:false,swallowTerminatorsUntil:0,lastBurstKeyAt:-1};
   function refreshPreview(){
     var typed=Number(inp.value)||0;
     var preview=scSohStatusFor(s.sku, s.barcode||s.scanned, already+typed, s.batch);
@@ -11752,7 +11839,24 @@ function scRenderStage(){
     if(sohEl){ sohEl.className="sc-soh "+preview.className; sohEl.textContent=preview.text+(typed?(" (รวมคีย์ +"+typed+")"):""); }
   }
   function commit(){
-    var n=Number(inp.value); if(!isFinite(n)||n===0){toast("ใส่จำนวน");return;}
+    var Wq=window.ScScanWedge;
+    if(Wq&&Wq.scQtyBurstOnTerminator){
+      var entW=Wq.scQtyBurstOnTerminator(qtyBurst, "Enter", Date.now());
+      qtyBurst=entW.session;
+      if(entW.swallow){
+        inp.value=entW.restoreValue!=null?entW.restoreValue:"";
+        refreshPreview();
+        toast("สแกนซ้อน – ใส่จำนวนก่อน","warn");
+        return;
+      }
+    }
+    var vld=Wq&&Wq.scQtyCommitValidate?Wq.scQtyCommitValidate(inp.value):{ok:isFinite(Number(inp.value))&&Number(inp.value)!==0,qty:Number(inp.value)};
+    if(!vld.ok){
+      if(vld.code==="max") toast("จำนวนสูงเกินไป (สูงสุด "+(Wq&&Wq.SC_QTY_MAX?Wq.SC_QTY_MAX:99999)+")","warn");
+      else toast("ใส่จำนวน");
+      return;
+    }
+    var n=vld.qty;
     var rec=Object.assign({},SC.stage,{qty:n,eventId:uid(),ts:scTime()});
     SC.stage=null; show(el,false);
     SC.lastScanSku=scLineKey(rec);
@@ -11770,7 +11874,38 @@ function scRenderStage(){
     refreshPreview();
   };
   inp.oninput=refreshPreview;
-  inp.onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();commit();}};
+  inp.onkeydown=function(e){
+    var Wqk=window.ScScanWedge;
+    var nowk=Date.now();
+    if(Wqk&&Wqk.scQtyBurstMaybeExpireSession) qtyBurst=Wqk.scQtyBurstMaybeExpireSession(qtyBurst, nowk);
+    if(Wqk&&Wqk.scQtyBurstIsTerminatorKey&&Wqk.scQtyBurstIsTerminatorKey(e.key)){
+      e.preventDefault();
+      if(Wqk.scQtyBurstOnTerminator){
+        var ent=Wqk.scQtyBurstOnTerminator(qtyBurst, e.key, nowk);
+        qtyBurst=ent.session;
+        if(ent.swallow){
+          inp.value=ent.restoreValue!=null?ent.restoreValue:"";
+          refreshPreview();
+          toast("สแกนซ้อน – ใส่จำนวนก่อน","warn");
+          return;
+        }
+      }
+      if(e.key==="Enter"||e.key==="NumpadEnter") commit();
+      return;
+    }
+    if(Wqk&&Wqk.scQtyBurstOnPrintableKey&&e.key&&e.key.length===1){
+      var fieldBefore=inp.value;
+      var pk=Wqk.scQtyBurstOnPrintableKey(qtyBurst, e.key, nowk, fieldBefore);
+      qtyBurst=pk.session;
+      if(pk.preventDefault){
+        e.preventDefault();
+        if(pk.restoreValue!=null) inp.value=pk.restoreValue;
+        refreshPreview();
+        if(pk.rejectBurst) toast("สแกนซ้อน – ใส่จำนวนก่อน","warn");
+        return;
+      }
+    }
+  };
   $("sc-stage-x").onclick=function(){SC.stage=null;show(el,false);scUnlockScan();refocusScScanInput();};
 }
 function scLineHtml(r, pinned){
