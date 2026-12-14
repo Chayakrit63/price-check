@@ -38,8 +38,8 @@ function memStorage(seed) {
   };
 }
 
-test("VERSION is 20261214a", () => {
-  assert.equal(VERSION, "20261214a");
+test("VERSION is 20261214b", () => {
+  assert.equal(VERSION, "20261214b");
 });
 
 test("progress estimator: monotonic, capped at 90 before data, uses stored median", () => {

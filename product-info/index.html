@@ -304,7 +304,16 @@ table.sc-over-br tbody tr:active{background:#f8efe3}
 .sc-preview{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
 .sc-preview th,.sc-preview td{border-bottom:1px solid var(--soft);padding:4px 6px;text-align:left;vertical-align:top}
 .sc-preview td.c{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px}
-.sc-rec{min-width:100%}.sc-rec th,.sc-rec td{font-size:11.5px;white-space:nowrap}.sc-rec td:nth-child(2){white-space:normal;min-width:120px}
+.sc-rec{min-width:100%}.sc-rec th,.sc-rec td{font-size:11.5px;white-space:nowrap}.sc-rec td.sc-rec-desc{white-space:normal;min-width:120px}
+.sc-rec-bc-mob{display:none;margin-top:3px;font-size:10px;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:400;line-height:1.25}
+.sc-rec-bc-extras{font-size:10px;color:var(--muted);font-weight:400;margin-left:4px}
+.sc-scan-hint{font-size:11.5px;color:var(--muted);margin:6px 22px 0;padding:0;font-weight:400}
+.sc-scan-hint.on{color:#0d6e6e}
+html[data-theme="dark"] .sc-scan-hint.on{color:#5ec4c4}
+@media (max-width:520px){
+  .sc-rec th.sc-rec-bc-desk,.sc-rec td.sc-rec-bc-desk{display:none}
+  .sc-rec-bc-mob{display:block}
+}
 .sc-rec td.diff.neg{color:#b42318;font-weight:700}
 .sc-rec td.diff.pos{color:#1b7f3a;font-weight:700}
 .sc-rec-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
@@ -1276,6 +1285,7 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
     </div>
     <div class="sug hidden" id="sug" role="listbox"></div>
   </div>
+  <div id="sc-scan-hint" class="sc-scan-hint hidden" role="status">พร้อมสแกน (USB scanner)</div>
   <button type="button" class="pk-soh-last" id="pk-soh-last" aria-live="polite"></button>
   <div class="foot">
     <div class="cnt" id="cnt">กำลังโหลด… / Loading…</div>
@@ -1702,20 +1712,21 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 <style id="page-size">@page{size:A5 portrait;margin:8mm}</style>
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261214a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261214a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261214a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261214a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261214a"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261214a"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261214a"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261214a"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261214a"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261214a"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261214a"></script>
+<!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / GrfExport.VERSION on every release -->
+<script type="module" src="lib/catalog-core.mjs?v=20261214b"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261214b"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261214b"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261214b"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261214b"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261214b"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261214b"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261214b"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261214b"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261214b"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261214b"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261214b"></script>
 <script>
-var APP_VER="20261214a";
+var APP_VER="20261214b";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -2740,6 +2751,9 @@ function infoSearchActive(){return MODE==="info";}
 function searchTypeBarActive(){return pkPackBoxActive()||infoSearchActive();}
 /** Desktop / fine pointer: keep #q focused for USB wedge scanners. Touch-primary: blur so keyboard stays closed + cam can resume. */
 function keepScanFocusPreferred(){
+  if(window.ScScanWedge&&ScScanWedge.keepScanFocusPreferred){
+    return ScScanWedge.keepScanFocusPreferred({ontouchstart:"ontouchstart" in window});
+  }
   try{
     if(window.matchMedia){
       if(matchMedia("(pointer: fine)").matches) return true;
@@ -2750,6 +2764,111 @@ function keepScanFocusPreferred(){
 }
 var skipSugOnFocus=false;
 var pkEnterLockUntil=0;
+var scEnterLockUntil=0;
+var scWedgeBuf=null;
+function scWedgeBufEnsure(){
+  if(!scWedgeBuf){
+    scWedgeBuf=window.ScScanWedge&&ScScanWedge.scWedgeBurstInitial?ScScanWedge.scWedgeBurstInitial():{chars:"",t0:0,last:0};
+  }
+  return scWedgeBuf;
+}
+function scWedgeBufReset(){
+  if(window.ScScanWedge&&ScScanWedge.scWedgeBurstReset) ScScanWedge.scWedgeBurstReset(scWedgeBufEnsure());
+  else{ var s=scWedgeBufEnsure(); s.chars=""; s.t0=0; s.last=0; }
+}
+/** Stock Count นับ tab: scan +1 / key qty (not check, not qty stage). */
+function scCountWedgeScanReady(){
+  return !!(MODE==="count"&&SC.view==="work"&&SC.work==="count"&&SC.mode!=="check"&&!SC.stage&&!pkSheetOpen);
+}
+function scUpdateScanHint(){
+  var el=$("sc-scan-hint"); if(!el) return;
+  var onCountTab=!!(MODE==="count"&&SC.view==="work"&&SC.work==="count");
+  var on=onCountTab&&scCountWedgeScanReady()&&keepScanFocusPreferred()&&document.activeElement===$("q");
+  show(el, onCountTab);
+  el.classList.toggle("on", on);
+}
+function refocusScScanInput(){
+  var qel=$("q");
+  var active=document.activeElement;
+  var otherEd=!!(active&&qel&&active!==qel&&window.ScScanWedge&&ScScanWedge.isEditableFocused&&ScScanWedge.isEditableFocused(active));
+  var doFocus=window.ScScanWedge&&ScScanWedge.shouldRefocusScScanInput
+    ?ScScanWedge.shouldRefocusScScanInput({
+      scanReady:scCountWedgeScanReady(),
+      sheetOpen:pkSheetOpen,
+      keepFocusPreferred:keepScanFocusPreferred(),
+      qValue:qel?qel.value:"",
+      activeIsQ:!!(qel&&active===qel),
+      otherEditableFocused:otherEd
+    })
+    :scCountWedgeScanReady()&&!pkSheetOpen&&keepScanFocusPreferred()&&qel&&!String(qel.value||"").trim()&&!otherEd;
+  scUpdateScanHint();
+  if(!doFocus||!qel) return;
+  hideSug();
+  skipSugOnFocus=true;
+  var sel=window.ScScanWedge&&ScScanWedge.shouldSelectQOnRefocus
+    ?ScScanWedge.shouldSelectQOnRefocus(qel.value)
+    :!String(qel.value||"").trim();
+  try{
+    qel.focus({preventScroll:true});
+    if(sel&&typeof qel.select==="function") qel.select();
+  }catch(e){
+    try{
+      qel.focus();
+      if(sel&&typeof qel.select==="function") qel.select();
+    }catch(e2){}
+  }
+  setTimeout(function(){ skipSugOnFocus=false; scUpdateScanHint(); }, 0);
+}
+function scOnDocKeydownWedge(e){
+  if(!scCountWedgeScanReady()) return;
+  var el=document.activeElement;
+  if(window.ScScanWedge&&ScScanWedge.isEditableFocused&&ScScanWedge.isEditableFocused(el)) return;
+  if(el&&el!==document.body&&(el.tagName==="INPUT"||el.tagName==="TEXTAREA"||el.tagName==="SELECT"||el.isContentEditable)) return;
+  if(e.isComposing||e.keyCode===229) return;
+  var W=window.ScScanWedge;
+  var buf=scWedgeBufEnsure();
+  var now=Date.now();
+  if(e.key==="Enter"){
+    var code=W&&W.scWedgeBurstCommitText?W.scWedgeBurstCommitText(buf, now):"";
+    scWedgeBufReset();
+    if(code){
+      e.preventDefault();
+      if($("q")) $("q").value="";
+      scScan(code, !!(W&&W.SC_WEDGE_BURST_SCAN_MANUAL));
+    }
+    return;
+  }
+  if(W&&W.isWedgeDigitKey&&W.isWedgeDigitKey(e.key)){
+    W.scWedgeBurstPushDigit(buf, e.key, now);
+    return;
+  }
+  if(e.key&&e.key.length===1) scWedgeBufReset();
+}
+function scReconcileMasterForRow(r){
+  if(!r||!r.sku) return null;
+  return catalogRowByOwnSku(r.sku);
+}
+function scReconcileBarcodeForRow(r){
+  if(window.CatalogCore&&CatalogCore.stockCountReconcileBarcodeDisplay){
+    return CatalogCore.stockCountReconcileBarcodeDisplay(r, scReconcileMasterForRow(r));
+  }
+  return {primary:String(r&&r.barcode||"").trim(),extras:[]};
+}
+function scRecBarcodeHtml(view){
+  if(!view||!view.primary) return "—";
+  var extra=(view.extras||[]).map(function(e){ return '<span class="sc-rec-bc-extras">'+esc(e)+"</span>"; }).join("");
+  return esc(view.primary)+extra;
+}
+function scReconcileRowMatchesQ(r, q){
+  q=String(q||"").trim();
+  if(!q) return true;
+  if(window.CatalogCore&&CatalogCore.stockCountReconcileRowMatchesQuery){
+    return CatalogCore.stockCountReconcileRowMatchesQuery(r, q, scReconcileBarcodeForRow(r));
+  }
+  q=q.toLowerCase();
+  var hay=((r&&r.sku)||"")+" "+((r&&r.desc)||"")+" "+((r&&r.barcode)||"")+" "+((r&&r.scanned)||"");
+  return hay.toLowerCase().indexOf(q)>=0;
+}
 /** After pack add/error: clear #q, close recent/sug, restore focus on desktop (never replace the input node). */
 function refocusPackScanInput(){
   if(!pkPackBoxActive()) return;
@@ -3098,6 +3217,10 @@ function runSuggest(){
 function onQueryInput(){
   sugUserNav=false;
   if(sugTimer) clearTimeout(sugTimer);
+  if(MODE==="count"&&SC.view==="work"&&SC.work==="rec"){
+    sugTimer=setTimeout(function(){ hideSug(); scRenderRec(); }, 120);
+    return;
+  }
   sugTimer=setTimeout(runSuggest, 120);
 }
 function searchManual(){
@@ -3106,7 +3229,15 @@ function searchManual(){
   if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
   var pksc=parsePackScan(q);
   if(pksc){hideSug();$("q").value="";$("q").blur();openBoxNo(pksc.boxNo, pksc.boxSeq||0);return;}
-  if(MODE==="count"&&SC.view==="work"&&scCur()){hideSug();$("q").value="";$("q").blur();scScan(q,true);return;}
+  if(MODE==="count"&&SC.view==="work"&&scCur()&&SC.work==="rec"){hideSug();scRenderRec();return;}
+  if(MODE==="count"&&SC.view==="work"&&scCur()){
+    hideSug();
+    $("q").value="";
+    scScan(q,true);
+    if(keepScanFocusPreferred()) refocusScScanInput();
+    else try{$("q").blur();}catch(e){}
+    return;
+  }
   if(MODE==="pack"&&PKVIEW==="box"&&curBox()){
     // USB wedge: digits + Enter. Do not blur on desktop — continuous scan needs focus.
     hideSug();
@@ -3255,6 +3386,7 @@ function reloadCatalog(){
 $("go").onclick=searchManual;
 $("q").addEventListener("input",onQueryInput);
 $("q").addEventListener("focus",function(){
+  scUpdateScanHint();
   setTyping(true);
   if(skipSugOnFocus){
     hideSug();
@@ -3271,10 +3403,13 @@ $("q").addEventListener("focus",function(){
   },240);
 });
 $("q").addEventListener("blur",function(){
+  scUpdateScanHint();
   setTimeout(function(){
     if(document.activeElement!==$("q")&&$("sug").classList.contains("hidden")) setTyping(false);
+    scUpdateScanHint();
   },200);
 });
+document.addEventListener("keydown", scOnDocKeydownWedge, true);
 $("q").addEventListener("keydown",function(e){
   if(e.key==="Escape"){hideSug();return;}
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){
@@ -3293,10 +3428,13 @@ $("q").addEventListener("keydown",function(e){
     // Ignore IME composition Enter; flush pending suggest debounce so wedge digits aren't raced
     if(e.isComposing||e.keyCode===229) return;
     e.preventDefault();
+    if(scCountWedgeScanReady()) scWedgeBufReset();
     if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
     var now=Date.now();
     if(pkPackBoxActive()&&now<pkEnterLockUntil) return;
     if(pkPackBoxActive()) pkEnterLockUntil=now+120;
+    if(scCountWedgeScanReady()&&now<scEnterLockUntil) return;
+    if(scCountWedgeScanReady()) scEnterLockUntil=now+120;
     searchManual();
   }
 });
@@ -7934,6 +8072,7 @@ function closeSheet(resume){
   if(!pkSheetOpen&&$("sheet").classList.contains("hidden")) return;
   pkSheetOpen=false; show($("sheet"),false); $("sh-body").innerHTML="";
   if(MODE==="count"&&scScanLock&&!SC.stage) scUnlockScan();
+  refocusScScanInput();
   if(resume) pkAfter();
 }
 function pkPick(rows,text,msg,allowUnknown,qty){
@@ -9452,8 +9591,11 @@ function scWork(w){
   if(!needCam){ try{ pauseCam(); }catch(e){} }
   scParkScan(needCam);
   show($("scan"),needCam);
-  $("q").placeholder=needCam?"บาร์โค้ด / SKU / ชื่อสินค้า":$("q").placeholder;
-  if(needCam) camWanted();
+  if(needCam){
+    $("q").placeholder="บาร์โค้ด / SKU / ชื่อสินค้า";
+    camWanted();
+  }else if(SC.work==="rec") $("q").placeholder="ค้นหา SKU / บาร์โค้ด / ชื่อ · กระทบยอด";
+  scUpdateScanHint();
   scRenderHead();
   if(showFilt) scRenderFilt();
   if(SC.work==="over") scRenderOver();
@@ -9461,6 +9603,8 @@ function scWork(w){
   else if(SC.work==="rec") scRenderRec();
   else if(SC.work==="log"){ SC.logLimit=SC.logLimit||80; scRenderLog(); }
   else if(SC.work==="import") scRenderImport();
+  scUpdateScanHint();
+  if(SC.work==="count") refocusScScanInput();
 }
 function scRenderHead(){
   var s=scCur(); if(!s) return;
@@ -10892,6 +11036,7 @@ function scMarkAccepted(text){
   scLastScan=scKey(text);
   scLastAt=Date.now();
   vibrate(); beep();
+  refocusScScanInput();
 }
 function scUnlockScan(){ scScanLock=false; }
 function scEans(r){
@@ -11336,7 +11481,7 @@ function scRenderStage(){
   };
   inp.oninput=refreshPreview;
   inp.onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();commit();}};
-  $("sc-stage-x").onclick=function(){SC.stage=null;show(el,false);scUnlockScan();};
+  $("sc-stage-x").onclick=function(){SC.stage=null;show(el,false);scUnlockScan();refocusScScanInput();};
 }
 function scLineHtml(r, pinned){
   var bucket=scRowBucket(r);
@@ -11870,7 +12015,8 @@ function scRenderRec(){
   var filt={All:function(){return true;},Short:function(r){return r.status==="Short";},Over:function(r){return r.status==="Over";},Match:function(r){return r.status==="Match";},"Not in POS":function(r){return r.status==="Not in POS";},"Not counted":function(r){return r.status==="Not counted";}};
   $("sc-rfilt").innerHTML=Object.keys(filt).map(function(k){return '<button type="button" data-f="'+k+'"'+(SC.rfilt===k?' class="on"':"")+">"+k+"</button>";}).join("");
   if($("sc-zero")) $("sc-zero").checked=!SC.hideZero;
-  var rows=all.filter(filt[SC.rfilt]||filt.All).filter(scZeroOk);
+  var recQ=$("q")?$("q").value.trim():"";
+  var rows=all.filter(filt[SC.rfilt]||filt.All).filter(scZeroOk).filter(function(r){ return scReconcileRowMatchesQ(r, recQ); });
   rows.sort(scRecRowCompare);
   var short=all.filter(function(r){return r.status==="Short";}).reduce(function(n,r){return n+r.diff;},0);
   var over=all.filter(function(r){return r.status==="Over";}).reduce(function(n,r){return n+r.diff;},0);
@@ -11890,10 +12036,12 @@ function scRenderRec(){
       :String(r.counted);
     var key=esc(scRecountRowKey(r));
     var codeDisp=r.sku||r.scanned||r.barcode||key;
-    return "<tr data-rec-key=\""+key+"\" data-rec-sku=\""+esc(r.sku)+"\" data-rec-barcode=\""+esc(r.barcode)+"\" data-rec-scanned=\""+esc(r.scanned||"")+"\" data-rec-flag=\""+esc(r.flag||"")+"\" data-rec-desc=\""+esc(r.desc)+"\" data-rec-pos=\""+r.pos+"\" data-rec-counted=\""+r.counted+"\" data-rec-group=\""+esc(r.group||"")+"\"><td class=\"c\">"+esc(codeDisp)+(r.flag?' <span class="sc-flag">'+esc(r.flag)+"</span>":"")+' <span class="sc-gchip">'+esc(bucket)+"</span></td><td>"+esc(r.desc)+"</td><td>"+r.pos+"</td><td>"+countCell+"</td><td class=\"diff "+cls+"\">"+d+"</td></tr>";
+    var bcView=scReconcileBarcodeForRow(r);
+    var bcHtml=scRecBarcodeHtml(bcView);
+    return "<tr data-rec-key=\""+key+"\" data-rec-sku=\""+esc(r.sku)+"\" data-rec-barcode=\""+esc(r.barcode)+"\" data-rec-scanned=\""+esc(r.scanned||"")+"\" data-rec-flag=\""+esc(r.flag||"")+"\" data-rec-desc=\""+esc(r.desc)+"\" data-rec-pos=\""+r.pos+"\" data-rec-counted=\""+r.counted+"\" data-rec-group=\""+esc(r.group||"")+"\"><td class=\"c\">"+esc(codeDisp)+(r.flag?' <span class="sc-flag">'+esc(r.flag)+"</span>":"")+' <span class="sc-gchip">'+esc(bucket)+"</span>"+'<div class="sc-rec-bc-mob">'+bcHtml+"</div></td><td class=\"c sc-rec-bc-desk\">"+bcHtml+"</td><td class=\"sc-rec-desc\">"+esc(r.desc)+"</td><td>"+r.pos+"</td><td>"+countCell+"</td><td class=\"diff "+cls+"\">"+d+"</td></tr>";
   }).join("");
-  if(rows.length>lim) body+='<tr><td colspan="5"><button type="button" class="sc-more" id="sc-rec-more">แสดงเพิ่ม · Show more ('+(rows.length-lim)+')</button></td></tr>';
-  $("sc-rtable").innerHTML="<thead><tr><th>SKU</th><th>Desc</th><th>POS</th><th>นับ</th><th>Diff</th></tr></thead><tbody>"+body+"</tbody>";
+  if(rows.length>lim) body+='<tr><td colspan="6"><button type="button" class="sc-more" id="sc-rec-more">แสดงเพิ่ม · Show more ('+(rows.length-lim)+')</button></td></tr>';
+  $("sc-rtable").innerHTML="<thead><tr><th>SKU</th><th class=\"sc-rec-bc-desk\">Barcode</th><th>Desc</th><th>POS</th><th>นับ</th><th>Diff</th></tr></thead><tbody>"+body+"</tbody>";
   var more=$("sc-rec-more");
   if(more) more.onclick=function(){scRecountFlushAll();SC.lineLimit=(SC.lineLimit||80)+80;scRenderRec();};
 }

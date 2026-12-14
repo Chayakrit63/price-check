@@ -2,7 +2,7 @@
  * Hybrid Recount Mode — pure helpers for reconcile inline edits.
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261214a";
+export var VERSION = "20261214b";
 
 /** Debounce window (ms) for batching stepper taps per SKU. */
 export var STOCK_COUNT_RECOUNT_DEBOUNCE_MS = 600;

@@ -19,7 +19,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261214a";
+export var VERSION = "20261214b";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -84,6 +84,79 @@ export function stockCountReconcileDiffStatus(pos, counted, inSoh) {
   if (diff === 0) return { diff: diff, status: "Match" };
   if (diff < 0) return { diff: diff, status: "Short" };
   return { diff: diff, status: "Over" };
+}
+
+/**
+ * Collect distinct EAN/barcode strings from a catalog or SOH row (order: barcode, ean, ean1–3, eans[]).
+ * @param {object|null|undefined} item
+ * @returns {string[]}
+ */
+export function stockCountCollectEans(item) {
+  if (!item) return [];
+  var out = [];
+  var seen = {};
+  function add(e) {
+    e = String(e || "").trim();
+    if (!e || seen[e]) return;
+    seen[e] = 1;
+    out.push(e);
+  }
+  add(item.barcode);
+  add(item.ean);
+  add(item.ean1);
+  add(item.ean2);
+  add(item.ean3);
+  if (Array.isArray(item.eans)) item.eans.forEach(add);
+  return out;
+}
+
+/**
+ * Reconcile UI barcode: SOH / count line first, else catalog EAN1 (+ optional extra EANs).
+ * @param {{barcode?:string}} row
+ * @param {object|null|undefined} masterItem
+ * @returns {{primary:string,extras:string[]}}
+ */
+export function stockCountReconcileBarcodeDisplay(row, masterItem) {
+  row = row || {};
+  var fromRow = String(row.barcode || "").trim();
+  var eans = stockCountCollectEans(masterItem);
+  var primary = fromRow || eans[0] || "";
+  var extras = [];
+  if (fromRow) {
+    eans.forEach(function (e) {
+      if (e !== fromRow) extras.push(e);
+    });
+  } else {
+    extras = eans.slice(1);
+  }
+  return { primary: primary, extras: extras };
+}
+
+/**
+ * Text filter for reconcile table (#q on กระทบยอด tab): SKU, desc, brand, scanned, barcodes.
+ * @param {object} row
+ * @param {string} q
+ * @param {{primary?:string,extras?:string[]}} [barcodeView]
+ */
+export function stockCountReconcileRowMatchesQuery(row, q, barcodeView) {
+  q = String(q || "")
+    .trim()
+    .toLowerCase();
+  if (!q) return true;
+  row = row || {};
+  var view = barcodeView || stockCountReconcileBarcodeDisplay(row, null);
+  var hay = [
+    row.sku,
+    row.desc,
+    row.brand,
+    row.scanned,
+    row.barcode,
+    view.primary,
+    (view.extras || []).join(" "),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return hay.indexOf(q) >= 0;
 }
 
 var STOCK_COUNT_REC_LOCALE_OPTS = { numeric: true, sensitivity: "base" };
@@ -6702,6 +6775,9 @@ if (typeof window !== "undefined") {
     stockCountFlushNeedsRetry: stockCountFlushNeedsRetry,
     stockCountBrandPassesFilter: stockCountBrandPassesFilter,
     stockCountReconcileDiffStatus: stockCountReconcileDiffStatus,
+    stockCountCollectEans: stockCountCollectEans,
+    stockCountReconcileBarcodeDisplay: stockCountReconcileBarcodeDisplay,
+    stockCountReconcileRowMatchesQuery: stockCountReconcileRowMatchesQuery,
     stockCountRecDescSortKey: stockCountRecDescSortKey,
     stockCountRecCompare: stockCountRecCompare,
     itemTypeBucket: itemTypeBucket,
