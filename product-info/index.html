@@ -1723,21 +1723,21 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261214g"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261214g"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261214g"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261214g"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261214g"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261214g"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261214g"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261214g"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261214g"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261214g"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261214g"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261214g"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261214g"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261215a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261215a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261215a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261215a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261215a"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261215a"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261215a"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261215a"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261215a"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261215a"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261215a"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261215a"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261215a"></script>
 <script>
-var APP_VER="20261214g";
+var APP_VER="20261215a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -12489,7 +12489,7 @@ function scRenderRec(){
     var bcHtml=scRecBarcodeHtml(bcView);
     var batchLbl=scUseBatch()?(r.batch?scBatchBadge(r.batch):' <span class="sc-batch-badge">(no batch)</span>'):"";
     var batchTd=scUseBatch()?("<td class=\"c sc-rec-batch\">"+batchLbl+"</td>"):"";
-    return "<tr data-rec-key=\""+key+"\" data-rec-sku=\""+esc(r.sku)+"\" data-rec-barcode=\""+esc(r.barcode)+"\" data-rec-scanned=\""+esc(r.scanned||"")+"\" data-rec-flag=\""+esc(r.flag||"")+"\" data-rec-desc=\""+esc(r.desc)+"\" data-rec-pos=\""+r.pos+"\" data-rec-counted=\""+r.counted+"\" data-rec-group=\""+esc(r.group||"")+"\" data-rec-batch=\""+esc(r.batch==null?"":String(r.batch||""))+"\"><td class=\"c\">"+esc(codeDisp)+batchLbl+(r.flag?' <span class="sc-flag">'+esc(r.flag)+"</span>":"")+' <span class="sc-gchip">'+esc(bucket)+"</span>"+'<div class="sc-rec-bc-mob">'+bcHtml+"</div></td>"+batchTd+"<td class=\"c sc-rec-bc-desk\">"+bcHtml+"</td><td class=\"sc-rec-desc\">"+esc(r.desc)+"</td><td>"+r.pos+"</td><td>"+countCell+"</td><td class=\"diff "+cls+"\">"+d+"</td></tr>";
+    return "<tr data-rec-key=\""+key+"\" data-rec-sku=\""+esc(r.sku)+"\" data-rec-barcode=\""+esc(r.barcode)+"\" data-rec-scanned=\""+esc(r.scanned||"")+"\" data-rec-flag=\""+esc(r.flag||"")+"\" data-rec-desc=\""+esc(r.desc)+"\" data-rec-pos=\""+r.pos+"\" data-rec-counted=\""+r.counted+"\" data-rec-group=\""+esc(r.group||"")+"\" data-rec-batch=\""+esc(r.batch==null?"":String(r.batch||""))+"\"><td class=\"c\">"+esc(codeDisp)+(r.flag?' <span class="sc-flag">'+esc(r.flag)+"</span>":"")+' <span class="sc-gchip">'+esc(bucket)+"</span>"+'<div class="sc-rec-bc-mob">'+bcHtml+"</div></td>"+batchTd+"<td class=\"c sc-rec-bc-desk\">"+bcHtml+"</td><td class=\"sc-rec-desc\">"+esc(r.desc)+"</td><td>"+r.pos+"</td><td>"+countCell+"</td><td class=\"diff "+cls+"\">"+d+"</td></tr>";
   }).join("");
   var recCols=scUseBatch()?7:6;
   if(rows.length>lim) body+='<tr><td colspan="'+recCols+'"><button type="button" class="sc-more" id="sc-rec-more">แสดงเพิ่ม · Show more ('+(rows.length-lim)+')</button></td></tr>';
