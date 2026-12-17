@@ -65,8 +65,17 @@ export function isEnglishMfgDateToken(raw) {
   return parseEnglishMfgDateToken(raw) !== null;
 }
 
+var TRAILING_DATE_RE =
+  /((?:0?[1-9]|[12][0-9]|3[01])-([A-Za-z]{3})-(\d{2}|\d{4})|(?:0?[1-9]|[12][0-9]|3[01])([A-Za-z]{3})(\d{2}|\d{4}))$/;
+
+function extractTrailingMfgDateToken(t) {
+  var m = String(t || "").match(TRAILING_DATE_RE);
+  if (!m) return null;
+  return m[1];
+}
+
 /**
- * Strip trailing concatenated MFG date (DDMonYYYY…) from alphanumeric SKUs.
+ * Strip trailing concatenated MFG date (DDMonYYYY / DD-Jun-YYYY, optional MFG label).
  * Never touches 8–14 digit retail barcodes.
  */
 export function stripTrailingMfgDateSuffix(text) {
@@ -74,30 +83,34 @@ export function stripTrailingMfgDateSuffix(text) {
   if (!t) return t;
   if (/^\d{8,14}$/.test(t)) return t;
 
-  var re = /^(.+?)((?:0?[1-9]|[12][0-9]|3[01])([A-Za-z]{3})(\d{2}|\d{4}))$/;
-  var m = t.match(re);
-  if (!m) return t;
-  var sku = m[1];
-  var datePart = m[2];
-  if (!parseEnglishMfgDateToken(datePart)) return t;
-  if (!/[A-Za-z]/.test(sku)) return t;
+  var dateTok = extractTrailingMfgDateToken(t);
+  if (!dateTok || !parseEnglishMfgDateToken(dateTok)) return t;
+  var sku = t.slice(0, t.length - dateTok.length);
+  if (/MFG$/i.test(sku)) sku = sku.replace(/MFG$/i, "");
   if (sku.length < 3) return t;
   return sku;
 }
 
 /**
- * Delimited Prestige sticker: `SKU+ date`, `SKU | date`, space-separated tail, etc.
+ * Legacy `+` split (e.g. SKU+LOT99 → SKU) — always when head non-empty.
+ */
+export function stripPlusHead(text) {
+  var t = stripScanTick(String(text || "").trim());
+  if (!t) return t;
+  var plus = t.indexOf("+");
+  if (plus >= 0) {
+    var head = t.slice(0, plus).trim();
+    if (head) return head;
+  }
+  return t;
+}
+
+/**
+ * Delimited Prestige sticker: `SKU | date`, space-separated tail, etc.
  */
 export function stripDelimitedMfgScan(text) {
   var t = stripScanTick(String(text || "").trim());
   if (!t) return t;
-
-  var plus = t.indexOf("+");
-  if (plus >= 0) {
-    var head = t.slice(0, plus).trim();
-    var tail = stripMfgLabel(t.slice(plus + 1).trim());
-    if (head && (!tail || isEnglishMfgDateToken(tail))) return head;
-  }
 
   var pipeParts = t.split(/[|]/);
   if (pipeParts.length >= 2) {
@@ -124,7 +137,8 @@ export function stripDelimitedMfgScan(text) {
 
 /** Full Stock Count scan normalization (all paths: wedge, #q, camera). */
 export function normalizeScanCode(text) {
-  var t = stripDelimitedMfgScan(text);
+  var t = stripPlusHead(text);
+  t = stripDelimitedMfgScan(t);
   t = stripTrailingMfgDateSuffix(t);
   return stripScanTick(t);
 }
@@ -132,6 +146,7 @@ export function normalizeScanCode(text) {
 var ScScanCode = {
   VERSION: VERSION,
   stripScanTick: stripScanTick,
+  stripPlusHead: stripPlusHead,
   parseEnglishMfgDateToken: parseEnglishMfgDateToken,
   isEnglishMfgDateToken: isEnglishMfgDateToken,
   stripTrailingMfgDateSuffix: stripTrailingMfgDateSuffix,

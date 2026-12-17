@@ -35,6 +35,8 @@ import {
   shouldRefocusScScanInput,
   shouldSelectQOnRefocus,
   scWedgeBurstHandleKey,
+  scWedgeBurstCommitSuspicious,
+  SC_WEDGE_BURST_MAX_MS,
 } from "../lib/sc-scan-wedge.mjs";
 
 test("sc-scan-wedge VERSION lockstep", () => {
@@ -332,6 +334,18 @@ test("scWedgeBurstHandleKey keeps burst through Prestige QR punctuation", () => 
     s = scWedgeBurstHandleKey(s, k, t + i * 8).state;
   });
   assert.equal(s.chars, "1000015326Jul2023");
+});
+
+test("scWedgeBurstCommitSuspicious blocks digit tail after burst noise", () => {
+  var s = scWedgeBurstInitial();
+  s.chars = "2026";
+  s.burstNoise = 2;
+  assert.equal(scWedgeBurstCommitSuspicious("2026", s), true);
+  assert.equal(scWedgeBurstCommitSuspicious("RA15223010Jun2026", s), false);
+});
+
+test("SC_WEDGE_BURST_MAX_MS fits ~22 keys at 25ms", () => {
+  assert.ok(SC_WEDGE_BURST_MAX_MS >= 550);
 });
 
 test("keepScanFocusPreferred respects coarse pointer", () => {
