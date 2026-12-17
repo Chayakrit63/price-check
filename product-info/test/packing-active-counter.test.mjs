@@ -17,10 +17,12 @@ import {
   shouldShowCounterPicker,
   activeCounterBarLabel,
   activeCounterForNewForm,
+  resolveCounterCheckSeed,
   packingRecentIsOpenStatus,
   sortPackingRecentPriority,
   filterActiveCounterPickerItems,
 } from "../lib/packing-active-counter.mjs";
+import { pickOpenPlaceSeed } from "../lib/catalog-core.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HTML = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
@@ -42,8 +44,8 @@ function memStorage(seed) {
   };
 }
 
-test("PackingActiveCounter VERSION lockstep 20261217a", () => {
-  assert.equal(VERSION, "20261217a");
+test("PackingActiveCounter VERSION lockstep 20261217b", () => {
+  assert.equal(VERSION, "20261217b");
   assert.equal(PK_ACTIVE_COUNTER_KEY, "productInfo.pk.activeCounter.v1");
   assert.equal(PK_ACTIVE_COUNTER_ALL, "__ALL__");
 });
@@ -203,9 +205,84 @@ test("filterActiveCounterPickerItems keeps order + searches code/name", () => {
   assert.equal(filterActiveCounterPickerItems(items, "zzz").length, 0);
 });
 
-test("index.html wires counter-first Packing UX + APP_VER 20261217a", () => {
-  assert.match(HTML, /APP_VER="20261217a"/);
-  assert.match(HTML, /lib\/packing-active-counter\.mjs\?v=20261217a/);
+test("resolveCounterCheckSeed: active counter wins over boxFrom and available[0]", () => {
+  var available = ["ICONSIAM - NICHE ADP", "CENTRAL CHIDLOM - PRADA"];
+  var seed = resolveCounterCheckSeed({
+    activeCounter: "CENTRAL CHIDLOM - PRADA",
+    filterCounter: "",
+    boxFrom: "ICONSIAM - NICHE ADP",
+    hiddenCounters: [],
+    availableCounters: available,
+    pickOpenPlaceSeed: pickOpenPlaceSeed,
+  });
+  assert.equal(seed, "CENTRAL CHIDLOM - PRADA");
+});
+
+test("resolveCounterCheckSeed: __ALL__ falls back filter then box then available[0]", () => {
+  var available = ["ICONSIAM - NICHE ADP", "CENTRAL CHIDLOM - PRADA"];
+  assert.equal(
+    resolveCounterCheckSeed({
+      activeCounter: PK_ACTIVE_COUNTER_ALL,
+      filterCounter: "CENTRAL CHIDLOM - PRADA",
+      boxFrom: "ICONSIAM - NICHE ADP",
+      hiddenCounters: [],
+      availableCounters: available,
+      pickOpenPlaceSeed: pickOpenPlaceSeed,
+    }),
+    "CENTRAL CHIDLOM - PRADA"
+  );
+  assert.equal(
+    resolveCounterCheckSeed({
+      activeCounter: "",
+      filterCounter: "",
+      boxFrom: "CENTRAL CHIDLOM - PRADA",
+      hiddenCounters: [],
+      availableCounters: available,
+      pickOpenPlaceSeed: pickOpenPlaceSeed,
+    }),
+    "CENTRAL CHIDLOM - PRADA"
+  );
+  assert.equal(
+    resolveCounterCheckSeed({
+      activeCounter: PK_ACTIVE_COUNTER_ALL,
+      filterCounter: "",
+      boxFrom: "",
+      hiddenCounters: [],
+      availableCounters: available,
+      pickOpenPlaceSeed: pickOpenPlaceSeed,
+    }),
+    "ICONSIAM - NICHE ADP"
+  );
+});
+
+test("resolveCounterCheckSeed: hidden candidate skipped", () => {
+  var available = ["ICONSIAM - NICHE ADP", "CENTRAL CHIDLOM - PRADA"];
+  assert.equal(
+    resolveCounterCheckSeed({
+      activeCounter: "CENTRAL CHIDLOM - PRADA",
+      filterCounter: "",
+      boxFrom: "",
+      hiddenCounters: ["CENTRAL CHIDLOM - PRADA"],
+      availableCounters: available,
+      pickOpenPlaceSeed: pickOpenPlaceSeed,
+    }),
+    "ICONSIAM - NICHE ADP"
+  );
+});
+
+test("pkOpenCounterCheck explicit seedCounter still wins (contract)", () => {
+  assert.match(
+    HTML,
+    /function pkOpenCounterCheck\(seedCounter\)\{[\s\S]*?var seed=String\(seedCounter\|\|""\)\.trim\(\)/
+  );
+  assert.match(HTML, /pkOpenCounterCheck\(b&&b\.from\)/);
+  assert.match(HTML, /pkOpenCounterCheck\(b\.from\)/);
+});
+
+test("index.html wires counter-first Packing UX + APP_VER 20261217b", () => {
+  assert.match(HTML, /APP_VER="20261217b"/);
+  assert.match(HTML, /lib\/packing-active-counter\.mjs\?v=20261217b/);
+  assert.match(HTML, /resolveCounterCheckSeed/);
   assert.match(HTML, /id="pk-ctr-gate"/);
   assert.match(HTML, /id="pk-ctr-bar"/);
   assert.match(HTML, /id="pk-ctr-change"/);
@@ -226,5 +303,5 @@ test("index.html wires counter-first Packing UX + APP_VER 20261217a", () => {
   assert.equal((HTML.match(/id="pk-ctr-pick-all"/g) || []).length, 1);
   assert.match(HTML, /id="pk-ctr-admin-open"/);
   assert.match(HTML, /id="pk-admin-mgr-sheet"/);
-  assert.match(ROOT_HTML, /APP_VER="20261217a"/);
+  assert.match(ROOT_HTML, /APP_VER="20261217b"/);
 });
