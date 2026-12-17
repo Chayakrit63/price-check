@@ -68,14 +68,11 @@ export function isWedgeAlwaysSeparatorCharKey(key) {
   return /^[+\s|;,]$/.test(String(key || ""));
 }
 
-/**
- * `/` and `-` only act as burst separators during a fast wedge run (MFG date in QR).
- * Slow human `-` in SKUs still appends via isWedgeBarcodeCharKey.
- */
+/** `/` only — swallow mid-burst for sticker dates; `-` stays in hyphenated SKUs. */
 export function isWedgeBurstSeparatorCharKey(key, state, nowMs) {
   key = String(key || "");
   if (isWedgeAlwaysSeparatorCharKey(key)) return true;
-  if (key !== "/" && key !== "-") return false;
+  if (key !== "/") return false;
   state = state || scWedgeBurstInitial();
   var now = Number(nowMs) || 0;
   return !!(state.chars && now - state.last <= SC_WEDGE_BURST_GAP_MS);
@@ -104,7 +101,7 @@ export function scWedgeBurstHandleKey(state, key, nowMs) {
     }
     return { state: state, action: "none" };
   }
-  if ((key === "/" || key === "-") && state.chars && inGap) {
+  if (key === "/" && state.chars && inGap) {
     state.last = now;
     return { state: state, action: "ignore" };
   }

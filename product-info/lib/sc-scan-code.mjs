@@ -85,7 +85,7 @@ export function stripTrailingMfgDateSuffix(text) {
 
   var dateTok = extractTrailingMfgDateToken(t);
   if (!dateTok || !parseEnglishMfgDateToken(dateTok)) return t;
-  var sku = t.slice(0, t.length - dateTok.length);
+  var sku = t.slice(0, t.length - dateTok.length).replace(/[-\s|+,;:]+$/, "");
   if (/MFG$/i.test(sku)) sku = sku.replace(/MFG$/i, "");
   if (sku.length < 3) return t;
   return sku;

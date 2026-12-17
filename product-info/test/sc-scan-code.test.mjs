@@ -17,7 +17,7 @@ import {
   SC_WEDGE_BURST_MAX_MS,
 } from "../lib/sc-scan-wedge.mjs";
 
-function wedgePipeNormalize(qr, gapMs) {
+function wedgePipeCommit(qr, gapMs) {
   gapMs = gapMs == null ? 12 : gapMs;
   var t = 10000;
   var s = scWedgeBurstInitial();
@@ -30,7 +30,11 @@ function wedgePipeNormalize(qr, gapMs) {
   var term = scWedgeTerminatorCommit(s, "Enter", end);
   assert.equal(term.commit, true, "commit " + qr);
   assert.equal(committed, term.text);
-  return normalizeScanCode(term.text);
+  return term.text;
+}
+
+function wedgePipeNormalize(qr, gapMs) {
+  return normalizeScanCode(wedgePipeCommit(qr, gapMs));
 }
 
 test("sc-scan-code VERSION lockstep", () => {
@@ -72,6 +76,24 @@ test("legacy plus split SKU+LOT", () => {
 
 test("SKU internal dash preserved", () => {
   assert.equal(normalizeScanCode("T-L3720002"), "T-L3720002");
+});
+
+test("fast USB wedge keeps hyphens in real tester SKUs", () => {
+  assert.equal(wedgePipeCommit("T-EXT0029"), "T-EXT0029");
+  assert.equal(wedgePipeNormalize("T-EXT0029"), "T-EXT0029");
+  assert.equal(wedgePipeCommit("T-L3720002"), "T-L3720002");
+  assert.equal(wedgePipeNormalize("T-L3720002"), "T-L3720002");
+  assert.equal(wedgePipeCommit("TST-CREED-01"), "TST-CREED-01");
+  assert.equal(wedgePipeNormalize("TST-CREED-01"), "TST-CREED-01");
+});
+
+test("fast USB wedge dash-formatted MFG dates still strip to SKU", () => {
+  assert.equal(wedgePipeNormalize("RA152230|10-Jun-2026"), "RA152230");
+  assert.equal(wedgePipeNormalize("RA152230+ 10-Jun-2026"), "RA152230");
+  assert.equal(wedgePipeNormalize("RA152230-10-Jun-2026"), "RA152230");
+  assert.equal(wedgePipeNormalize("1110042+ 20-Nov-2025"), "1110042");
+  assert.equal(normalizeScanCode("RA152230-10-Jun-2026"), "RA152230");
+  assert.equal(normalizeScanCode("RA152230 10-Jun-2026"), "RA152230");
 });
 
 test("negative: retail barcodes and SKUs without MFG", () => {
