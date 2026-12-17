@@ -1722,22 +1722,23 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 <style id="page-size">@page{size:A5 portrait;margin:8mm}</style>
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261215a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261215a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261215a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261215a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261215a"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261215a"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261215a"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261215a"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261215a"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261215a"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261215a"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261215a"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261215a"></script>
+<!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
+<script type="module" src="lib/catalog-core.mjs?v=20261217a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261217a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261217a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261217a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261217a"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261217a"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261217a"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261217a"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261217a"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261217a"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261217a"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261217a"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261217a"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261217a"></script>
 <script>
-var APP_VER="20261215a";
+var APP_VER="20261217a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -2908,7 +2909,11 @@ function scOnDocKeydownWedge(e){
     }
     return;
   }
-  if(W&&W.isWedgeBarcodeCharKey&&W.isWedgeBarcodeCharKey(e.key)){
+  if(W&&W.scWedgeBurstHandleKey){
+    var hk=W.scWedgeBurstHandleKey(buf, e.key, now);
+    if(hk.action==="append"||hk.action==="ignore") return;
+    if(hk.action==="reset"){ scWedgeBufReset(); return; }
+  }else if(W&&W.isWedgeBarcodeCharKey&&W.isWedgeBarcodeCharKey(e.key)){
     if(W.scWedgeBurstPushChar) W.scWedgeBurstPushChar(buf, e.key, now);
     else if(W.scWedgeBurstPushDigit) W.scWedgeBurstPushDigit(buf, e.key, now);
     return;
@@ -3498,7 +3503,9 @@ $("q").addEventListener("keydown",function(e){
   }
   if(scCountWedgeScanReady()){
     var Wpush=window.ScScanWedge;
-    if(Wpush&&Wpush.isWedgeBarcodeCharKey&&Wpush.isWedgeBarcodeCharKey(e.key)&&e.key.length===1){
+    if(Wpush&&Wpush.scWedgeBurstHandleKey&&e.key.length===1){
+      Wpush.scWedgeBurstHandleKey(scWedgeBufEnsure(), e.key, Date.now());
+    }else if(Wpush&&Wpush.isWedgeBarcodeCharKey&&Wpush.isWedgeBarcodeCharKey(e.key)&&e.key.length===1){
       Wpush.scWedgeBurstPushChar(scWedgeBufEnsure(), e.key, Date.now());
     }
   }
@@ -11297,6 +11304,7 @@ function scFindSoh(sku, barcode){
   return null;
 }
 function scScanCode(text){
+  if(window.ScScanCode&&typeof ScScanCode.normalizeScanCode==="function") return ScScanCode.normalizeScanCode(text);
   var t=scStripTick(String(text||"").trim());
   var i=t.indexOf("+");
   if(i>=0) t=t.slice(0,i).trim();

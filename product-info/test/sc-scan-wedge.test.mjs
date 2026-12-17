@@ -34,10 +34,13 @@ import {
   scQtyCommitValidate,
   shouldRefocusScScanInput,
   shouldSelectQOnRefocus,
+  scWedgeBurstHandleKey,
+  scWedgeBurstCommitSuspicious,
+  SC_WEDGE_BURST_MAX_MS,
 } from "../lib/sc-scan-wedge.mjs";
 
 test("sc-scan-wedge VERSION lockstep", () => {
-  assert.equal(VERSION, "20261215a");
+  assert.equal(VERSION, "20261217a");
 });
 
 test("isWedgeDigitKey", () => {
@@ -322,6 +325,27 @@ test("shouldSelectQOnRefocus only when empty", () => {
   assert.equal(shouldSelectQOnRefocus(""), true);
   assert.equal(shouldSelectQOnRefocus("   "), true);
   assert.equal(shouldSelectQOnRefocus("123"), false);
+});
+
+test("scWedgeBurstHandleKey keeps burst through Prestige QR punctuation", () => {
+  var t = 3000;
+  var s = scWedgeBurstInitial();
+  "10000153+ 26/Jul/2023".split("").forEach(function (k, i) {
+    s = scWedgeBurstHandleKey(s, k, t + i * 8).state;
+  });
+  assert.equal(s.chars, "1000015326Jul2023");
+});
+
+test("scWedgeBurstCommitSuspicious blocks digit tail after burst noise", () => {
+  var s = scWedgeBurstInitial();
+  s.chars = "2026";
+  s.burstNoise = 2;
+  assert.equal(scWedgeBurstCommitSuspicious("2026", s), true);
+  assert.equal(scWedgeBurstCommitSuspicious("RA15223010Jun2026", s), false);
+});
+
+test("SC_WEDGE_BURST_MAX_MS fits ~22 keys at 25ms", () => {
+  assert.ok(SC_WEDGE_BURST_MAX_MS >= 550);
 });
 
 test("keepScanFocusPreferred respects coarse pointer", () => {

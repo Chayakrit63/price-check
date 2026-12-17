@@ -4,7 +4,7 @@
  */
 import { STOCK_COUNT_NO_BATCH_KEY } from "./sc-batch.mjs";
 
-export var VERSION = "20261215a";
+export var VERSION = "20261217a";
 
 /** Debounce window (ms) for batching stepper taps per SKU. */
 export var STOCK_COUNT_RECOUNT_DEBOUNCE_MS = 600;

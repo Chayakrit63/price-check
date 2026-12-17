@@ -1,7 +1,7 @@
 /**
  * USB keyboard-wedge scan helpers (pure). Bump VERSION with APP_VER.
  */
-export var VERSION = "20261215a";
+export var VERSION = "20261217a";
 
 /** Max ms between digit keys to treat as one wedge burst. */
 export var SC_WEDGE_BURST_GAP_MS = 80;
@@ -9,8 +9,8 @@ export var SC_WEDGE_BURST_GAP_MS = 80;
 /** Min digits in a document-level wedge burst before Enter commits. */
 export var SC_WEDGE_BURST_MIN_LEN = 4;
 
-/** Max ms from first digit to Enter for document-level wedge capture. */
-export var SC_WEDGE_BURST_MAX_MS = 500;
+/** Max ms from first key to Enter for document-level wedge capture (~22 QR chars @ 25ms/key). */
+export var SC_WEDGE_BURST_MAX_MS = 650;
 
 /** Ms after a lone batch-picker digit with no following key → human pick. */
 export var SC_BATCH_PICKER_HUMAN_GAP_MS = 140;
@@ -63,11 +63,87 @@ export function isWedgeBarcodeCharKey(key) {
   return /^[A-Za-z0-9-]$/.test(String(key || ""));
 }
 
+/** Separators in Prestige sticker QR — never append to burst text. */
+export function isWedgeAlwaysSeparatorCharKey(key) {
+  return /^[+\s|;,]$/.test(String(key || ""));
+}
+
+/** `/` only — swallow mid-burst for sticker dates; `-` stays in hyphenated SKUs. */
+export function isWedgeBurstSeparatorCharKey(key, state, nowMs) {
+  key = String(key || "");
+  if (isWedgeAlwaysSeparatorCharKey(key)) return true;
+  if (key !== "/") return false;
+  state = state || scWedgeBurstInitial();
+  var now = Number(nowMs) || 0;
+  return !!(state.chars && now - state.last <= SC_WEDGE_BURST_GAP_MS);
+}
+
+/**
+ * Document / #q wedge keydown: append SKU chars, swallow date separators, reset on stray keys.
+ * @returns {{state:object,action:"append"|"ignore"|"reset"|"none"}}
+ */
+function scWedgeBurstInGap(state, nowMs) {
+  state = state || scWedgeBurstInitial();
+  var now = Number(nowMs) || 0;
+  return !!(state.chars && now - state.last <= SC_WEDGE_BURST_GAP_MS);
+}
+
+export function scWedgeBurstHandleKey(state, key, nowMs) {
+  state = state || scWedgeBurstInitial();
+  key = String(key || "");
+  var now = Number(nowMs) || 0;
+  var inGap = scWedgeBurstInGap(state, now);
+
+  if (isWedgeAlwaysSeparatorCharKey(key)) {
+    if (state.chars && inGap) {
+      state.last = now;
+      return { state: state, action: "ignore" };
+    }
+    return { state: state, action: "none" };
+  }
+  if (key === "/" && state.chars && inGap) {
+    state.last = now;
+    return { state: state, action: "ignore" };
+  }
+  if (isWedgeBarcodeCharKey(key)) {
+    return { state: scWedgeBurstPushChar(state, key, now), action: "append" };
+  }
+  if (key.length === 1) {
+    if (state.chars && inGap) {
+      state.last = now;
+      state.burstNoise = (state.burstNoise || 0) + 1;
+      return { state: state, action: "ignore" };
+    }
+    return { state: scWedgeBurstReset(state), action: "reset" };
+  }
+  return { state: state, action: "none" };
+}
+
+/**
+ * Reject truncated tail commits after Thai-layout / noise mid-burst (e.g. lone "2026").
+ */
+export function scWedgeBurstCommitSuspicious(text, state) {
+  var t = String(text || "").trim();
+  state = state || scWedgeBurstInitial();
+  if (!t) return true;
+  if ((state.burstNoise || 0) > 0) {
+    if (/^\d{1,7}$/.test(t)) return true;
+    if (
+      !/(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i.test(t) &&
+      /20\d{2}$/.test(t) &&
+      t.length < 22
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * @returns {{chars:string,t0:number,last:number}}
  */
 export function scWedgeBurstInitial() {
-  return { chars: "", t0: 0, last: 0 };
+  return { chars: "", t0: 0, last: 0, burstNoise: 0 };
 }
 
 /**
@@ -126,6 +202,7 @@ export function scWedgeBurstReset(state) {
   state.chars = "";
   state.t0 = 0;
   state.last = 0;
+  state.burstNoise = 0;
   return state;
 }
 
@@ -141,7 +218,7 @@ export function scWedgeTerminatorCommit(state, key, nowMs) {
     return { commit: false, text: "", slowTab: false };
   }
   var text = scWedgeBurstCommitText(state, nowMs);
-  if (!text) {
+  if (!text || scWedgeBurstCommitSuspicious(text, state)) {
     return { commit: false, text: "", slowTab: key === "Tab" };
   }
   return { commit: true, text: text, slowTab: false };
@@ -486,6 +563,10 @@ var ScScanWedge = {
   isEditableFocused: isEditableFocused,
   isWedgeDigitKey: isWedgeDigitKey,
   isWedgeBarcodeCharKey: isWedgeBarcodeCharKey,
+  isWedgeAlwaysSeparatorCharKey: isWedgeAlwaysSeparatorCharKey,
+  isWedgeBurstSeparatorCharKey: isWedgeBurstSeparatorCharKey,
+  scWedgeBurstHandleKey: scWedgeBurstHandleKey,
+  scWedgeBurstCommitSuspicious: scWedgeBurstCommitSuspicious,
   scWedgeBurstInitial: scWedgeBurstInitial,
   scWedgeBurstPushDigit: scWedgeBurstPushDigit,
   scWedgeBurstPushChar: scWedgeBurstPushChar,
