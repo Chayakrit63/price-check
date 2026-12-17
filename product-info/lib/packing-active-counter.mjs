@@ -2,7 +2,7 @@
  * Packing tab: phone-level active counter (picker gate + Recent filter).
  * Pure helpers — no network / Supabase / camera. Bump VERSION with APP_VER.
  */
-export var VERSION = "20261217a";
+export var VERSION = "20261217b";
 
 /** localStorage key for the phone's chosen packing counter. */
 export var PK_ACTIVE_COUNTER_KEY = "productInfo.pk.activeCounter.v1";
@@ -174,6 +174,74 @@ export function activeCounterForNewForm(activeCounter) {
 }
 
 /**
+ * Whether a counter seed is open (not hidden/closed) and matches pickOpenPlaceSeed’s pick.
+ * @param {string} candidate
+ * @param {unknown} hiddenCounters
+ * @param {string[]} availableCounters
+ * @param {function(string, unknown, string[]): string} [pickOpenPlaceSeed]
+ * @returns {string} accepted counter or ""
+ */
+function acceptCounterCheckSeedCandidate(
+  candidate,
+  hiddenCounters,
+  availableCounters,
+  pickOpenPlaceSeed
+) {
+  var c = String(candidate == null ? "" : candidate).trim();
+  if (!c) return "";
+  if (typeof pickOpenPlaceSeed === "function") {
+    var picked = String(pickOpenPlaceSeed(c, hiddenCounters, availableCounters) || "").trim();
+    if (picked && picked.toLowerCase() === c.toLowerCase()) return picked;
+    return "";
+  }
+  return c;
+}
+
+/**
+ * Initial counter for Counter check opened from Packing Home.
+ * Priority: explicit active counter → filter counter → box from → first available.
+ * @param {{
+ *   activeCounter?: string|null,
+ *   filterCounter?: string|null,
+ *   boxFrom?: string|null,
+ *   hiddenCounters?: unknown,
+ *   availableCounters?: string[],
+ *   pickOpenPlaceSeed?: function(string, unknown, string[]): string
+ * }} opts
+ * @returns {string}
+ */
+export function resolveCounterCheckSeed(opts) {
+  opts = opts || {};
+  var hidden = opts.hiddenCounters;
+  var available = opts.availableCounters || [];
+  var pick = opts.pickOpenPlaceSeed;
+
+  var fromActive = acceptCounterCheckSeedCandidate(
+    activeCounterForNewForm(opts.activeCounter),
+    hidden,
+    available,
+    pick
+  );
+  if (fromActive) return fromActive;
+
+  var fromFilter = acceptCounterCheckSeedCandidate(
+    opts.filterCounter,
+    hidden,
+    available,
+    pick
+  );
+  if (fromFilter) return fromFilter;
+
+  var fromBox = acceptCounterCheckSeedCandidate(opts.boxFrom, hidden, available, pick);
+  if (fromBox) return fromBox;
+
+  if (typeof pick === "function") {
+    return String(pick("", hidden, available) || "").trim();
+  }
+  return available.length ? String(available[0]).trim() : "";
+}
+
+/**
  * Open (not Closed/Cancelled/Deleted) — same spirit as packingBoxIsOpenStatus.
  * @param {unknown} status
  * @returns {boolean}
@@ -324,6 +392,7 @@ if (typeof window !== "undefined") {
     shouldShowCounterPicker: shouldShowCounterPicker,
     activeCounterBarLabel: activeCounterBarLabel,
     activeCounterForNewForm: activeCounterForNewForm,
+    resolveCounterCheckSeed: resolveCounterCheckSeed,
     packingRecentIsOpenStatus: packingRecentIsOpenStatus,
     packingActiveCounterYmd: packingActiveCounterYmd,
     sortPackingRecentPriority: sortPackingRecentPriority,

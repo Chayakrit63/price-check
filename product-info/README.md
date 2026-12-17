@@ -4,7 +4,7 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261217a`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+Client version string: **`20261217b`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
 
 ## Camera scan (iOS)
 

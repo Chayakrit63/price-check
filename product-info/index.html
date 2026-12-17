@@ -1723,22 +1723,22 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261217a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261217a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261217a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261217a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261217a"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261217a"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261217a"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261217a"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261217a"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261217a"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261217a"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261217a"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261217a"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261217a"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261217b"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261217b"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261217b"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261217b"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261217b"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261217b"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261217b"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261217b"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261217b"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261217b"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261217b"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261217b"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261217b"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261217b"></script>
 <script>
-var APP_VER="20261217a";
+var APP_VER="20261217b";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -6372,7 +6372,13 @@ function pkCounterCheckShareText(counter, asOf, check, includedOpen, viewRows, f
   return lines.join("\n");
 }
 function pkOpenCounterCheck(seedCounter){
-  var seed=String(seedCounter||(curBox()&&curBox().from)||"").trim();
+  var seed=String(seedCounter||"").trim();
+  if(!seed){
+    seed=(curBox()&&curBox().from)||"";
+    if(!seed&&window.PackingActiveCounter&&PackingActiveCounter.activeCounterForNewForm)
+      seed=PackingActiveCounter.activeCounterForNewForm(pkSavedActiveCounter())||"";
+    seed=String(seed||"").trim();
+  }
   var state={
     counter:seed,
     issueCat:"leftover",
@@ -6703,6 +6709,7 @@ function pkOpenCounterCheck(seedCounter){
   }
   function run(forceFresh){
     var counter=String(state.counter||"").trim();
+    if($("sh-p")) $("sh-p").textContent=counter||"เลือกเคาน์เตอร์";
     if(!counter){state.err="เลือกเคาน์เตอร์ก่อน"; state.check=null; paintResult(); return;}
     state.loading=true; state.err=""; state.check=null; state.showPks={}; paintResult();
     var sohP;
@@ -12763,13 +12770,24 @@ function pkInit(){
   $("pk-new").onclick=function(){pkNewForm(false);};
   if($("pk-soh-open")) $("pk-soh-open").onclick=function(){pkShow("soh");};
   if($("pk-ctr-check-open")) $("pk-ctr-check-open").onclick=function(){
-    var from=curBox()&&curBox().from;
     var names=window.CatalogCore&&CatalogCore.counterNamesDeduped?CatalogCore.counterNamesDeduped(pkCounters||[]):counterNamesDedupedFallback(pkCounters||[]);
     var merge=window.CatalogCore&&CatalogCore.mergePinnedPlaceNames?CatalogCore.mergePinnedPlaceNames:function(p,r){return (p||[]).concat(r||[]);};
     var available=pkFilterClosedFrom(merge(pkEffectivePinned(), names));
-    var seed=window.CatalogCore&&CatalogCore.pickOpenPlaceSeed
-      ?CatalogCore.pickOpenPlaceSeed(from, pkEffectiveHidden(), available)
-      :(from&&!pkIsClosedFrom(from)?String(from).trim():(available[0]||""));
+    var seed=window.PackingActiveCounter&&PackingActiveCounter.resolveCounterCheckSeed
+      ?PackingActiveCounter.resolveCounterCheckSeed({
+        activeCounter:pkSavedActiveCounter(),
+        filterCounter:PK_FILTERS&&PK_FILTERS.counter,
+        boxFrom:curBox()&&curBox().from,
+        hiddenCounters:pkEffectiveHidden(),
+        availableCounters:available,
+        pickOpenPlaceSeed:window.CatalogCore&&CatalogCore.pickOpenPlaceSeed
+      })
+      :(function(){
+        var from=curBox()&&curBox().from;
+        return window.CatalogCore&&CatalogCore.pickOpenPlaceSeed
+          ?CatalogCore.pickOpenPlaceSeed(from, pkEffectiveHidden(), available)
+          :(from&&!pkIsClosedFrom(from)?String(from).trim():(available[0]||""));
+      })();
     pkOpenCounterCheck(seed);
   };
   if($("soh-back")) $("soh-back").onclick=function(){pkShow("home");};

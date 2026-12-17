@@ -2,7 +2,7 @@
  * Stock Count batch-level helpers (SOH import, picker, reconcile, CSV).
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261217a";
+export var VERSION = "20261217b";
 
 /** localStorage suffix: productInfo.scBatchCheck.{sessionNo} */
 export var STOCK_COUNT_BATCH_CHECK_STORAGE_PREFIX = "productInfo.scBatchCheck.";
