@@ -1,7 +1,7 @@
 /**
  * USB keyboard-wedge scan helpers (pure). Bump VERSION with APP_VER.
  */
-export var VERSION = "20261215a";
+export var VERSION = "20261217a";
 
 /** Max ms between digit keys to treat as one wedge burst. */
 export var SC_WEDGE_BURST_GAP_MS = 80;
@@ -61,6 +61,48 @@ export function isWedgeDigitKey(key) {
 /** Barcode / SKU characters allowed in document-level wedge bursts. */
 export function isWedgeBarcodeCharKey(key) {
   return /^[A-Za-z0-9-]$/.test(String(key || ""));
+}
+
+/** Separators in Prestige sticker QR — never append to burst text. */
+export function isWedgeAlwaysSeparatorCharKey(key) {
+  return /^[+\s|;,]$/.test(String(key || ""));
+}
+
+/**
+ * `/` and `-` only act as burst separators during a fast wedge run (MFG date in QR).
+ * Slow human `-` in SKUs still appends via isWedgeBarcodeCharKey.
+ */
+export function isWedgeBurstSeparatorCharKey(key, state, nowMs) {
+  key = String(key || "");
+  if (isWedgeAlwaysSeparatorCharKey(key)) return true;
+  if (key !== "/" && key !== "-") return false;
+  state = state || scWedgeBurstInitial();
+  var now = Number(nowMs) || 0;
+  return !!(state.chars && now - state.last <= SC_WEDGE_BURST_GAP_MS);
+}
+
+/**
+ * Document / #q wedge keydown: append SKU chars, swallow date separators, reset on stray keys.
+ * @returns {{state:object,action:"append"|"ignore"|"reset"|"none"}}
+ */
+export function scWedgeBurstHandleKey(state, key, nowMs) {
+  state = state || scWedgeBurstInitial();
+  key = String(key || "");
+  var now = Number(nowMs) || 0;
+  if (isWedgeBarcodeCharKey(key)) {
+    return { state: scWedgeBurstPushChar(state, key, now), action: "append" };
+  }
+  if (isWedgeBurstSeparatorCharKey(key, state, now)) {
+    if (state.chars && now - state.last <= SC_WEDGE_BURST_GAP_MS) {
+      state.last = now;
+      return { state: state, action: "ignore" };
+    }
+    return { state: state, action: "none" };
+  }
+  if (key.length === 1) {
+    return { state: scWedgeBurstReset(state), action: "reset" };
+  }
+  return { state: state, action: "none" };
 }
 
 /**
@@ -486,6 +528,9 @@ var ScScanWedge = {
   isEditableFocused: isEditableFocused,
   isWedgeDigitKey: isWedgeDigitKey,
   isWedgeBarcodeCharKey: isWedgeBarcodeCharKey,
+  isWedgeAlwaysSeparatorCharKey: isWedgeAlwaysSeparatorCharKey,
+  isWedgeBurstSeparatorCharKey: isWedgeBurstSeparatorCharKey,
+  scWedgeBurstHandleKey: scWedgeBurstHandleKey,
   scWedgeBurstInitial: scWedgeBurstInitial,
   scWedgeBurstPushDigit: scWedgeBurstPushDigit,
   scWedgeBurstPushChar: scWedgeBurstPushChar,

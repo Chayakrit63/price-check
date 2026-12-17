@@ -34,10 +34,11 @@ import {
   scQtyCommitValidate,
   shouldRefocusScScanInput,
   shouldSelectQOnRefocus,
+  scWedgeBurstHandleKey,
 } from "../lib/sc-scan-wedge.mjs";
 
 test("sc-scan-wedge VERSION lockstep", () => {
-  assert.equal(VERSION, "20261215a");
+  assert.equal(VERSION, "20261217a");
 });
 
 test("isWedgeDigitKey", () => {
@@ -322,6 +323,15 @@ test("shouldSelectQOnRefocus only when empty", () => {
   assert.equal(shouldSelectQOnRefocus(""), true);
   assert.equal(shouldSelectQOnRefocus("   "), true);
   assert.equal(shouldSelectQOnRefocus("123"), false);
+});
+
+test("scWedgeBurstHandleKey keeps burst through Prestige QR punctuation", () => {
+  var t = 3000;
+  var s = scWedgeBurstInitial();
+  "10000153+ 26/Jul/2023".split("").forEach(function (k, i) {
+    s = scWedgeBurstHandleKey(s, k, t + i * 8).state;
+  });
+  assert.equal(s.chars, "1000015326Jul2023");
 });
 
 test("keepScanFocusPreferred respects coarse pointer", () => {
