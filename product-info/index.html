@@ -282,6 +282,8 @@ table.sc-over-br tbody tr:active{background:#f8efe3}
 .sc-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
 .sc-chips button{border:1px solid var(--border);background:#fff;border-radius:14px;padding:5px 10px;font:400 12px Prompt;color:#5c4638;cursor:pointer}
 .sc-chips button.on{background:var(--soft);border-color:#c9a36a;color:var(--primary);font-weight:500}
+.sc-chips-pair{display:inline-flex;flex-wrap:nowrap;gap:6px;flex:0 0 auto;max-width:100%}
+.sc-chips-pair button{flex:0 0 auto}
 .sc-stage{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:0 0 10px}
 .sc-stage .nm{font-weight:500}
 .sc-stage .sc-soh{display:block;margin-top:6px;font:600 12.5px Prompt}
@@ -12499,6 +12501,24 @@ function scRecRfiltShowsStatusTag(rfilt){
   if(window.CatalogCore&&CatalogCore.stockCountReconcileRfiltShowsStatusTag) return CatalogCore.stockCountReconcileRfiltShowsStatusTag(rfilt);
   return rfilt==="__short_nc"||rfilt==="__variance";
 }
+function scRecRfiltChipHtml(chip, pool, activeRfilt){
+  var cnt=chip.showCount?pool.filter(function(r){ return scRecRowMatchesRfilt(r, chip.f); }).length:0;
+  var lbl=window.CatalogCore&&CatalogCore.stockCountReconcileRfiltChipLabel?CatalogCore.stockCountReconcileRfiltChipLabel(chip, cnt):(chip.showCount?chip.label+" "+cnt:chip.label);
+  return '<button type="button" data-f="'+esc(chip.f)+'"'+(activeRfilt===chip.f?' class="on"':"")+">"+esc(lbl)+"</button>";
+}
+function scRecRfiltChipsHtml(chips, pool, activeRfilt){
+  var out="", i;
+  for(i=0;i<chips.length;i++){
+    var chip=chips[i];
+    if(chip.f==="Short"&&chips[i+1]&&chips[i+1].f==="Not counted"){
+      out+='<span class="sc-chips-pair">'+scRecRfiltChipHtml(chip, pool, activeRfilt)+scRecRfiltChipHtml(chips[i+1], pool, activeRfilt)+"</span>";
+      i++;
+      continue;
+    }
+    out+=scRecRfiltChipHtml(chip, pool, activeRfilt);
+  }
+  return out;
+}
 function scRenderRec(){
   SC.rfilt=SC.rfilt||"All";
   scRecountRenderBar();
@@ -12512,11 +12532,7 @@ function scRenderRec(){
   if($("sc-zero")) $("sc-zero").checked=!SC.hideZero;
   var recQ=$("q")?$("q").value.trim():"";
   var pool=all.filter(scZeroOk).filter(function(r){ return scReconcileRowMatchesQ(r, recQ); });
-  $("sc-rfilt").innerHTML=chips.map(function(chip){
-    var cnt=chip.showCount?pool.filter(function(r){ return scRecRowMatchesRfilt(r, chip.f); }).length:0;
-    var lbl=window.CatalogCore&&CatalogCore.stockCountReconcileRfiltChipLabel?CatalogCore.stockCountReconcileRfiltChipLabel(chip, cnt):(chip.showCount?chip.label+" "+cnt:chip.label);
-    return '<button type="button" data-f="'+esc(chip.f)+'"'+(SC.rfilt===chip.f?' class="on"':"")+">"+esc(lbl)+"</button>";
-  }).join("");
+  $("sc-rfilt").innerHTML=scRecRfiltChipsHtml(chips, pool, SC.rfilt);
   var rows=pool.filter(function(r){ return scRecRowMatchesRfilt(r, SC.rfilt); });
   var showRecStatusTag=scRecRfiltShowsStatusTag(SC.rfilt);
   rows.sort(scRecRowCompare);

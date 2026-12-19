@@ -110,6 +110,7 @@ test("status tag CSS slugs", () => {
 test("index.html scRenderRec uses CatalogCore rfilt chips (not Object.keys)", () => {
   assert.match(HTML, /stockCountReconcileRfiltChips/);
   assert.match(HTML, /scRecRowMatchesRfilt/);
-  assert.match(HTML, /data-f="'\+esc\(chip\.f\)/);
+  assert.match(HTML, /scRecRfiltChipsHtml/);
+  assert.match(HTML, /sc-chips-pair/);
   assert.doesNotMatch(HTML, /Object\.keys\(filt\)\.map\(function\(k\)/);
 });
