@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261217b";
+export var VERSION = "20261219a";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -246,6 +246,79 @@ export function stockCountRecCompare(a, b) {
   var cDesc = fullA.localeCompare(fullB, "en", STOCK_COUNT_REC_LOCALE_OPTS);
   if (cDesc !== 0) return cDesc;
   return String(a.sku || "").localeCompare(String(b.sku || ""), "en", STOCK_COUNT_REC_LOCALE_OPTS);
+}
+
+/** Reconcile chip filter ids (not reconcile status strings). */
+export var STOCK_COUNT_RECONCILE_RFILT_SHORT_NC = "__short_nc";
+export var STOCK_COUNT_RECONCILE_RFILT_VARIANCE = "__variance";
+
+/**
+ * Ordered reconcile status chips (กระทบยอด #sc-rfilt).
+ * @returns {Array<{f:string,label:string,showCount:boolean}>}
+ */
+export function stockCountReconcileRfiltChips() {
+  return [
+    { f: "All", label: "All", showCount: false },
+    { f: STOCK_COUNT_RECONCILE_RFILT_SHORT_NC, label: "ขาดทั้งหมด", showCount: true },
+    { f: STOCK_COUNT_RECONCILE_RFILT_VARIANCE, label: "มีผลต่าง", showCount: true },
+    { f: "Short", label: "Short", showCount: false },
+    { f: "Not counted", label: "Not counted", showCount: false },
+    { f: "Over", label: "Over", showCount: false },
+    { f: "Match", label: "Match", showCount: false },
+    { f: "Not in POS", label: "Not in POS", showCount: false },
+  ];
+}
+
+/**
+ * Whether a reconcile row passes the active status chip filter.
+ * Unknown rfilt → pass all (same as All).
+ * @param {{status?:string}} row
+ * @param {string} [rfilt]
+ */
+export function stockCountReconcileRowMatchesRfilt(row, rfilt) {
+  row = row || {};
+  var st = row.status;
+  rfilt = rfilt || "All";
+  if (rfilt === "All") return true;
+  if (rfilt === STOCK_COUNT_RECONCILE_RFILT_SHORT_NC) return st === "Short" || st === "Not counted";
+  if (rfilt === STOCK_COUNT_RECONCILE_RFILT_VARIANCE) {
+    return st === "Short" || st === "Over" || st === "Not counted" || st === "Not in POS";
+  }
+  if (rfilt === "Short") return st === "Short";
+  if (rfilt === "Over") return st === "Over";
+  if (rfilt === "Match") return st === "Match";
+  if (rfilt === "Not in POS") return st === "Not in POS";
+  if (rfilt === "Not counted") return st === "Not counted";
+  return true;
+}
+
+/** Show per-row status tag when a combined variance chip is active. */
+export function stockCountReconcileRfiltShowsStatusTag(rfilt) {
+  return (
+    rfilt === STOCK_COUNT_RECONCILE_RFILT_SHORT_NC || rfilt === STOCK_COUNT_RECONCILE_RFILT_VARIANCE
+  );
+}
+
+/**
+ * Chip button label; combined chips append a row count.
+ * @param {{label:string,showCount:boolean}} chip
+ * @param {number} [count]
+ */
+export function stockCountReconcileRfiltChipLabel(chip, count) {
+  chip = chip || { label: "", showCount: false };
+  if (!chip.showCount) return chip.label;
+  var n = Number(count);
+  if (!isFinite(n) || n < 0) n = 0;
+  return chip.label + " " + n;
+}
+
+/** CSS slug for reconcile row status tag. */
+export function stockCountReconcileStatusTagClass(status) {
+  if (status === "Short") return "short";
+  if (status === "Not counted") return "not-counted";
+  if (status === "Over") return "over";
+  if (status === "Not in POS") return "not-in-pos";
+  return "other";
 }
 
 /**
@@ -6853,6 +6926,13 @@ if (typeof window !== "undefined") {
     stockCountReconcileRowMatchesQuery: stockCountReconcileRowMatchesQuery,
     stockCountRecDescSortKey: stockCountRecDescSortKey,
     stockCountRecCompare: stockCountRecCompare,
+    STOCK_COUNT_RECONCILE_RFILT_SHORT_NC: STOCK_COUNT_RECONCILE_RFILT_SHORT_NC,
+    STOCK_COUNT_RECONCILE_RFILT_VARIANCE: STOCK_COUNT_RECONCILE_RFILT_VARIANCE,
+    stockCountReconcileRfiltChips: stockCountReconcileRfiltChips,
+    stockCountReconcileRowMatchesRfilt: stockCountReconcileRowMatchesRfilt,
+    stockCountReconcileRfiltShowsStatusTag: stockCountReconcileRfiltShowsStatusTag,
+    stockCountReconcileRfiltChipLabel: stockCountReconcileRfiltChipLabel,
+    stockCountReconcileStatusTagClass: stockCountReconcileStatusTagClass,
     itemTypeBucket: itemTypeBucket,
     rowTypeBucket: rowTypeBucket,
     lookupMasterForSohRow: lookupMasterForSohRow,

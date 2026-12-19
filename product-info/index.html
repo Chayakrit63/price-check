@@ -325,6 +325,12 @@ html[data-theme="dark"] .sc-scan-hint.on{color:#5ec4c4}
 }
 .sc-rec td.diff.neg{color:#b42318;font-weight:700}
 .sc-rec td.diff.pos{color:#1b7f3a;font-weight:700}
+.sc-rec-stag{display:inline-block;margin-left:4px;font-size:10px;border-radius:8px;padding:0 5px;font-weight:500;vertical-align:middle;line-height:1.35}
+.sc-rec-stag.short{background:#fde8e8;color:#b42318}
+.sc-rec-stag.not-counted{background:#fef0e0;color:#b54708}
+.sc-rec-stag.over{background:#e5f5ec;color:#1b7f3a}
+.sc-rec-stag.not-in-pos{background:#ede8f5;color:#5925a6}
+.sc-rec-stag.other{background:var(--soft);color:var(--muted)}
 .sc-rec-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
 .sc-recount-toggle{border:1px solid var(--border);background:#fff;border-radius:16px;padding:6px 12px;font:500 12.5px Prompt;color:#5c4638;cursor:pointer}
 .sc-recount-toggle.on{background:#0d6e6e;color:#fff;border-color:#0d6e6e}
@@ -343,6 +349,11 @@ html[data-theme="dark"] .sc-scan-hint.on{color:#5ec4c4}
 html[data-theme="dark"] .sc-recount-toggle{background:var(--surface);color:#e8d8c8;border-color:var(--border)}
 html[data-theme="dark"] .sc-recount-toggle.on{background:#0d6e6e;color:#fff}
 html[data-theme="dark"] .sc-rec-stepper button{background:#2a221c;border-color:var(--border);color:#f0d8b8}
+html[data-theme="dark"] .sc-rec-stag.short{background:#3d2424;color:#f5a8a8}
+html[data-theme="dark"] .sc-rec-stag.not-counted{background:#3d3020;color:#f0c078}
+html[data-theme="dark"] .sc-rec-stag.over{background:#1e3328;color:#7ddea0}
+html[data-theme="dark"] .sc-rec-stag.not-in-pos{background:#2e2838;color:#c9b8f0}
+html[data-theme="dark"] .sc-rec-stag.other{background:#3d342f;color:#c4b4a4}
 .sc-unsync{font-size:12px;color:#9a5b00}
 .sc-form .row{margin:0 18px 10px}
 .sc-empty{color:var(--muted);font-size:13.5px;padding:16px 0}
@@ -1723,22 +1734,22 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261217b"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261217b"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261217b"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261217b"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261217b"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261217b"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261217b"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261217b"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261217b"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261217b"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261217b"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261217b"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261217b"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261217b"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261219a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261219a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261219a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261219a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261219a"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261219a"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261219a"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261219a"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261219a"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261219a"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261219a"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261219a"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261219a"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261219a"></script>
 <script>
-var APP_VER="20261217b";
+var APP_VER="20261219a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -12471,16 +12482,43 @@ function scReconcile(allRows){
   });
   return rows;
 }
+function scRecRowMatchesRfilt(r, rfilt){
+  if(window.CatalogCore&&CatalogCore.stockCountReconcileRowMatchesRfilt) return CatalogCore.stockCountReconcileRowMatchesRfilt(r, rfilt);
+  rfilt=rfilt||"All";
+  if(rfilt==="All") return true;
+  if(rfilt==="__short_nc") return r.status==="Short"||r.status==="Not counted";
+  if(rfilt==="__variance") return r.status!=="Match";
+  if(rfilt==="Short") return r.status==="Short";
+  if(rfilt==="Over") return r.status==="Over";
+  if(rfilt==="Match") return r.status==="Match";
+  if(rfilt==="Not in POS") return r.status==="Not in POS";
+  if(rfilt==="Not counted") return r.status==="Not counted";
+  return true;
+}
+function scRecRfiltShowsStatusTag(rfilt){
+  if(window.CatalogCore&&CatalogCore.stockCountReconcileRfiltShowsStatusTag) return CatalogCore.stockCountReconcileRfiltShowsStatusTag(rfilt);
+  return rfilt==="__short_nc"||rfilt==="__variance";
+}
 function scRenderRec(){
   SC.rfilt=SC.rfilt||"All";
   scRecountRenderBar();
   scRenderFilt();
   var all=scReconcile();
-  var filt={All:function(){return true;},Short:function(r){return r.status==="Short";},Over:function(r){return r.status==="Over";},Match:function(r){return r.status==="Match";},"Not in POS":function(r){return r.status==="Not in POS";},"Not counted":function(r){return r.status==="Not counted";}};
-  $("sc-rfilt").innerHTML=Object.keys(filt).map(function(k){return '<button type="button" data-f="'+k+'"'+(SC.rfilt===k?' class="on"':"")+">"+k+"</button>";}).join("");
+  var chips=window.CatalogCore&&CatalogCore.stockCountReconcileRfiltChips?CatalogCore.stockCountReconcileRfiltChips():[
+    {f:"All",label:"All",showCount:false},{f:"__short_nc",label:"ขาดทั้งหมด",showCount:true},{f:"__variance",label:"มีผลต่าง",showCount:true},
+    {f:"Short",label:"Short",showCount:false},{f:"Not counted",label:"Not counted",showCount:false},{f:"Over",label:"Over",showCount:false},
+    {f:"Match",label:"Match",showCount:false},{f:"Not in POS",label:"Not in POS",showCount:false}
+  ];
   if($("sc-zero")) $("sc-zero").checked=!SC.hideZero;
   var recQ=$("q")?$("q").value.trim():"";
-  var rows=all.filter(filt[SC.rfilt]||filt.All).filter(scZeroOk).filter(function(r){ return scReconcileRowMatchesQ(r, recQ); });
+  var pool=all.filter(scZeroOk).filter(function(r){ return scReconcileRowMatchesQ(r, recQ); });
+  $("sc-rfilt").innerHTML=chips.map(function(chip){
+    var cnt=chip.showCount?pool.filter(function(r){ return scRecRowMatchesRfilt(r, chip.f); }).length:0;
+    var lbl=window.CatalogCore&&CatalogCore.stockCountReconcileRfiltChipLabel?CatalogCore.stockCountReconcileRfiltChipLabel(chip, cnt):(chip.showCount?chip.label+" "+cnt:chip.label);
+    return '<button type="button" data-f="'+esc(chip.f)+'"'+(SC.rfilt===chip.f?' class="on"':"")+">"+esc(lbl)+"</button>";
+  }).join("");
+  var rows=pool.filter(function(r){ return scRecRowMatchesRfilt(r, SC.rfilt); });
+  var showRecStatusTag=scRecRfiltShowsStatusTag(SC.rfilt);
   rows.sort(scRecRowCompare);
   var short=all.filter(function(r){return r.status==="Short";}).reduce(function(n,r){return n+r.diff;},0);
   var over=all.filter(function(r){return r.status==="Over";}).reduce(function(n,r){return n+r.diff;},0);
@@ -12504,7 +12542,12 @@ function scRenderRec(){
     var bcHtml=scRecBarcodeHtml(bcView);
     var batchLbl=scUseBatch()?(r.batch?scBatchBadge(r.batch):' <span class="sc-batch-badge">(no batch)</span>'):"";
     var batchTd=scUseBatch()?("<td class=\"c sc-rec-batch\">"+batchLbl+"</td>"):"";
-    return "<tr data-rec-key=\""+key+"\" data-rec-sku=\""+esc(r.sku)+"\" data-rec-barcode=\""+esc(r.barcode)+"\" data-rec-scanned=\""+esc(r.scanned||"")+"\" data-rec-flag=\""+esc(r.flag||"")+"\" data-rec-desc=\""+esc(r.desc)+"\" data-rec-pos=\""+r.pos+"\" data-rec-counted=\""+r.counted+"\" data-rec-group=\""+esc(r.group||"")+"\" data-rec-batch=\""+esc(r.batch==null?"":String(r.batch||""))+"\"><td class=\"c\">"+esc(codeDisp)+(r.flag?' <span class="sc-flag">'+esc(r.flag)+"</span>":"")+' <span class="sc-gchip">'+esc(bucket)+"</span>"+'<div class="sc-rec-bc-mob">'+bcHtml+"</div></td>"+batchTd+"<td class=\"c sc-rec-bc-desk\">"+bcHtml+"</td><td class=\"sc-rec-desc\">"+esc(r.desc)+"</td><td>"+r.pos+"</td><td>"+countCell+"</td><td class=\"diff "+cls+"\">"+d+"</td></tr>";
+    var stag="";
+    if(showRecStatusTag){
+      var stagCls=window.CatalogCore&&CatalogCore.stockCountReconcileStatusTagClass?CatalogCore.stockCountReconcileStatusTagClass(r.status):"other";
+      stag=' <span class="sc-rec-stag '+esc(stagCls)+'">'+esc(r.status||"")+"</span>";
+    }
+    return "<tr data-rec-key=\""+key+"\" data-rec-sku=\""+esc(r.sku)+"\" data-rec-barcode=\""+esc(r.barcode)+"\" data-rec-scanned=\""+esc(r.scanned||"")+"\" data-rec-flag=\""+esc(r.flag||"")+"\" data-rec-desc=\""+esc(r.desc)+"\" data-rec-pos=\""+r.pos+"\" data-rec-counted=\""+r.counted+"\" data-rec-group=\""+esc(r.group||"")+"\" data-rec-batch=\""+esc(r.batch==null?"":String(r.batch||""))+"\"><td class=\"c\">"+esc(codeDisp)+(r.flag?' <span class="sc-flag">'+esc(r.flag)+"</span>":"")+' <span class="sc-gchip">'+esc(bucket)+"</span>"+stag+'<div class="sc-rec-bc-mob">'+bcHtml+"</div></td>"+batchTd+"<td class=\"c sc-rec-bc-desk\">"+bcHtml+"</td><td class=\"sc-rec-desc\">"+esc(r.desc)+"</td><td>"+r.pos+"</td><td>"+countCell+"</td><td class=\"diff "+cls+"\">"+d+"</td></tr>";
   }).join("");
   var recCols=scUseBatch()?7:6;
   if(rows.length>lim) body+='<tr><td colspan="'+recCols+'"><button type="button" class="sc-more" id="sc-rec-more">แสดงเพิ่ม · Show more ('+(rows.length-lim)+')</button></td></tr>';
