@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261219a";
+export var VERSION = "20261220a";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -319,6 +319,106 @@ export function stockCountReconcileStatusTagClass(status) {
   if (status === "Over") return "over";
   if (status === "Not in POS") return "not-in-pos";
   return "other";
+}
+
+/**
+ * Reconcile KPI summary across a list of reconcile rows.
+ * Includes "Not counted" in shortTotal and "Not in POS" in overTotal.
+ * @param {Array<{pos?:number,counted?:number,diff?:number,status?:string}>} rows
+ */
+export function stockCountReconcileSummary(rows) {
+  var list = Array.isArray(rows) ? rows : [];
+  var out = {
+    rowCount: list.length,
+    pos: 0,
+    counted: 0,
+    shortTotal: 0,
+    shortCounted: 0,
+    notCounted: 0,
+    overTotal: 0,
+    overCounted: 0,
+    notInPos: 0,
+  };
+  for (var i = 0; i < list.length; i++) {
+    var r = list[i] || {};
+    var p = Number(r.pos) || 0;
+    var c = Number(r.counted) || 0;
+    var d = Number(r.diff);
+    if (!isFinite(d)) d = c - p;
+    out.pos += p;
+    out.counted += c;
+    if (d < 0) {
+      out.shortTotal += d;
+      if (r.status === "Not counted") out.notCounted += d;
+      else out.shortCounted += d;
+    } else if (d > 0) {
+      out.overTotal += d;
+      if (r.status === "Not in POS") out.notInPos += d;
+      else out.overCounted += d;
+    }
+  }
+  return out;
+}
+
+/**
+ * Active Stock Count filter chips for compact filter bar & Count tab warning.
+ * @param {string} [cat]
+ * @param {string[]} [brands]
+ * @param {boolean} [hideZero]
+ * @returns {Array<{kind:"cat"|"brand"|"zero",value:string,label:string}>}
+ */
+export function stockCountActiveFilterChips(cat, brands, hideZero) {
+  var out = [];
+  var c = String(cat || "ALL").trim().toUpperCase();
+  if (c && c !== "ALL") {
+    var map = { STOCK: "Stock", TESTER: "Tester", GWPS: "GWPs", OTH: "OTH" };
+    out.push({ kind: "cat", value: c, label: map[c] || String(cat) });
+  }
+  var bl = Array.isArray(brands) ? brands : [];
+  for (var i = 0; i < bl.length; i++) {
+    var b = String(bl[i] || "").trim();
+    if (b) out.push({ kind: "brand", value: b, label: b });
+  }
+  if (hideZero === false) {
+    out.push({ kind: "zero", value: "0", label: "รวม POS = 0" });
+  }
+  return out;
+}
+
+/**
+ * Ordered brand groups for Stock Count Overview table.
+ * Appends an unbranded bucket when any row lacks a brand so totals reconcile 100%.
+ * @param {Array<{brand?:string}>} useRows
+ * @param {string[]} [knownBrands]
+ * @returns {Array<{key:string,label:string,isUnbranded:boolean}>}
+ */
+export function stockCountOverviewBrandGroups(useRows, knownBrands) {
+  var rows = Array.isArray(useRows) ? useRows : [];
+  var known = Array.isArray(knownBrands) ? knownBrands : [];
+  var seen = Object.create(null);
+  var out = [];
+  for (var i = 0; i < known.length; i++) {
+    var kb = String(known[i] || "").trim();
+    if (kb && !seen[kb]) {
+      seen[kb] = 1;
+      out.push({ key: kb, label: kb, isUnbranded: false });
+    }
+  }
+  var hasUnbranded = false;
+  for (var j = 0; j < rows.length; j++) {
+    var r = rows[j] || {};
+    var rb = String(r.brand || "").trim();
+    if (!rb) {
+      hasUnbranded = true;
+    } else if (!seen[rb]) {
+      seen[rb] = 1;
+      out.push({ key: rb, label: rb, isUnbranded: false });
+    }
+  }
+  if (hasUnbranded) {
+    out.push({ key: "__UNBRANDED__", label: "ไม่ระบุแบรนด์", isUnbranded: true });
+  }
+  return out;
 }
 
 /**
@@ -6933,6 +7033,9 @@ if (typeof window !== "undefined") {
     stockCountReconcileRfiltShowsStatusTag: stockCountReconcileRfiltShowsStatusTag,
     stockCountReconcileRfiltChipLabel: stockCountReconcileRfiltChipLabel,
     stockCountReconcileStatusTagClass: stockCountReconcileStatusTagClass,
+    stockCountReconcileSummary: stockCountReconcileSummary,
+    stockCountActiveFilterChips: stockCountActiveFilterChips,
+    stockCountOverviewBrandGroups: stockCountOverviewBrandGroups,
     itemTypeBucket: itemTypeBucket,
     rowTypeBucket: rowTypeBucket,
     lookupMasterForSohRow: lookupMasterForSohRow,

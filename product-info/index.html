@@ -73,7 +73,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .top .t{font-family:"Bodoni Moda",serif;font-size:22px;letter-spacing:3px;font-weight:600;color:var(--header-text)}
 .cam{margin:22px;height:330px;border-radius:20px;background:linear-gradient(160deg,#3b2f2c,#16100e);position:relative;overflow:hidden;transition:height .2s ease}
 #scan.typing .cam{height:132px}
-#scan.typing .cam-msg{padding:22px}
+#scan.typing .cam-msg{padding:48px 18px 14px}
 #scan.typing .photo-hint,#scan.typing .live-link,#scan.typing .photo-err{display:none!important}
 #reader{position:absolute;inset:0;width:100%!important;height:100%!important}
 #reader video{width:100%!important;height:100%!important;object-fit:cover;border-radius:0}
@@ -84,7 +84,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .cam.live .box,.cam.live .line,.cam.live .hint{visibility:visible}
 .cam.live .line{animation:laser 2.2s ease-in-out infinite}
 .camctl{position:absolute;right:12px;top:12px;z-index:5;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 16px)}
-.cam-tog{background:rgba(42,26,23,.75);color:var(--soft);border:1px solid var(--border);border-radius:22px;padding:8px 10px;font:500 12px Prompt;cursor:pointer;line-height:1.2;white-space:nowrap}
+.cam-tog{background:rgba(42,26,23,.75);color:var(--soft);border:1px solid var(--border);border-radius:22px;padding:8px 12px;min-height:38px;font:500 12px Prompt;cursor:pointer;line-height:1.2;white-space:nowrap}
 .cam-tog.off{background:var(--primary);border-color:#c9a06a;color:#fff}
 .torch{display:none;background:rgba(42,26,23,.55);color:var(--soft);border:1px solid var(--border);border-radius:22px;padding:8px 11px;font-size:16px;cursor:pointer;line-height:1}
 .cam.live .torch.show{display:block}
@@ -98,7 +98,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .under-cam .live-link{color:var(--primary);text-decoration:none}
 @keyframes laser{0%,100%{top:102px;opacity:.8}50%{top:226px;opacity:1}}
 .hint{position:absolute;bottom:18px;width:100%;text-align:center;color:var(--soft);font-size:13px;font-weight:300;z-index:2;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.45);visibility:hidden}
-.cam-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px 22px;color:var(--soft);z-index:4;background:linear-gradient(160deg,#3b2f2c,#16100e)}
+.cam-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:54px 20px 22px;color:var(--soft);z-index:4;background:linear-gradient(160deg,#3b2f2c,#16100e)}
 .cam-msg.hidden{display:none}
 .cam-msg h3{font-family:"Bodoni Moda",serif;font-size:20px;margin:0 0 8px;font-weight:600}
 .cam-msg p{font-weight:300;font-size:13.5px;margin:0;line-height:1.55;color:var(--soft)}
@@ -210,47 +210,114 @@ body.mode-count .or,body.mode-count .foot{display:none}
 .sc-root{margin:0 0 20px}
 .sc-bar{margin:12px 18px 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .sc-bar .no{font-weight:700;color:var(--primary);font-size:16px}
-.sc-bar .meta{flex:1;min-width:0;font-size:12.5px;color:var(--muted)}
-.sc-sub{display:flex;gap:6px;margin:10px 18px 0;overflow:auto;padding-bottom:2px}
-.sc-sub button{flex:none;border:1px solid var(--border);background:var(--surface);color:#5c4638;border-radius:16px;padding:6px 12px;font:400 12.5px Prompt;cursor:pointer}
-.sc-sub button.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+.sc-bar .meta{flex:1;min-width:0;font-size:12.5px;color:var(--muted);border-top:0;padding-top:0;margin-top:0}
+.sc-sub-wrap{position:relative;margin:10px 18px 0}
+.sc-sub-wrap::after{content:"";position:absolute;top:0;right:0;bottom:2px;width:28px;pointer-events:none;background:linear-gradient(90deg,rgba(250,244,234,0),var(--bg))}
+.sc-sub{display:flex;gap:6px;margin:0;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:0 24px 2px 0}
+.sc-sub::-webkit-scrollbar{display:none}
+.sc-sub button{flex:none;border:1px solid var(--border);background:var(--surface);color:#5c4638;border-radius:999px;padding:8px 14px;min-height:40px;font:400 13px Prompt;cursor:pointer;white-space:nowrap}
+.sc-sub button.on{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:500}
 .sc-filt{margin:8px 18px 0;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:8px 10px}
+.sc-filt-bar{display:flex;align-items:center;gap:6px;margin:8px 18px 0;min-height:44px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px}
+.sc-filt-bar::-webkit-scrollbar{display:none}
+.sc-filt-bar.hidden{display:none!important}
+.sc-filt-btn{display:inline-flex;align-items:center;gap:6px;flex:none;min-height:40px;padding:7px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--primary);font:500 13px Prompt;cursor:pointer;white-space:nowrap}
+.sc-filt-btn .pk-filter-badge{margin-left:2px}
+.sc-filt-active{display:inline-flex;align-items:center;gap:6px;flex:none}
+.sc-achip{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:5px 10px;border-radius:999px;border:1px solid #d4a6a8;background:#fdf3f3;color:var(--primary);font:500 12px Prompt;white-space:nowrap;cursor:pointer;flex:none}
+.sc-achip-clear{border:0;background:transparent;color:var(--muted);font:500 12.5px Prompt;padding:6px 8px;min-height:36px;cursor:pointer;white-space:nowrap;flex:none}
+.sc-filt-warn{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 18px 0;padding:8px 12px;border-radius:12px;border:1px solid #e9b25b;background:#fff8e6;color:#7a4b00;font:500 12.5px Prompt;line-height:1.3}
+.sc-filt-warn.hidden{display:none!important}
+.sc-filt-warn button{border:0;background:transparent;color:var(--primary);font:600 12.5px Prompt;padding:4px 8px;min-height:34px;cursor:pointer;white-space:nowrap;text-decoration:underline;flex:none}
+.sc-filter-sheet-body #sc-filt{display:block!important;margin:0;border:0;background:transparent;padding:0}
+.sc-filter-sheet-body .sc-brands-row{flex-wrap:wrap;overflow-x:visible;max-height:none}
+.sc-filter-sheet-body .sc-chips button{min-height:44px;padding:8px 14px;font-size:13px}
+.sc-filter-sheet-body .sc-zero-lab{display:flex;align-items:center;justify-content:space-between;flex-direction:row-reverse;gap:12px;min-height:48px;padding:8px 12px;margin:12px 0 0;background:var(--surface);border:1px solid var(--border);border-radius:12px;font:500 13.5px Prompt;color:var(--text);cursor:pointer;box-sizing:border-box}
+.sc-filter-sheet-body #sc-zero{appearance:none;-webkit-appearance:none;position:relative;width:44px;height:26px;flex:none;border-radius:999px;background:#d6c7b4;border:0;margin:0;cursor:pointer;transition:background .15s ease}
+.sc-filter-sheet-body #sc-zero::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .15s ease}
+.sc-filter-sheet-body #sc-zero:checked{background:var(--primary)}
+.sc-filter-sheet-body #sc-zero:checked::after{transform:translateX(18px)}
+.sc-filter-sheet-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.sc-filter-sheet-foot .btn{margin:0;width:auto;padding:10px 18px;min-height:44px}
+@media (max-width:899px){
+  #sc-filt-host > #sc-filt{display:none!important}
+}
+@media (min-width:900px){
+  .sc-filt-bar,#sc-filter-sheet{display:none!important}
+}
 .sc-flab{font:600 11px Prompt;color:var(--primary);letter-spacing:.02em;margin:0 0 4px}
 .sc-brands-row{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0;padding-bottom:2px}
 .sc-brand-empty{font:400 12.5px Prompt;color:var(--muted);padding:4px 0}
 .sc-zero-lab{display:flex;gap:8px;align-items:center;font:400 12.5px Prompt;color:#5c4638;margin:8px 0 0}
 #sc-scan-slot{margin:8px 18px 0}
-#sc-scan-slot .cam,body.mode-count #sc-scan-slot .cam{margin:0;height:200px}
-.sc-over-hero{background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin:0 0 12px}
+#sc-scan-slot .cam,body.mode-count #sc-scan-slot .cam{margin:0;height:204px}
+#sc-scan-slot .cam-msg{padding:56px 16px 14px}
+#sc-scan-slot .photo-hint{margin:0 0 10px;font-size:12.5px;line-height:1.35}
+#sc-scan-slot .photo-err{margin:0 0 10px;font-size:12.5px;line-height:1.35}
+#sc-scan-slot .shot{padding:12px 14px;font-size:14.5px}
+#sc-scan-slot .live-link{margin-top:8px;padding:4px 8px;font-size:12.5px}
+#sc-home .row1{display:flex;align-items:center;gap:8px}
+#sc-q{flex:1;min-width:0;min-height:44px;border:1px solid var(--border);border-radius:12px;padding:10px 12px;font:400 14px Prompt;background:var(--surface);color:var(--text);box-sizing:border-box;outline:none}
+#sc-q:focus{border-color:var(--primary)}
+#sc-reload{min-height:44px;padding:8px 14px;flex:none}
+.bx.sc-sess-card{position:relative;display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--primary);border-radius:14px;padding:12px 10px 12px 12px;margin:0 0 10px;cursor:pointer;min-height:74px;overflow:visible;box-sizing:border-box}
+.sc-sess-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.sc-sess-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap}
+.sc-sess-no{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;font-size:15px;color:var(--primary);white-space:nowrap}
+.sc-sess-pill{font:500 11.5px Prompt;background:var(--soft);color:var(--chip-text);border-radius:999px;padding:3px 9px;white-space:nowrap;flex:none}
+.sc-sess-pill.has-cnt{background:#e5f5ec;color:#1b7f3a}
+.sc-sess-ctr{font:500 13.5px Prompt;color:var(--text);word-break:normal;overflow-wrap:break-word;line-height:1.3}
+.sc-sess-meta{font:400 12px Prompt;color:var(--muted);line-height:1.3}
+.sc-sess-side{display:flex;align-items:center;gap:2px;flex:none}
+.sc-sess-more{width:40px;height:40px;min-width:40px;min-height:40px;border:0;border-radius:10px;background:transparent;color:var(--muted);font:700 20px/1 Prompt;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.sc-sess-more:active,.sc-sess-more[aria-expanded="true"]{background:var(--soft);color:var(--primary)}
+.sc-sess-chev{color:var(--muted);font-size:18px;padding:0 2px;pointer-events:none;line-height:1}
+.sc-sess-pop{position:absolute;right:10px;top:calc(100% - 6px);z-index:60;min-width:190px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 10px 26px rgba(30,15,12,.22);padding:4px 0}
+.sc-sess-pop.hidden{display:none!important}
+.sc-sess-pop button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;padding:11px 14px;min-height:44px;text-align:left;font:500 13.5px Prompt;color:var(--text);cursor:pointer;box-sizing:border-box}
+.sc-sess-pop button + button{border-top:1px solid var(--soft)}
+.sc-sess-pop button.sc-del{color:#b42318}
+.sc-sess-pop button:active{background:var(--soft)}
+.sc-imp-cur{background:var(--surface);border:1px solid var(--border);border-left:4px solid #0d6e6e;border-radius:12px;padding:10px 12px;margin:0 0 12px;font:400 13px Prompt;color:var(--text);line-height:1.45}
+.sc-imp-cur.hidden{display:none}
+.sc-imp-cur .t{font-weight:600;color:#0d6e6e;margin-bottom:2px}
+.sc-imp-cur .w{font-size:12px;color:#9a5b00;margin-top:4px}
+.sc-file-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 16px;border-radius:12px;border:1px solid var(--primary);background:var(--surface);color:var(--primary);font:500 14px Prompt;cursor:pointer;box-sizing:border-box;width:100%}
+.sc-file-wrap input[type="file"]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.sc-over-hero{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px;margin:0 0 12px}
 .sc-over-hero .pct{font:700 28px "Bodoni Moda",serif;color:var(--primary);line-height:1.1}
 .sc-over-hero .nums{font:400 13px Prompt;color:#5c4638;margin-top:6px;line-height:1.45}
-.sc-over-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:0 0 14px}
-@media (min-width:380px){.sc-over-grid{grid-template-columns:repeat(4,1fr)}}
+.sc-over-cta{display:flex;gap:8px;margin-top:10px}
+.sc-over-cta .btn,.sc-over-cta .btn2{margin:0;flex:1;min-height:42px;padding:8px 10px;font-size:13.5px}
+.sc-over-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 14px}
+@media (min-width:640px){.sc-over-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .pk-type-filt{margin:0 18px 8px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:8px 10px}
 .pk-type-filt.hidden{display:none!important}
 .pk-type-filt .sc-chips{margin-bottom:0;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
 .pk-type-filt .sc-chips button.on{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:500}
 .sug-recent .sug-name{font-weight:500;color:var(--primary)}
 .sug-inbox{display:inline-block;margin-left:6px;background:var(--primary);color:#fff;border-radius:8px;font-size:10.5px;padding:1px 7px;font-weight:500;vertical-align:middle}
-.sc-over-card{background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 8px;text-align:center;cursor:pointer}
+.sc-over-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 8px;text-align:center;cursor:pointer;min-width:0}
 .sc-over-card .k{font:600 12px Prompt;color:var(--primary)}
-.sc-over-card .v{font:700 12.5px Prompt;color:var(--text);margin-top:2px;white-space:nowrap}
+.sc-over-card .v{font:700 12.5px Prompt;color:var(--text);margin-top:2px;white-space:normal;word-break:break-word}
 .sc-over-card .s{font:400 11px Prompt;color:var(--muted);margin-top:2px}
 .sc-over h3{margin:0 0 8px;font-size:15px;color:var(--primary)}
 table.sc-over-br{width:100%;font-size:12.5px}
 table.sc-over-br tbody tr{cursor:pointer}
+table.sc-over-br tbody tr.is-unbranded{cursor:default}
 table.sc-over-br tbody tr:active{background:#f8efe3}
 .sc-pane{margin:10px 18px 0}
 .sc-pane h3{margin:0 0 8px;font-size:15px;color:var(--primary)}
 .sc-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .sc-actions .btn,.sc-actions .btn2{margin:0;flex:1;min-width:120px}
+#sc-exp .sc-actions .btn,#sc-exp .sc-actions .btn2{width:100%;flex:none;min-height:44px;box-sizing:border-box}
 .sc-tog{display:flex;border:1px solid var(--border);border-radius:12px;overflow:hidden;margin:0 0 10px}
-.sc-tog button{flex:1;border:0;background:var(--surface);padding:9px 6px;font:400 12px Prompt;color:#5c4638;cursor:pointer;line-height:1.25}
+.sc-tog button{flex:1;border:0;background:var(--surface);padding:10px 6px;min-height:42px;font:400 12.5px Prompt;color:#5c4638;cursor:pointer;line-height:1.25}
 .sc-tog button.on{background:var(--primary);color:#fff;font-weight:500}
 .sc-tog button[data-m="check"].on{background:#0d6e6e;border-color:#0d6e6e}
-.sc-mode-banner{margin:0 0 10px;padding:10px 12px;border-radius:12px;font:600 14px Prompt;text-align:center;letter-spacing:.2px}
-.sc-mode-banner.count{background:var(--primary);color:#fff}
-.sc-mode-banner.check{background:#0d6e6e;color:#fff;box-shadow:0 0 0 3px rgba(13,110,110,.25)}
+.sc-mode-banner{margin:0 0 10px;padding:8px 12px;border-radius:10px;font:500 12.5px Prompt;text-align:left;letter-spacing:0;border-left:4px solid var(--primary);background:#f8efe6;color:var(--text);line-height:1.35}
+.sc-mode-banner.count{background:#f8efe6;color:var(--text);border-left-color:var(--primary)}
+.sc-mode-banner.check{background:#e6f5f5;color:#094f4f;border-left-color:#0d6e6e;box-shadow:none}
 .sc-check-card{background:#fff;border:2px solid #0d6e6e;border-radius:14px;padding:12px 14px;margin:0 0 10px}
 .sc-check-card .sku{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;color:#0d6e6e;font-weight:700}
 .sc-check-card .nm{font:500 13.5px Prompt;color:var(--text);margin-top:4px}
@@ -268,7 +335,7 @@ table.sc-over-br tbody tr:active{background:#f8efe3}
 .sc-check-hist .row .d{flex:1;min-width:0;color:#5c4638}
 .sc-check-hist .row .st{font-weight:600;white-space:nowrap}
 .sc-check-search{position:relative;margin:0 0 10px}
-.sc-check-search input{width:100%;box-sizing:border-box;border:2px solid #0d6e6e;border-radius:12px;padding:10px 12px;font:400 14px Prompt;color:var(--text);background:#fff}
+.sc-check-search input{width:100%;min-height:44px;box-sizing:border-box;border:2px solid #0d6e6e;border-radius:12px;padding:10px 12px;font:400 14px Prompt;color:var(--text);background:#fff}
 .sc-check-sug{position:absolute;left:0;right:0;top:100%;z-index:40;max-height:280px;overflow:auto;background:#fff;border:1px solid #9bc4c4;border-radius:0 0 12px 12px;box-shadow:0 8px 20px rgba(13,110,110,.15)}
 .sc-check-sug button{display:block;width:100%;text-align:left;border:0;border-top:1px solid #e0efef;background:#fff;padding:8px 12px;font:400 12.5px Prompt;color:var(--text);cursor:pointer}
 .sc-check-sug button:first-child{border-top:0}
@@ -278,9 +345,11 @@ table.sc-over-br tbody tr:active{background:#f8efe3}
 .sc-check-sug .pos.miss{color:var(--muted);font-weight:400}
 .sc-check-sug .pos.neg{color:#9a5b00}
 .sc-loc{display:flex;align-items:center;gap:8px;margin:0 0 10px}
-.sc-loc input{flex:1;min-width:0}
+.sc-loc label{font:500 13px Prompt;color:var(--text);white-space:nowrap}
+.sc-loc input{flex:1;min-width:0;min-height:44px;border:1px solid var(--border);border-radius:12px;padding:10px 44px 10px 12px;font:400 14px Prompt;background:var(--surface);color:var(--text);box-sizing:border-box;outline:none}
+.sc-loc input:focus{border-color:var(--primary)}
 .sc-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
-.sc-chips button{border:1px solid var(--border);background:#fff;border-radius:14px;padding:5px 10px;font:400 12px Prompt;color:#5c4638;cursor:pointer}
+.sc-chips button{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:6px 12px;min-height:36px;font:400 12.5px Prompt;color:#5c4638;cursor:pointer}
 .sc-chips button.on{background:var(--soft);border-color:#c9a36a;color:var(--primary);font-weight:500}
 .sc-chips-pair{display:inline-flex;flex-wrap:nowrap;gap:6px;flex:0 0 auto;max-width:100%}
 .sc-chips-pair button{flex:0 0 auto}
@@ -291,39 +360,84 @@ table.sc-over-br tbody tr:active{background:#f8efe3}
 .sc-stage .sc-soh.done{color:#2e7d32}
 .sc-stage .sc-soh.over{color:#a3161c}
 .sc-stage .sc-soh.miss{color:#9a5b00}
-.sc-gchip{display:inline-block;margin-left:4px;background:var(--soft);color:var(--primary);font-size:10px;border-radius:8px;padding:0 5px;font-weight:500}
+.sc-gchip{display:inline-block;margin-left:4px;background:var(--soft);color:var(--primary);font-size:10px;border-radius:8px;padding:0 5px;font-weight:500;vertical-align:middle}
 .sc-line .sc-soh{display:block;margin-top:3px;font:500 11.5px Prompt}
 .sc-line .sc-soh.ok{color:var(--muted)}
 .sc-line .sc-soh.done{color:#2e7d32}
 .sc-line .sc-soh.over{color:#a3161c}
 .sc-line .sc-soh.miss{color:#9a5b00}
-.sc-more{display:block;width:100%;margin:8px 0;border:1px solid var(--border);background:#fff;border-radius:12px;padding:10px;font:500 13px Prompt;color:var(--primary);cursor:pointer}
+.sc-more{display:block;width:100%;margin:8px 0;border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:11px 12px;min-height:44px;font:500 13px Prompt;color:var(--primary);cursor:pointer}
 .sc-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 0}
-.sc-pad button{background:#fff;border:1px solid var(--border);border-radius:10px;padding:12px 0;font:500 18px Prompt;color:var(--text);cursor:pointer}
+.sc-pad button{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 0;font:500 18px Prompt;color:var(--text);cursor:pointer}
 .sc-pad button.ok{background:var(--primary);color:#fff;border-color:var(--primary)}
-.sc-line{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--soft)}
-.sc-line-pin{background:rgba(139,15,20,.06);border-radius:10px;padding-left:6px;padding-right:6px;margin-top:2px}
+.sc-line{display:flex;gap:10px;align-items:center;padding:10px 10px 10px 12px;margin:0 0 8px;background:var(--surface);border:1px solid var(--border);border-radius:12px}
+.sc-line-pin{background:rgba(139,15,20,.06);border-color:#d4a6a8}
 .sc-line .d{flex:1;min-width:0}
-.sc-line .sku{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:var(--primary)}
-.sc-line .q{font-weight:700;font-size:18px;min-width:28px;text-align:right}
+.sc-line .sku{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:var(--primary);font-weight:600}
+.sc-line .q{font-weight:700;font-size:20px;min-width:28px;text-align:right;font-variant-numeric:tabular-nums;color:var(--primary)}
+.sc-line-r{display:flex;align-items:center;gap:8px;flex:none}
+.sc-line-more{width:42px;height:42px;min-width:42px;min-height:42px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--muted);font:700 18px/1 Prompt;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.sc-line-more:active{background:var(--soft);color:var(--primary)}
+.sc-line-sheet{display:flex;flex-direction:column;gap:10px}
+.sc-line-sheet .sc-ls-sum{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font:400 13px Prompt;color:var(--text);line-height:1.4}
+.sc-line-sheet label.sc-ls-type{display:flex;flex-direction:column;gap:4px;font:500 12.5px Prompt;color:var(--muted)}
+.sc-line-sheet select.sc-ov{min-height:44px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;font:400 14px Prompt;background:var(--surface);color:var(--text)}
+.sc-line-sheet .btn,.sc-line-sheet .btn2{margin:0;width:100%;min-height:44px}
+.sc-line-sheet .btn2.danger{color:#b42318;border-color:#efc4c4}
 .sc-tot{display:flex;justify-content:space-between;margin:8px 0;font-size:13.5px}
+.sc-rec-search{position:relative;margin:0 0 10px}
+#sc-rec-q{width:100%;min-height:44px;box-sizing:border-box;border:1px solid var(--border);border-radius:12px;padding:10px 42px 10px 14px;font:400 14px Prompt;background:var(--surface);color:var(--text);outline:none}
+#sc-rec-q:focus{border-color:var(--primary)}
+.sc-rec-q-clear{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;border-radius:8px;background:transparent;color:var(--muted);font:600 20px/1 Prompt;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.sc-rec-q-clear.hidden{display:none!important}
+.sc-rtot-card{display:block;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px;margin:8px 0 10px}
+.sc-rtot-rows{font:600 13px Prompt;color:var(--text);margin-bottom:6px}
+.sc-rtot-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;text-align:center}
+.sc-rtot-k{display:block;font:400 11px Prompt;color:var(--muted)}
+.sc-rtot-v{display:block;font:700 14.5px Prompt;color:var(--text);font-variant-numeric:tabular-nums;line-height:1.25}
+.sc-rtot-v.neg{color:#b42318}
+.sc-rtot-v.pos{color:#1b7f3a}
 .sc-map{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
 .sc-map label{display:block;font-size:11.5px;color:var(--muted)}
 .sc-map select{width:100%}
 .sc-brands{max-height:180px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:8px;background:#fff}
 .sc-brands label{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px}
 .sc-preview{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
-.sc-preview th,.sc-preview td{border-bottom:1px solid var(--soft);padding:4px 6px;text-align:left;vertical-align:top}
+.sc-preview th,.sc-preview td{border-bottom:1px solid var(--soft);padding:6px 6px;text-align:left;vertical-align:top}
 .sc-preview td.c{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px}
-.sc-rec{min-width:100%}.sc-rec th,.sc-rec td{font-size:11.5px;white-space:nowrap}.sc-rec td.sc-rec-desc{white-space:normal;min-width:120px}
-.sc-rec-bc-mob{display:none;margin-top:3px;font-size:10px;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:400;line-height:1.25}
+.sc-rec{width:100%}.sc-rec th,.sc-rec td{font-size:11.5px;white-space:nowrap}.sc-rec td.sc-rec-desc{white-space:normal;min-width:120px}
+.sc-rec th.sc-rec-num-h,.sc-rec td.sc-rec-pos,.sc-rec td.sc-rec-cnt,.sc-rec td.diff{text-align:right;font-variant-numeric:tabular-nums}
+.sc-rec-bc-mob,.sc-rec-desc-mob,.sc-rec-batch-mob{display:none}
+.sc-rec-bc-mob{margin-top:2px;font-size:10.5px;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:400;line-height:1.25}
+.sc-rec-desc-mob{margin-top:2px;font-family:Prompt,sans-serif;font-size:11.5px;color:var(--text);white-space:normal;line-height:1.3;word-break:break-word}
+.sc-rec-batch-mob{margin-top:2px}
 .sc-rec-bc-extras{font-size:10px;color:var(--muted);font-weight:400;margin-left:4px}
 .sc-scan-hint{font-size:11.5px;color:var(--muted);margin:6px 22px 0;padding:0;font-weight:400}
 .sc-scan-hint.on{color:#0d6e6e}
 html[data-theme="dark"] .sc-scan-hint.on{color:#5ec4c4}
 @media (max-width:520px){
-  .sc-rec th.sc-rec-bc-desk,.sc-rec td.sc-rec-bc-desk{display:none}
-  .sc-rec-bc-mob{display:block}
+  .sc-rec{display:block;width:100%}
+  .sc-rec thead,.sc-rec tbody{display:block;width:100%}
+  .sc-rec th.sc-rec-bc-desk,.sc-rec td.sc-rec-bc-desk,
+  .sc-rec th.sc-rec-desc-desk,.sc-rec td.sc-rec-desc-desk,
+  .sc-rec th.sc-rec-batch-desk,.sc-rec td.sc-rec-batch-desk{display:none}
+  .sc-rec-bc-mob,.sc-rec-desc-mob,.sc-rec-batch-mob{display:block}
+  .sc-rec thead tr{display:grid;grid-template-columns:minmax(0,1fr) 44px 36px 46px;gap:0 6px;padding:0 4px;border-bottom:1px solid var(--soft)}
+  .sc-rec thead th{border-bottom:0;padding:6px 0}
+  .sc-rec tbody tr[data-rec-key]{display:grid;grid-template-columns:minmax(0,1fr) 44px 36px 46px;gap:0 6px;padding:9px 4px;border-bottom:1px solid var(--soft);align-items:start}
+  .sc-rec tbody tr[data-rec-key] td{border-bottom:0;padding:0}
+  .sc-rec tbody tr[data-rec-key] td.sc-rec-main{white-space:normal;word-break:break-word;overflow-wrap:anywhere;min-width:0}
+  .sc-rec tbody tr[data-rec-key] td.sc-rec-pos,.sc-rec tbody tr[data-rec-key] td.sc-rec-cnt,.sc-rec tbody tr[data-rec-key] td.diff{width:auto;white-space:nowrap;text-align:right;padding-top:1px}
+  .sc-rec tbody tr.sc-rec-more-tr{display:block}
+  .sc-rec tbody tr.sc-rec-more-tr td{display:block;border-bottom:0;padding:6px 0}
+  .sc-rec.is-recount thead th.sc-rec-cnt-h{display:none}
+  .sc-rec.is-recount thead tr{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 8px}
+  .sc-rec.is-recount tbody tr[data-rec-key]{grid-template-columns:minmax(0,1fr) auto auto;gap:4px 8px;padding:10px 4px}
+  .sc-rec.is-recount tbody tr[data-rec-key] td.sc-rec-main{grid-column:1;grid-row:1 / span 2;min-width:0}
+  .sc-rec.is-recount tbody tr[data-rec-key] td.sc-rec-pos{grid-column:2;grid-row:1;font-weight:600}
+  .sc-rec.is-recount tbody tr[data-rec-key] td.sc-rec-pos::before{content:"POS ";font-weight:400;color:var(--muted);font-size:10.5px}
+  .sc-rec.is-recount tbody tr[data-rec-key] td.diff{grid-column:3;grid-row:1}
+  .sc-rec.is-recount tbody tr[data-rec-key] td.sc-rec-cnt{grid-column:2 / span 2;grid-row:2;justify-self:end;margin-top:2px}
 }
 .sc-rec td.diff.neg{color:#b42318;font-weight:700}
 .sc-rec td.diff.pos{color:#1b7f3a;font-weight:700}
@@ -334,23 +448,26 @@ html[data-theme="dark"] .sc-scan-hint.on{color:#5ec4c4}
 .sc-rec-stag.not-in-pos{background:#ede8f5;color:#5925a6}
 .sc-rec-stag.other{background:var(--soft);color:var(--muted)}
 .sc-rec-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
-.sc-recount-toggle{border:1px solid var(--border);background:#fff;border-radius:16px;padding:6px 12px;font:500 12.5px Prompt;color:#5c4638;cursor:pointer}
+.sc-recount-toggle{border:1px solid var(--border);background:var(--surface);border-radius:16px;padding:7px 14px;min-height:38px;font:500 12.5px Prompt;color:#5c4638;cursor:pointer}
 .sc-recount-toggle.on{background:#0d6e6e;color:#fff;border-color:#0d6e6e}
 .sc-recount-toggle:disabled{opacity:.45;cursor:not-allowed}
-.sc-recount-toggle.hidden,.sc-recount-undo.hidden,.sc-recount-note.hidden{display:none}
-.sc-recount-undo{border:1px solid #c9a36a;background:var(--soft);border-radius:14px;padding:5px 10px;font:500 12px Prompt;color:var(--primary);cursor:pointer}
+.sc-recount-toggle.hidden,.sc-recount-undo.hidden,.sc-recount-note.hidden,.sc-recount-hint.hidden{display:none}
+.sc-recount-undo{border:1px solid #c9a36a;background:var(--soft);border-radius:14px;padding:6px 12px;min-height:36px;font:500 12px Prompt;color:var(--primary);cursor:pointer}
 .sc-recount-note{font:400 11.5px Prompt;color:var(--muted)}
+.sc-recount-hint{width:100%;font:400 12px Prompt;color:#0d6e6e;margin:-2px 0 0}
 .sc-rec-stepper{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}
-.sc-rec-stepper button{width:32px;height:32px;border:1px solid var(--border);background:var(--surface);border-radius:10px;font:600 16px Prompt;line-height:1;cursor:pointer;padding:0;color:var(--primary)}
+.sc-rec-stepper button{width:36px;height:36px;border:1px solid #0d6e6e;background:var(--surface);border-radius:10px;font:600 16px Prompt;line-height:1;cursor:pointer;padding:0;color:#0d6e6e}
 .sc-rec-stepper button:disabled{opacity:.35;cursor:not-allowed}
-.sc-rec-stepper .sc-rec-num{min-width:36px;text-align:center;font-weight:600;font-size:12.5px;border:0;background:transparent;padding:4px 6px;border-radius:8px;cursor:pointer;color:inherit}
-.sc-rec-stepper .sc-rec-num.has-pend{outline:1px dashed #c9a36a}
+.sc-rec-stepper .sc-rec-num{min-width:44px;height:36px;text-align:center;font-weight:700;font-size:14px;border:1px solid var(--border);background:var(--surface);padding:4px 8px;border-radius:10px;cursor:pointer;color:var(--text);font-variant-numeric:tabular-nums}
+.sc-rec-stepper .sc-rec-num.has-pend{outline:2px dashed #c9a36a}
 .sc-rec-sheet .sc-rec-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .sc-rec-sheet .sc-rec-actions button{flex:1;min-width:72px}
 .sc-rec-sheet input[type=number]{width:100%;padding:10px;border:1px solid var(--border);border-radius:10px;font:400 14px Prompt}
 html[data-theme="dark"] .sc-recount-toggle{background:var(--surface);color:#e8d8c8;border-color:var(--border)}
 html[data-theme="dark"] .sc-recount-toggle.on{background:#0d6e6e;color:#fff}
-html[data-theme="dark"] .sc-rec-stepper button{background:#2a221c;border-color:var(--border);color:#f0d8b8}
+html[data-theme="dark"] .sc-recount-hint{color:#6ecfcf}
+html[data-theme="dark"] .sc-rec-stepper button{background:#1f2f2f;border-color:#2a8a8a;color:#6ecfcf}
+html[data-theme="dark"] .sc-rec-stepper .sc-rec-num{background:#2a2320;border-color:#5a4c44;color:#f3ebe4}
 html[data-theme="dark"] .sc-rec-stag.short{background:#3d2424;color:#f5a8a8}
 html[data-theme="dark"] .sc-rec-stag.not-counted{background:#3d3020;color:#f0c078}
 html[data-theme="dark"] .sc-rec-stag.over{background:#1e3328;color:#7ddea0}
@@ -385,8 +502,8 @@ html[data-theme="dark"] .sc-rec-stag.other{background:#3d342f;color:#c4b4a4}
 .sc-flag{display:inline-block;margin-left:4px;background:#e98b2c;color:#fff;font-size:10px;border-radius:8px;padding:0 5px}
 .sc-log-filt{margin:0 0 8px;display:flex;flex-direction:column;gap:6px}
 .sc-log-filt .row{display:flex;gap:6px;flex-wrap:wrap}
-.sc-log-filt input[type="search"],.sc-log-filt select{flex:1;min-width:120px;font:400 13px Prompt;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:#fff}
-.sc-log-filt label.tog{display:flex;align-items:center;gap:5px;font:400 12px Prompt;color:var(--chip-text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:6px 10px;cursor:pointer}
+.sc-log-filt input[type="search"],.sc-log-filt select{flex:1;min-width:120px;min-height:44px;box-sizing:border-box;font:400 13.5px Prompt;padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text)}
+.sc-log-filt label.tog{display:flex;align-items:center;gap:6px;min-height:40px;box-sizing:border-box;font:400 12.5px Prompt;color:var(--chip-text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:6px 10px;cursor:pointer}
 .sc-log-line.voided .sku,.sc-log-line.voided .desc{text-decoration:line-through;opacity:.65}
 .sc-log-line .q.neg{color:#a3161c}
 .sc-log-line .q.pos{color:#2e7d32}
@@ -1045,7 +1162,36 @@ html[data-theme="dark"] .sc-check-card .sku,html[data-theme="dark"] .sc-check-hi
 html[data-theme="dark"] .sc-check-hist .row .sku{color:#6ecfcf}
 html[data-theme="dark"] .sc-check-hist .row{border-top-color:#2a4040}
 html[data-theme="dark"] .sc-tog button[data-m="check"].on{background:#0d6e6e;border-color:#0d6e6e;color:#fff}
-html[data-theme="dark"] .sc-mode-banner.check{background:#0d6e6e;color:#fff}
+html[data-theme="dark"] .sc-mode-banner.count{background:#2d221c;color:#f3ebe4;border-left-color:#c45a5a}
+html[data-theme="dark"] .sc-mode-banner.check{background:#183333;color:#d6f5f5;border-left-color:#3bb5b5}
+html[data-theme="dark"] .sc-sub-wrap::after{background:linear-gradient(90deg,rgba(26,20,18,0),var(--bg))}
+html[data-theme="dark"] .sc-filt-btn{background:#2a2320;color:#f0a8a8;border-color:#5a4c44}
+html[data-theme="dark"] .sc-achip{background:#3a2323;color:#f5b4b4;border-color:#8a4545}
+html[data-theme="dark"] .sc-filt-warn{background:#352915;border-color:#8a6a30;color:#f2c97d}
+html[data-theme="dark"] .sc-filt-warn button{color:#f0a8a8}
+html[data-theme="dark"] .sc-filter-sheet-body #sc-zero{background:#5a4c44}
+html[data-theme="dark"] .sc-filter-sheet-body #sc-zero:checked{background:#a3161c}
+html[data-theme="dark"] .bx.sc-sess-card{background:#2a2320;border-color:#4a3f38;border-left-color:#c45a5a}
+html[data-theme="dark"] .sc-sess-no{color:#f0a8a8}
+html[data-theme="dark"] .sc-sess-pill{background:#3d342f;color:#e8d8c8}
+html[data-theme="dark"] .sc-sess-pill.has-cnt{background:#1e3328;color:#7ddea0}
+html[data-theme="dark"] .sc-sess-pop{background:#2a2320;border-color:#5a4c44;box-shadow:0 10px 28px rgba(0,0,0,.5)}
+html[data-theme="dark"] .sc-sess-pop button{color:#f3ebe4}
+html[data-theme="dark"] .sc-sess-pop button + button{border-top-color:#3d342f}
+html[data-theme="dark"] .sc-sess-pop button.sc-del{color:#f28b8b}
+html[data-theme="dark"] #sc-q,html[data-theme="dark"] #sc-rec-q,html[data-theme="dark"] .sc-loc input{background:#2a2320;color:#f3ebe4;border-color:#5a4c44}
+html[data-theme="dark"] .sc-rtot-card,html[data-theme="dark"] .sc-imp-cur,html[data-theme="dark"] .sc-line{background:#2a2320;border-color:#4a3f38}
+html[data-theme="dark"] .sc-imp-cur .t{color:#6ecfcf}
+html[data-theme="dark"] .sc-imp-cur .w{color:#e8b86a}
+html[data-theme="dark"] .sc-file-wrap{background:#2a2320;border-color:#c45a5a;color:#f0a8a8}
+html[data-theme="dark"] .sc-line-pin{background:#382420;border-color:#8a4545}
+html[data-theme="dark"] .sc-line .sku,html[data-theme="dark"] .sc-line .q{color:#f0a8a8}
+html[data-theme="dark"] .sc-line-more{background:#221c19;border-color:#5a4c44;color:#cbb9a8}
+html[data-theme="dark"] .sc-line-sheet select.sc-ov{background:#2a2320;color:#f3ebe4;border-color:#5a4c44}
+html[data-theme="dark"] .sc-line-sheet .btn2.danger{color:#f28b8b;border-color:#8a4545}
+html[data-theme="dark"] .sc-rtot-v.neg{color:#f5a8a8}
+html[data-theme="dark"] .sc-rtot-v.pos{color:#7ddea0}
+html[data-theme="dark"] .sc-gchip{background:#3d302a;color:#f3c6b6}
 html[data-theme="dark"] .sc-log-filt label.tog{background:#2a2320;border-color:#4a3f38;color:#cbb9a8}
 html[data-theme="dark"] table.sc-over-br tbody tr:active{background:#3a322c}
 html[data-theme="dark"] .soh-preview th,html[data-theme="dark"] .soh-preview td{border-bottom-color:#3d342f}
@@ -1463,6 +1609,21 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
     <div class="pk-filter-sheet-body" id="pk-filter-sheet-body"></div>
   </div>
 </div>
+<div class="pk-filter-sheet hidden" id="sc-filter-sheet" aria-hidden="true">
+  <button type="button" class="pk-filter-backdrop" id="sc-filter-backdrop" aria-label="ปิดตัวกรอง"></button>
+  <div class="pk-filter-sheet-card" id="sc-filter-sheet-card" role="dialog" aria-modal="true" aria-label="ตัวกรอง Stock Count">
+    <div class="pk-filter-sheet-grab"></div>
+    <div class="pk-filter-sheet-title" style="display:flex;align-items:center;justify-content:space-between">
+      <span>ตัวกรอง · Filters</span>
+      <button type="button" id="sc-filter-x" aria-label="ปิด" style="width:36px;height:36px;border:0;border-radius:999px;background:var(--soft);color:var(--primary);font:600 18px/1 Prompt;cursor:pointer">×</button>
+    </div>
+    <div class="sc-filter-sheet-body" id="sc-filter-sheet-body"></div>
+    <div class="sc-filter-sheet-foot">
+      <button type="button" class="pk-filters-clear" id="sc-filt-clear">ล้างตัวกรอง</button>
+      <button type="button" class="btn" id="sc-filt-done">ดูผลลัพธ์</button>
+    </div>
+  </div>
+</div>
 
 <div class="pk hidden" id="pk-soh">
   <h3>Import SOH · นำเข้า POS stock on hand</h3>
@@ -1637,27 +1798,40 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
       <div class="meta" id="sc-meta"></div>
       <button type="button" class="pk-ib" id="sc-homebtn">☰ รายการ</button>
     </div>
-    <div class="sc-sub" id="sc-sub">
-      <button type="button" data-w="over" class="on">ภาพรวม</button>
-      <button type="button" data-w="import">นำเข้า SOH</button>
-      <button type="button" data-w="count">นับ</button>
-      <button type="button" data-w="rec">กระทบยอด</button>
-      <button type="button" data-w="log">Scan log</button>
-      <button type="button" data-w="exp">ส่งออก</button>
+    <div class="sc-sub-wrap">
+      <div class="sc-sub" id="sc-sub">
+        <button type="button" data-w="over" class="on">ภาพรวม</button>
+        <button type="button" data-w="import">นำเข้า SOH</button>
+        <button type="button" data-w="count">นับ</button>
+        <button type="button" data-w="rec">กระทบยอด</button>
+        <button type="button" data-w="log">Scan log</button>
+        <button type="button" data-w="exp">ส่งออก</button>
+      </div>
     </div>
-    <div class="sc-filt hidden" id="sc-filt">
-      <div class="sc-flab">ประเภท · Type</div>
-      <div class="sc-chips" id="sc-cat"></div>
-      <div class="sc-flab">แบรนด์ · Brand</div>
-      <div class="sc-chips sc-brands-row" id="sc-brandf"></div>
-      <label class="sc-zero-lab"><input type="checkbox" id="sc-zero"> แสดงรายการที่ POS = 0</label>
+    <div class="sc-filt-bar hidden" id="sc-filt-bar">
+      <button type="button" class="sc-filt-btn" id="sc-filt-btn" aria-haspopup="dialog" aria-expanded="false">ตัวกรอง<span class="pk-filter-badge hidden" id="sc-filt-badge">0</span></button>
+      <div class="sc-filt-active" id="sc-filt-active"></div>
+    </div>
+    <div class="sc-filt-warn hidden" id="sc-count-filt-warn" role="status">
+      <span id="sc-count-filt-warn-txt"></span>
+      <button type="button" id="sc-count-filt-clear">แสดงทั้งหมด</button>
+    </div>
+    <div id="sc-filt-host">
+      <div class="sc-filt hidden" id="sc-filt">
+        <div class="sc-flab">ประเภท · Type</div>
+        <div class="sc-chips" id="sc-cat"></div>
+        <div class="sc-flab">แบรนด์ · Brand</div>
+        <div class="sc-chips sc-brands-row" id="sc-brandf"></div>
+        <label class="sc-zero-lab"><input type="checkbox" id="sc-zero"> แสดงรายการที่ POS = 0</label>
+      </div>
     </div>
     <div id="sc-scan-slot" class="hidden"></div>
     <div class="sc-pane hidden" id="sc-over"></div>
     <div class="sc-pane hidden" id="sc-import">
       <h3>นำเข้า POS stock on hand</h3>
+      <div id="sc-imp-current" class="sc-imp-cur hidden"></div>
       <p class="sc-empty" style="padding-top:0">รองรับไฟล์ POS2U .xls (ตาราง HTML), CSV, XLSX · รหัสสินค้า / บาร์โค้ด / หมวดหมู่ / จำนวน</p>
-      <input type="file" id="sc-file" accept=".xls,.xlsx,.csv,.txt,text/csv,application/vnd.ms-excel">
+      <label class="sc-file-wrap">📄 เลือกไฟล์ SOH (.xls / .xlsx / .csv)<input type="file" id="sc-file" accept=".xls,.xlsx,.csv,.txt,text/csv,application/vnd.ms-excel"></label>
       <div id="sc-imap" class="hidden">
         <div class="sc-map" id="sc-map"></div>
         <div id="sc-imp-info" class="meta txt-muted" style="margin:6px 0;font-size:12.5px"></div>
@@ -1678,7 +1852,7 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
       </div>
       <div id="sc-mode-banner" class="sc-mode-banner count" role="status">โหมดนับ · สแกนแล้ว +1</div>
       <label class="sc-batch-check-lab hidden" id="sc-batch-check-wrap"><input type="checkbox" id="sc-batch-check" checked> เช็ค batch</label>
-      <div class="sc-loc pk-combo-wrap" id="sc-loc-wrap"><label>ที่เก็บ · Location</label><input id="sc-loc" autocomplete="off" placeholder="Shelf / Stock room / Tester หรือพิมพ์เอง" aria-autocomplete="list"></div>
+      <div class="sc-loc pk-combo-wrap" id="sc-loc-wrap"><label>ที่เก็บ</label><input id="sc-loc" autocomplete="off" placeholder="Shelf / Stock room / Tester" aria-autocomplete="list"></div>
       <div id="sc-check-panel" class="hidden">
         <div class="sc-check-search">
           <input id="sc-check-q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="ค้นหาฉลาด · SKU / บาร์โค้ด / ชื่อ / แบรนด์">
@@ -1692,13 +1866,18 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
       <div id="sc-lines"></div>
     </div>
     <div class="sc-pane hidden" id="sc-rec">
+      <div class="sc-rec-search">
+        <input id="sc-rec-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="ค้นหา SKU / บาร์โค้ด / ชื่อสินค้า…">
+        <button type="button" class="sc-rec-q-clear hidden" id="sc-rec-q-clear" aria-label="ล้างคำค้นหา">×</button>
+      </div>
       <div class="sc-rec-bar" id="sc-rec-bar">
         <button type="button" class="sc-recount-toggle hidden" id="sc-recount-toggle" disabled>✏️ โหมดนับซ้ำ</button>
         <button type="button" class="sc-recount-undo hidden" id="sc-recount-undo">↩ Undo</button>
         <span class="sc-recount-note hidden" id="sc-recount-closed">เซสชันปิดแล้ว · แก้ไขไม่ได้</span>
+        <div class="sc-recount-hint hidden" id="sc-recount-hint">แตะตัวเลขเพื่อกรอกจำนวนตรงๆ หรือกด − / +</div>
       </div>
       <div class="sc-chips" id="sc-rfilt"></div>
-      <div class="sc-tot" id="sc-rtot"></div>
+      <div class="sc-rtot-card" id="sc-rtot"></div>
       <div style="overflow:auto"><table class="sc-preview sc-rec" id="sc-rtable"></table></div>
     </div>
     <div class="sc-pane hidden" id="sc-logp">
@@ -1709,8 +1888,8 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
           <select id="sc-log-loc"><option value="">Location · ทั้งหมด</option></select>
         </div>
         <div class="row">
-          <label class="tog"><input type="checkbox" id="sc-log-fixes"> only voids/edits</label>
-          <label class="tog"><input type="checkbox" id="sc-log-nim"> only NOT IN MASTER</label>
+          <label class="tog"><input type="checkbox" id="sc-log-fixes"> เฉพาะรายการแก้ไข/ยกเลิก</label>
+          <label class="tog"><input type="checkbox" id="sc-log-nim"> เฉพาะสินค้าไม่อยู่ใน Master</label>
         </div>
       </div>
       <div class="sc-tot" id="sc-ltot"></div>
@@ -1718,7 +1897,7 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
     </div>
     <div class="sc-pane hidden" id="sc-exp">
       <h3>ส่งออก CSV</h3>
-      <p class="sc-empty" style="padding-top:0">ไฟล์สรุปและ Scan log ใช้หัวตาราง Check 1st Step แถว 2 ของ StockCheckFormDEV วางที่ A2 หรือข้อมูลที่ B3</p>
+      <p class="sc-empty" style="padding-top:0">รูปแบบ Check 1st Step — วางหัวตารางที่ช่อง A2 หรือวางเฉพาะข้อมูลที่ช่อง B3</p>
       <div class="sc-actions" style="flex-direction:column">
         <button type="button" class="btn" id="sc-x-sum">สรุปต่อ SKU · Check 1st Step</button>
         <button type="button" class="btn2" id="sc-x-rec">กระทบยอด · Reconcile</button>
@@ -1736,22 +1915,22 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261219a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261219a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261219a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261219a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261219a"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261219a"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261219a"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261219a"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261219a"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261219a"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261219a"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261219a"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261219a"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261219a"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261220a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261220a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261220a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261220a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261220a"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261220a"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261220a"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261220a"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261220a"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261220a"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261220a"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261220a"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261220a"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261220a"></script>
 <script>
-var APP_VER="20261219a";
+var APP_VER="20261220a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -9618,6 +9797,100 @@ function scTypeCountsForFilt(){
   });
   return out;
 }
+function scIsPhoneFilters(){
+  return (window.innerWidth||0)<900;
+}
+function scPositionFilterSheet(){
+  var sheet=$("sc-filter-sheet"), card=$("sc-filter-sheet-card");
+  if(!sheet||!card||sheet.classList.contains("hidden")) return;
+  var h=typeof pkComboViewportH==="function"?pkComboViewportH():(window.innerHeight||640);
+  var topPad=0;
+  try{ if(window.visualViewport) topPad=window.visualViewport.offsetTop||0; }catch(e){}
+  sheet.style.top=topPad+"px";
+  sheet.style.height=h+"px";
+  sheet.style.bottom="auto";
+  card.style.maxHeight=Math.min(Math.floor(h*0.80), 660)+"px";
+}
+function scOpenFilterSheet(){
+  var sheet=$("sc-filter-sheet"), body=$("sc-filter-sheet-body"), panel=$("sc-filt");
+  if(!scIsPhoneFilters()||!sheet||!body||!panel) return;
+  if(panel.parentNode!==body) body.appendChild(panel);
+  show(panel,true);
+  sheet.classList.remove("hidden");
+  sheet.setAttribute("aria-hidden","false");
+  if($("sc-filt-btn")) $("sc-filt-btn").setAttribute("aria-expanded","true");
+  scPositionFilterSheet();
+  scRenderFilt();
+}
+function scCloseFilterSheet(){
+  var sheet=$("sc-filter-sheet"), host=$("sc-filt-host"), panel=$("sc-filt");
+  if(panel&&host&&panel.parentNode!==host) host.appendChild(panel);
+  if(sheet){
+    sheet.classList.add("hidden");
+    sheet.setAttribute("aria-hidden","true");
+  }
+  if($("sc-filt-btn")) $("sc-filt-btn").setAttribute("aria-expanded","false");
+}
+function scActiveFilterChipsList(){
+  if(window.CatalogCore&&CatalogCore.stockCountActiveFilterChips){
+    return CatalogCore.stockCountActiveFilterChips(SC.cat, SC.brands, SC.hideZero);
+  }
+  var out=[], c=String(SC.cat||"ALL").toUpperCase();
+  if(c&&c!=="ALL"){ var map={STOCK:"Stock",TESTER:"Tester",GWPS:"GWPs",OTH:"OTH"}; out.push({kind:"cat",value:c,label:map[c]||c}); }
+  (SC.brands||[]).forEach(function(b){ if(b) out.push({kind:"brand",value:b,label:b}); });
+  if(SC.hideZero===false) out.push({kind:"zero",value:"0",label:"รวม POS = 0"});
+  return out;
+}
+function scClearFilters(){
+  SC.cat="ALL"; SC.brands=[]; SC.hideZero=true; SC.lineLimit=80;
+  try{ if($("sc-zero")) $("sc-zero").checked=false; }catch(e){}
+  scPersist();
+  scOnFilt();
+}
+function scClearCatAndBrandFilters(){
+  SC.cat="ALL"; SC.brands=[]; SC.lineLimit=80;
+  scOnFilt();
+}
+function scRemoveActiveFilterChip(kind, val){
+  if(kind==="cat") SC.cat="ALL";
+  else if(kind==="brand") SC.brands=(SC.brands||[]).filter(function(b){return b!==val;});
+  else if(kind==="zero"){ SC.hideZero=true; try{ if($("sc-zero")) $("sc-zero").checked=false; }catch(e){} scPersist(); }
+  SC.lineLimit=80;
+  scOnFilt();
+}
+function scSyncFilterChrome(){
+  var chips=scActiveFilterChipsList();
+  var badge=$("sc-filt-badge"), actEl=$("sc-filt-active"), warnEl=$("sc-count-filt-warn"), warnTxt=$("sc-count-filt-warn-txt"), doneBtn=$("sc-filt-done");
+  if(badge){
+    badge.textContent=String(chips.length);
+    badge.classList.toggle("hidden", chips.length===0);
+  }
+  if(actEl){
+    var html=chips.map(function(ch){
+      return '<button type="button" class="sc-achip" data-rm-kind="'+esc(ch.kind)+'" data-rm-val="'+esc(ch.value)+'">'+esc(ch.label)+' ×</button>';
+    }).join("");
+    if(chips.length) html+='<button type="button" class="sc-achip-clear" data-rm-all="1">ล้าง</button>';
+    actEl.innerHTML=html;
+  }
+  var cbOnly=chips.filter(function(ch){return ch.kind==="cat"||ch.kind==="brand";});
+  if(warnEl&&warnTxt){
+    var showWarn=SC.work==="count"&&cbOnly.length>0;
+    show(warnEl, showWarn);
+    if(showWarn){
+      warnTxt.textContent="🔍 กรองอยู่: "+cbOnly.map(function(x){return x.label;}).join(" · ")+" (ซ่อนรายการอื่น)";
+    }
+  }
+  if(doneBtn){
+    if(SC.work==="rec"&&SC.sess){
+      var recQ=$("sc-rec-q")?$("sc-rec-q").value.trim():"";
+      var pool=scReconcile().filter(scZeroOk).filter(function(r){ return scReconcileRowMatchesQ(r, recQ); });
+      var cnt=pool.filter(function(r){ return scRecRowMatchesRfilt(r, SC.rfilt||"All"); }).length;
+      doneBtn.textContent="ดูผลลัพธ์ ("+cnt+" แถว)";
+    }else{
+      doneBtn.textContent="ตกลง · Done";
+    }
+  }
+}
 function scRenderFilt(){
   var cat=$("sc-cat"), br=$("sc-brandf"); if(!cat||!br) return;
   SC.cat=SC.cat||"ALL";
@@ -9628,7 +9901,7 @@ function scRenderFilt(){
   }).join("");
   cat.onclick=function(e){var b=e.target.closest("[data-c]");if(!b)return;SC.cat=b.getAttribute("data-c");SC.lineLimit=80;scOnFilt();};
   var all=scCountBrands(), act=scActiveBrands(), allOn=!SC.brands||!SC.brands.length;
-  if(!all.length){ br.innerHTML='<div class="sc-brand-empty">นำเข้า SOH แล้วจะมีตัวกรองแบรนด์ที่นี่</div>'; br.onclick=null; return; }
+  if(!all.length){ br.innerHTML='<div class="sc-brand-empty">นำเข้า SOH แล้วจะมีตัวกรองแบรนด์ที่นี่</div>'; br.onclick=null; scSyncFilterChrome(); return; }
   br.innerHTML='<button type="button" data-b="__ALL__"'+(allOn?' class="on"':"")+'>ทั้งหมด</button>'+all.map(function(b){return '<button type="button" data-b="'+esc(b)+'"'+(!allOn&&act.indexOf(b)>=0?' class="on"':"")+">"+esc(b)+"</button>";}).join("");
   br.onclick=function(e){
     var b=e.target.closest("[data-b]"); if(!b) return;
@@ -9641,6 +9914,7 @@ function scRenderFilt(){
     SC.lineLimit=80;
     scOnFilt();
   };
+  scSyncFilterChrome();
 }
 function scOverSum(rows){
   var pos=0,counted=0,done=0,total=rows.length;
@@ -9650,7 +9924,7 @@ function scOverSum(rows){
 function scRenderOver(){
   var el=$("sc-over"); if(!el||!SC.sess) return;
   var soh=SC.sess.soh||[];
-  if(!soh.length){ el.innerHTML='<h3>ภาพรวมการนับ</h3><div class="sc-empty" style="padding-top:0">นำเข้า POS SOH ก่อน จึงจะเห็นภาพรวมตามแบรนด์และประเภทสินค้า</div>'; return; }
+  if(!soh.length){ el.innerHTML='<h3>ภาพรวมการนับ</h3><div class="sc-empty" style="padding-top:0">นำเข้า POS SOH ก่อน จึงจะเห็นภาพรวมตามแบรนด์และประเภทสินค้า</div><div class="sc-over-cta"><button type="button" class="btn" data-go="import">นำเข้า SOH →</button><button type="button" class="btn2" data-go="count">เริ่มนับ →</button></div>'; el.onclick=function(e){var g=e.target.closest("[data-go]");if(g)scWork(g.getAttribute("data-go"));}; return; }
   var rows=scReconcile(true);
   var use=rows.filter(function(r){return r.pos!==0||r.counted!==0;});
   var g=scOverSum(use);
@@ -9661,29 +9935,40 @@ function scRenderOver(){
     var part=use.filter(function(r){return scRowBucket(r)===t[0];});
     return card(t[1],t[0],scOverSum(part));
   }).join("");
-  var brands=scCountBrands().slice();
-  var seen={}; brands.forEach(function(b){seen[b]=1;});
-  use.forEach(function(r){ if(r.brand&&!seen[r.brand]){ seen[r.brand]=1; brands.push(r.brand);} });
-  var body=brands.map(function(b){
-    var part=use.filter(function(r){return r.brand===b;});
+  var groups=window.CatalogCore&&CatalogCore.stockCountOverviewBrandGroups
+    ?CatalogCore.stockCountOverviewBrandGroups(use, scCountBrands())
+    :scCountBrands().map(function(b){return {key:b,label:b,isUnbranded:false};});
+  var body=groups.map(function(grp){
+    var part=use.filter(function(r){
+      return grp.isUnbranded?!String(r.brand||"").trim():r.brand===grp.key;
+    });
     var s=scOverSum(part);
-    return '<tr data-b="'+esc(b)+'"><td>'+esc(b)+'</td><td class="num">'+s.pos+'</td><td class="num">'+s.counted+'</td><td class="num">'+(s.diff>0?"+":"")+s.diff+'</td><td class="num">'+s.done+'/'+s.total+'</td><td class="num">'+s.pct+'%</td></tr>';
+    if(grp.isUnbranded){
+      return '<tr class="is-unbranded"><td>'+esc(grp.label)+'</td><td class="num">'+s.pos+'</td><td class="num">'+s.counted+'</td><td class="num">'+(s.diff>0?"+":"")+s.diff+'</td><td class="num">'+s.done+'/'+s.total+'</td><td class="num">'+s.pct+'%</td></tr>';
+    }
+    return '<tr data-b="'+esc(grp.key)+'"><td>'+esc(grp.label)+'</td><td class="num">'+s.pos+'</td><td class="num">'+s.counted+'</td><td class="num">'+(s.diff>0?"+":"")+s.diff+'</td><td class="num">'+s.done+'/'+s.total+'</td><td class="num">'+s.pct+'%</td></tr>';
   }).join("");
-  el.innerHTML='<h3>ภาพรวมการนับ</h3><div class="sc-over-hero"><div class="pct">เสร็จแล้ว '+g.pct+'%</div><div class="nums">POS '+g.pos+' · นับแล้ว '+g.counted+' · ส่วนต่าง '+(g.diff>0?"+":"")+g.diff+'<br>SKU ที่นับแล้ว '+g.done+' / '+g.total+'</div></div><div class="sc-flab">ตามประเภทสินค้า · แตะเพื่อกรองหน้านับ</div><div class="sc-over-grid">'+types+'</div><div class="sc-flab">ตามแบรนด์ · แตะเพื่อกรองหน้านับ</div><div style="overflow:auto"><table class="sc-preview sc-over-br"><thead><tr><th>แบรนด์</th><th>POS</th><th>นับ</th><th>ส่วนต่าง</th><th>SKU</th><th>%</th></tr></thead><tbody>'+(body||'<tr><td colspan="6">ไม่มีแบรนด์</td></tr>')+'</tbody></table></div>';
+  el.innerHTML='<h3>ภาพรวมการนับ</h3><div class="sc-over-hero"><div class="pct">เสร็จแล้ว '+g.pct+'%</div><div class="nums">POS '+g.pos+' · นับแล้ว '+g.counted+' · ส่วนต่าง '+(g.diff>0?"+":"")+g.diff+'<br>SKU ที่นับแล้ว '+g.done+' / '+g.total+'</div><div class="sc-over-cta"><button type="button" class="btn" data-go="count">เริ่มนับต่อ →</button><button type="button" class="btn2" data-go="rec">กระทบยอด →</button></div></div><div class="sc-flab">ตามประเภทสินค้า · แตะเพื่อกรองหน้านับ</div><div class="sc-over-grid">'+types+'</div><div class="sc-flab">ตามแบรนด์ · แตะเพื่อกรองหน้านับ</div><div style="overflow:auto"><table class="sc-preview sc-over-br"><thead><tr><th>แบรนด์</th><th>POS</th><th>นับ</th><th>ส่วนต่าง</th><th>SKU</th><th>%</th></tr></thead><tbody>'+(body||'<tr><td colspan="6">ไม่มีแบรนด์</td></tr>')+'</tbody></table></div>';
   el.onclick=function(e){
+    var goBtn=e.target.closest("[data-go]");
+    if(goBtn){ scWork(goBtn.getAttribute("data-go")); return; }
     var card=e.target.closest("[data-k]");
     var row=e.target.closest("tr[data-b]");
     if(card){ SC.cat=card.getAttribute("data-k"); scWork("count"); return; }
     if(row){ SC.brands=[row.getAttribute("data-b")]; scWork("count"); }
   };
 }
+function scCloseAllSessionPopovers(){
+  [].forEach.call(document.querySelectorAll(".sc-sess-pop"),function(p){ p.classList.add("hidden"); });
+  [].forEach.call(document.querySelectorAll(".sc-sess-more[aria-expanded='true']"),function(b){ b.setAttribute("aria-expanded","false"); });
+}
 function scInit(){
   scLoadStore();
   scWarmPkSohSnap();
   if($("sc-loc")) $("sc-loc").value=SC.loc;
   pkEnsureScCombos();
-  $("sc-new").onclick=function(){scForm();};
-  $("sc-reload").onclick=function(){scRefreshList($("sc-q").value.trim(),{force:true});};
+  $("sc-new").onclick=function(){scCloseAllSessionPopovers();scForm();};
+  $("sc-reload").onclick=function(){scCloseAllSessionPopovers();scRefreshList($("sc-q").value.trim(),{force:true});};
   $("sc-q").addEventListener("input",function(){
     var v=$("sc-q").value.trim();
     scApplyLocalSessionFilter(v);
@@ -9693,9 +9978,60 @@ function scInit(){
   $("sc-q").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();var v=$("sc-q").value.trim();var n=parseScScan(v);if(n) scOpen(n); else scRefreshList(v,{force:true});}});
   $("sc-f-ok").onclick=scFormSubmit;
   $("sc-f-cancel").onclick=function(){scShow("home");};
-  $("sc-homebtn").onclick=function(){scFlush();scHideOpenOverlay(true);scShow("home");};
+  $("sc-homebtn").onclick=function(){scCloseFilterSheet();scFlush();scHideOpenOverlay(true);scShow("home");};
   if($("sc-open-ov-cancel")) $("sc-open-ov-cancel").onclick=function(){scCancelOpenOverlay();};
-  $("sc-sub").addEventListener("click",function(e){var b=e.target.closest("button[data-w]");if(b){ scRecountFlushAll(); closeSheet(false); scWork(b.getAttribute("data-w")); }});
+  $("sc-sub").addEventListener("click",function(e){var b=e.target.closest("button[data-w]");if(b){ scRecountFlushAll(); scCloseFilterSheet(); closeSheet(false); scWork(b.getAttribute("data-w")); }});
+  if($("sc-filt-btn")) $("sc-filt-btn").onclick=function(){ scOpenFilterSheet(); };
+  if($("sc-filter-backdrop")) $("sc-filter-backdrop").onclick=function(){ scCloseFilterSheet(); };
+  if($("sc-filter-x")) $("sc-filter-x").onclick=function(){ scCloseFilterSheet(); };
+  if($("sc-filt-done")) $("sc-filt-done").onclick=function(){ scCloseFilterSheet(); };
+  if($("sc-filt-clear")) $("sc-filt-clear").onclick=function(){ scClearFilters(); };
+  if($("sc-count-filt-clear")) $("sc-count-filt-clear").onclick=function(){ scClearCatAndBrandFilters(); };
+  if($("sc-filt-active")){
+    $("sc-filt-active").addEventListener("click",function(e){
+      var allBtn=e.target.closest("[data-rm-all]");
+      if(allBtn){ scClearFilters(); return; }
+      var chip=e.target.closest("[data-rm-kind]");
+      if(chip) scRemoveActiveFilterChip(chip.getAttribute("data-rm-kind"), chip.getAttribute("data-rm-val"));
+    });
+  }
+  if($("sc-rec-q")){
+    var syncRecQClear=function(){
+      if($("sc-rec-q-clear")) $("sc-rec-q-clear").classList.toggle("hidden", !$("sc-rec-q").value);
+    };
+    $("sc-rec-q").addEventListener("input",function(){
+      syncRecQClear();
+      clearTimeout(scInit.recQt);
+      scInit.recQt=setTimeout(function(){ SC.lineLimit=80; scRenderRec(); }, 120);
+    });
+    if($("sc-rec-q-clear")){
+      $("sc-rec-q-clear").onclick=function(){
+        $("sc-rec-q").value="";
+        syncRecQClear();
+        SC.lineLimit=80;
+        scRenderRec();
+      };
+    }
+  }
+  document.addEventListener("click",function(e){
+    if(!e.target.closest(".sc-sess-pop")&&!e.target.closest(".sc-sess-more")) scCloseAllSessionPopovers();
+  });
+  document.addEventListener("keydown",function(e){
+    if(e.key==="Escape"){
+      scCloseAllSessionPopovers();
+      if($("sc-filter-sheet")&&!$("sc-filter-sheet").classList.contains("hidden")) scCloseFilterSheet();
+    }
+  });
+  window.addEventListener("resize",function(){
+    if(!scIsPhoneFilters()) scCloseFilterSheet();
+    else scPositionFilterSheet();
+  });
+  try{
+    if(window.visualViewport){
+      window.visualViewport.addEventListener("resize", scPositionFilterSheet);
+      window.visualViewport.addEventListener("scroll", scPositionFilterSheet);
+    }
+  }catch(e){}
   if($("sc-recount-toggle")) $("sc-recount-toggle").onclick=function(){ scRecountToggleMode(); };
   if($("sc-recount-undo")) $("sc-recount-undo").onclick=function(){ scRecountUndoLast(); };
   if($("sc-rtable")) $("sc-rtable").addEventListener("click", scRecountTableClick);
@@ -9712,14 +10048,15 @@ function scInit(){
     scPersist();
     scRenderCount();
   });
-  $("sc-loc").addEventListener("change",function(){SC.loc=$("sc-loc").value.trim();scPersist();});
+  $("sc-loc").addEventListener("change",function(){SC.loc=$("sc-loc").value.trim();scPersist();scRenderCheckPanel();});
+  $("sc-loc").addEventListener("input",function(){SC.loc=$("sc-loc").value.trim();scRenderCheckPanel();});
   $("sc-file").addEventListener("change",scOnFile);
   $("sc-br-all").onclick=function(){scTickBrands(true);};
   $("sc-br-none").onclick=function(){scTickBrands(false);};
   $("sc-imp-save").onclick=scSaveImport;
   if($("sc-zero")){
     $("sc-zero").checked=!SC.hideZero;
-    $("sc-zero").onchange=function(){SC.hideZero=!$("sc-zero").checked;scPersist();if(SC.work==="rec")scRenderRec();else if(SC.work==="count")scRenderCount();else if(SC.work==="over")scRenderOver();};
+    $("sc-zero").onchange=function(){SC.hideZero=!$("sc-zero").checked;scPersist();if(SC.work==="rec")scRenderRec();else if(SC.work==="count")scRenderCount();else if(SC.work==="over")scRenderOver();else scRenderFilt();};
   }
   $("sc-x-sum").onclick=function(){scExport("sum");};
   $("sc-x-rec").onclick=function(){scExport("rec");};
@@ -9744,6 +10081,8 @@ function scInit(){
   scRefreshList("");
 }
 function scShow(v){
+  scCloseAllSessionPopovers();
+  scCloseFilterSheet();
   pkHideAll();
   show($("sc-root"),true);
   SC.view=v==="form"?"form":(v==="work"&&scCur()?"work":"home");
@@ -9759,6 +10098,7 @@ function scWork(w){
   w=w||"count";
   if(SC.work==="rec"&&w!=="rec") scRecountFlushAll();
   if(w!=="rec"&&SC.recountMode) SC.recountMode=false;
+  scCloseFilterSheet();
   SC.work=w;
   ["over","import","count","rec","log","exp"].forEach(function(k){
     var pane=$(k==="count"?"sc-countp":k==="log"?"sc-logp":k==="rec"?"sc-rec":k==="exp"?"sc-exp":k==="over"?"sc-over":"sc-import");
@@ -9768,13 +10108,15 @@ function scWork(w){
   var needCam=SC.work==="count";
   var showFilt=SC.work==="count"||SC.work==="rec";
   if($("sc-filt")) show($("sc-filt"),showFilt);
+  if($("sc-filt-bar")) show($("sc-filt-bar"),showFilt);
+  if($("sc-count-filt-warn")&&SC.work!=="count") show($("sc-count-filt-warn"),false);
   if(!needCam){ try{ pauseCam(); }catch(e){} }
   scParkScan(needCam);
   show($("scan"),needCam);
   if(needCam){
     $("q").placeholder="บาร์โค้ด / SKU / ชื่อสินค้า";
     camWanted();
-  }else if(SC.work==="rec") $("q").placeholder="ค้นหา SKU / บาร์โค้ด / ชื่อ · กระทบยอด";
+  }
   scUpdateScanHint();
   scRenderHead();
   if(showFilt) scRenderFilt();
@@ -9828,7 +10170,26 @@ function scFormSubmit(){
   }).catch(function(){toast("ออฟไลน์ — ลองอีกครั้ง");});
 }
 function scCard(s){
-  return '<div class="bx" data-no="'+esc(s.sessionNo)+'"><div class="bx-t">'+esc(s.sessionNo)+'</div><div class="bx-s">'+esc(s.counterName||s.counterCode||"")+'</div><div class="bx-m">'+esc(s.countDate||"")+' · '+esc(s.countedBy||"")+' · นับ '+(s.totalCounted||0)+' · SOH '+(s.sohRows||0)+'</div><div class="sc-actions" style="margin-top:8px"><button type="button" class="btn2 sc-open" style="flex:none;margin:0;padding:6px 12px">เปิด</button><button type="button" class="btn2 sc-del" style="flex:none;margin:0;padding:6px 12px">ลบ</button></div></div>';
+  var cnt=Number(s.totalCounted)||0, soh=Number(s.sohRows)||0;
+  var pillCls="sc-sess-pill"+(cnt>0?" has-cnt":"");
+  return '<div class="bx sc-sess-card" data-no="'+esc(s.sessionNo)+'">'+
+    '<div class="sc-sess-main">'+
+      '<div class="sc-sess-top">'+
+        '<span class="sc-sess-no">'+esc(s.sessionNo)+'</span>'+
+        '<span class="'+pillCls+'">นับ '+cnt+' / SOH '+soh+'</span>'+
+      '</div>'+
+      '<div class="sc-sess-ctr">'+esc(s.counterName||s.counterCode||"")+'</div>'+
+      '<div class="sc-sess-meta">'+esc(s.countDate||"")+(s.countedBy?" · "+esc(s.countedBy):"")+'</div>'+
+    '</div>'+
+    '<div class="sc-sess-side">'+
+      '<button type="button" class="sc-sess-more" data-sc-menu="1" aria-label="เมนูรอบนับ" aria-haspopup="menu" aria-expanded="false">⋯</button>'+
+      '<span class="sc-sess-chev" aria-hidden="true">›</span>'+
+    '</div>'+
+    '<div class="sc-sess-pop hidden" role="menu">'+
+      '<button type="button" class="sc-open" role="menuitem">เปิดรอบนับ</button>'+
+      '<button type="button" class="sc-del" role="menuitem">🗑 ลบเซสชัน · Delete</button>'+
+    '</div>'+
+  '</div>';
 }
 function scSetListStatus(opts){
   var el=$("sc-list-status"); if(!el) return;
@@ -9841,7 +10202,34 @@ function scBindSessionsListClicks(el){
   el.onclick=function(e){
     var card=e.target.closest(".bx"); if(!card) return;
     var no=card.getAttribute("data-no");
-    if(e.target.classList.contains("sc-del")){e.stopPropagation();scDelete(no);return;}
+    var moreBtn=e.target.closest(".sc-sess-more");
+    if(moreBtn){
+      e.stopPropagation();
+      var pop=card.querySelector(".sc-sess-pop");
+      var wasOpen=pop&&!pop.classList.contains("hidden");
+      scCloseAllSessionPopovers();
+      if(pop&&!wasOpen){
+        pop.classList.remove("hidden");
+        moreBtn.setAttribute("aria-expanded","true");
+      }
+      return;
+    }
+    var delBtn=e.target.closest(".sc-del");
+    if(delBtn){
+      e.stopPropagation();
+      scCloseAllSessionPopovers();
+      scDelete(no);
+      return;
+    }
+    var openBtn=e.target.closest(".sc-open");
+    if(openBtn){
+      e.stopPropagation();
+      scCloseAllSessionPopovers();
+      scOpen(no);
+      return;
+    }
+    if(e.target.closest(".sc-sess-pop")){ e.stopPropagation(); return; }
+    scCloseAllSessionPopovers();
     scOpen(no);
   };
 }
@@ -11035,7 +11423,20 @@ function scOnFile(ev){
   if(/\.csv$|\.txt$/i.test(name)) reader.readAsText(f);
   else reader.readAsArrayBuffer(f);
 }
+function scRenderImportCurrent(){
+  var el=$("sc-imp-current"); if(!el) return;
+  var soh=(SC.sess&&SC.sess.soh)||[];
+  if(!soh.length){ el.innerHTML=""; show(el,false); return; }
+  var totalPos=soh.reduce(function(n,r){return n+(Number(r&&r.qty)||0);},0);
+  var brands=scCountBrands();
+  var bPreview=brands.length?(" · "+brands.slice(0,3).join(", ")+(brands.length>3?(" +"+(brands.length-3)):"")):"";
+  el.innerHTML='<div class="t">✓ นำเข้า SOH แล้ว: '+soh.length+' SKU ('+totalPos+' ชิ้น)</div>'+
+    '<div>'+brands.length+' แบรนด์'+esc(bPreview)+'</div>'+
+    '<div class="w">⚠ การนำเข้าไฟล์ใหม่จะแทนที่ SOH เดิมของรอบนี้</div>';
+  show(el,true);
+}
 function scRenderImport(){
+  scRenderImportCurrent();
   var box=$("sc-imap"), r=SC.imp;
   if(!r){show(box,false);return;}
   show(box,true);
@@ -11619,15 +12020,16 @@ function scRenderCheckPanel(){
   var checking=SC.mode==="check";
   if(banner){
     show(banner,true);
+    var locSuffix=(SC.loc&&String(SC.loc).trim())?(" · ที่เก็บ: "+String(SC.loc).trim()):"";
     if(checking){
       banner.className="sc-mode-banner check";
       banner.textContent="โหมดเช็คสต๊อก · ไม่บันทึกยอดนับ";
     }else if(SC.mode==="key"){
       banner.className="sc-mode-banner count";
-      banner.textContent="โหมดนับ · สแกนแล้วคีย์จำนวน";
+      banner.textContent="กำลังนับ: สแกนแล้วคีย์จำนวน"+locSuffix;
     }else{
       banner.className="sc-mode-banner count";
-      banner.textContent="โหมดนับ · สแกนแล้ว +1";
+      banner.textContent="กำลังนับ: สแกนแล้ว +1"+locSuffix;
     }
   }
   if(panel) show(panel, checking);
@@ -11731,6 +12133,14 @@ function scPick(res, onPick, opt){
   if($("sc-pk-all")) $("sc-pk-all").onclick=function(){draw(res.cands);};
   if($("sc-pk-t")) $("sc-pk-t").onclick=function(){draw(tes.length?tes:res.cands);};
 }
+function scIsRecHiddenByFilter(rec){
+  if(!rec) return false;
+  var hasFilt=(SC.cat&&SC.cat!=="ALL")||(SC.brands&&SC.brands.length>0);
+  if(!hasFilt) return false;
+  var sohRec=scSohRowForNet(rec);
+  var checkRow={sku:rec.sku||"",desc:rec.desc||(sohRec&&sohRec.desc)||"",brand:(sohRec&&sohRec.brand)||"",group:sohRec&&sohRec.group,groupOverride:sohRec&&sohRec.groupOverride};
+  return !scPassFilters(checkRow);
+}
 function scCommitCountRec(rec, raw){
   SC.lastScanSku=scLineKey(rec);
   SC.scrollPinAfterScan=true;
@@ -11739,7 +12149,12 @@ function scCommitCountRec(rec, raw){
   scMarkAccepted(raw);
   var after=scCountedOf(scLineKey(rec));
   var st=scSohStatusFor(rec.sku, rec.barcode||raw, after, rec.batch);
-  toast((rec.sku||rec.scanned)+(rec.batch?(" · "+rec.batch):"")+" +1 · "+st.text, st.status==="over"||st.status==="missing"||st.status==="neg"?"warn":"ok");
+  var hidden=scIsRecHiddenByFilter(rec);
+  if(hidden){
+    toast((rec.sku||rec.scanned)+" +1 · บันทึกแล้ว (ซ่อนโดยตัวกรอง — แตะ 'แสดงทั้งหมด' เพื่อดู)","warn");
+  }else{
+    toast((rec.sku||rec.scanned)+(rec.batch?(" · "+rec.batch):"")+" +1 · "+st.text, st.status==="over"||st.status==="missing"||st.status==="neg"?"warn":"ok");
+  }
 }
 function scMaybePickBatch(c, raw, opt, done){
   opt=opt||{}; done=done||function(){};
@@ -11891,7 +12306,11 @@ function scRenderStage(){
     SC.scrollPinAfterScan=true;
     scQueueLines([rec]);
     scMarkAccepted(rec.scanned);
-    toast((rec.sku||rec.scanned)+" × "+n);
+    if(scIsRecHiddenByFilter(rec)){
+      toast((rec.sku||rec.scanned)+" × "+n+" · บันทึกแล้ว (ซ่อนโดยตัวกรอง — แตะ 'แสดงทั้งหมด' เพื่อดู)","warn");
+    }else{
+      toast((rec.sku||rec.scanned)+" × "+n);
+    }
   }
   el.querySelector(".sc-pad").onclick=function(e){
     var b=e.target.closest("button"); if(!b) return;
@@ -11943,7 +12362,41 @@ function scLineHtml(r, pinned){
   var ovSku=String(r.sku||"").trim(); // group-override looks up SOH by real SKU only
   var st=scSohStatusFor(r.sku, r.barcode||code, r.qty, r.batch);
   // data-sku on the row = exact net key (edit/void lookup); display uses scRowCode
-  return '<div class="sc-line'+(pinned?" sc-line-pin":"")+'" data-sku="'+esc(key||code)+'"><div class="d"><div class="sku">'+esc(code)+scBatchBadge(r.batch)+(r.flag?'<span class="sc-flag">'+esc(r.flag)+"</span>":"")+(pinned?'<span class="sc-flag" style="background:#8b0f14">ล่าสุด</span>':"")+' <span class="sc-gchip">'+esc(bucket)+"</span></div><div>"+esc(r.desc||"")+'</div><div class="sc-soh '+esc(st.className)+'">'+esc(st.text)+'</div><div class="bx-m">'+esc(r.brand||"")+(r.location?" · "+esc(r.location):"")+'</div></div><div class="q">'+r.qty+'</div><div><button type="button" class="pk-ib sc-ed">แก้</button> <button type="button" class="pk-ib sc-rm">ลบ</button><div><select class="sc-ov" data-sku="'+esc(ovSku)+'"><option value="">'+bucket+'</option><option value="STOCK">Stock</option><option value="TESTER">Tester</option><option value="GWPS">GWPs</option><option value="OTH">OTH</option></select></div></div></div>';
+  return '<div class="sc-line'+(pinned?" sc-line-pin":"")+'" data-sku="'+esc(key||code)+'"><div class="d"><div class="sku">'+esc(code)+scBatchBadge(r.batch)+(r.flag?'<span class="sc-flag">'+esc(r.flag)+"</span>":"")+(pinned?'<span class="sc-flag" style="background:#8b0f14">ล่าสุด</span>':"")+' <span class="sc-gchip">'+esc(bucket)+"</span></div><div>"+esc(r.desc||"")+'</div><div class="sc-soh '+esc(st.className)+'">'+esc(st.text)+'</div><div class="bx-m">'+esc(r.brand||"")+(r.location?" · "+esc(r.location):"")+'</div></div><div class="sc-line-r"><div class="q">'+r.qty+'</div><button type="button" class="sc-line-more" data-ov-sku="'+esc(ovSku)+'" aria-label="จัดการรายการ">⋯</button></div></div>';
+}
+function scOpenLineActionSheet(sku){
+  if(!String(sku||"").trim()){toast("ไม่พบรหัสรายการ · Missing row code","err");return;}
+  var net=scNet(), n=scNetLookup(net, sku); if(!n) return;
+  var rec=scSohRowForNet(n);
+  var r={sku:n.sku||"",barcode:n.barcode||"",desc:n.desc||(rec&&rec.desc)||"",brand:(rec&&rec.brand)||"",group:rec&&rec.group,groupOverride:rec&&rec.groupOverride,batch:n.batch!=null?n.batch:null,qty:n.qty,flag:n.flag,location:n.location,scanned:n.scanned||""};
+  var key=String(sku).trim();
+  var code=scRowCode(r, key);
+  var bucket=scRowBucket(r);
+  var ovSku=String(r.sku||"").trim();
+  var st=scSohStatusFor(r.sku, r.barcode||code, r.qty, r.batch);
+  var body=openSheet(code, r.desc||"");
+  body.innerHTML='<div class="sc-line-sheet">'+
+    '<div class="sc-ls-sum"><strong>นับได้: '+r.qty+' ชิ้น</strong>'+(r.location?" · ที่เก็บ: "+esc(r.location):"")+'<br><span class="sc-soh '+esc(st.className)+'">'+esc(st.text)+'</span></div>'+
+    '<button type="button" class="btn sc-ls-ed">✎ แก้จำนวน · Edit qty</button>'+
+    '<label class="sc-ls-type">ประเภทสินค้า · Type override'+(ovSku?'':' (ไม่อยู่ใน Master)')+'<select class="sc-ov" data-sku="'+esc(ovSku)+'"'+(ovSku?'':' disabled')+'><option value="">'+esc(bucket)+' (ค่าปัจจุบัน)</option><option value="STOCK">Stock</option><option value="TESTER">Tester</option><option value="GWPS">GWPs</option><option value="OTH">OTH</option></select></label>'+
+    '<button type="button" class="btn2 danger sc-ls-rm">🗑 ลบรายการนี้ · Void</button>'+
+  '</div>';
+  var edBtn=body.querySelector(".sc-ls-ed");
+  if(edBtn) edBtn.onclick=function(){ closeSheet(false); scEditSku(sku); };
+  var rmBtn=body.querySelector(".sc-ls-rm");
+  if(rmBtn) rmBtn.onclick=function(){ closeSheet(false); scVoidSku(sku); };
+  var ovSel=body.querySelector(".sc-ov");
+  if(ovSel){
+    ovSel.onchange=function(e){
+      var v=e.target.value; if(!v||!SC.sess) return;
+      var ovSku=e.target.getAttribute("data-sku")||"";
+      if(!ovSku) return;
+      var target=(SC.sess.soh||[]).filter(function(x){return String(x.sku)===ovSku;})[0];
+      if(target) target.groupOverride=v;
+      closeSheet(false);
+      apiPost({action:"setsohgroup",sessionNo:SC.sess.sessionNo,sku:ovSku,groupOverride:v}).then(function(){toast("เปลี่ยนประเภทเป็น "+v+" แล้ว","ok");scRenderCount();scRenderRec();});
+    };
+  }
 }
 function scCamPreviewLive(){
   // Live camera preview (not cam-off, not typing/keyboard shrink) — scrolling a list pin pushes it off-screen on phones
@@ -12041,6 +12494,7 @@ function scRenderCount(){
 function scLineClick(e){
   var line=e.target.closest(".sc-line"); if(!line) return;
   var sku=line.getAttribute("data-sku"); // net key for แก้/ลบ
+  if(e.target.closest(".sc-line-more")){scOpenLineActionSheet(sku);return;}
   if(e.target.classList.contains("sc-ov")){
     e.target.onchange=function(){
       var v=e.target.value; if(!v||!SC.sess) return;
@@ -12263,7 +12717,7 @@ function scRecountToggleMode(force){
   scRenderRec();
 }
 function scRecountRenderBar(){
-  var toggle=$("sc-recount-toggle"), undo=$("sc-recount-undo"), closed=$("sc-recount-closed");
+  var toggle=$("sc-recount-toggle"), undo=$("sc-recount-undo"), closed=$("sc-recount-closed"), hint=$("sc-recount-hint");
   var hasSess=!!SC.sess;
   var open=scRecountSessionOpen();
   var onRec=SC.work==="rec";
@@ -12273,6 +12727,7 @@ function scRecountRenderBar(){
     toggle.classList.toggle("on", !!SC.recountMode&&open);
   }
   if(closed) show(closed, hasSess&&onRec&&!open);
+  if(hint) show(hint, !!(hasSess&&onRec&&SC.recountMode&&open));
   if(undo){
     var last=SC.recountUndoStack&&SC.recountUndoStack.length?SC.recountUndoStack[SC.recountUndoStack.length-1]:null;
     var showUndo=!!(SC.recountMode&&open&&last);
@@ -12530,16 +12985,39 @@ function scRenderRec(){
     {f:"Match",label:"Match",showCount:false},{f:"Not in POS",label:"Not in POS",showCount:false}
   ];
   if($("sc-zero")) $("sc-zero").checked=!SC.hideZero;
-  var recQ=$("q")?$("q").value.trim():"";
+  var recQ=$("sc-rec-q")?$("sc-rec-q").value.trim():"";
+  if($("sc-rec-q-clear")) $("sc-rec-q-clear").classList.toggle("hidden", !recQ);
   var pool=all.filter(scZeroOk).filter(function(r){ return scReconcileRowMatchesQ(r, recQ); });
   $("sc-rfilt").innerHTML=scRecRfiltChipsHtml(chips, pool, SC.rfilt);
   var rows=pool.filter(function(r){ return scRecRowMatchesRfilt(r, SC.rfilt); });
   var showRecStatusTag=scRecRfiltShowsStatusTag(SC.rfilt);
   rows.sort(scRecRowCompare);
-  var short=all.filter(function(r){return r.status==="Short";}).reduce(function(n,r){return n+r.diff;},0);
-  var over=all.filter(function(r){return r.status==="Over";}).reduce(function(n,r){return n+r.diff;},0);
   var recOn=!!(SC.recountMode&&scRecountSessionOpen());
-  $("sc-rtot").innerHTML="<span>"+rows.length+" แถว</span><span>POS "+all.reduce(function(n,r){return n+r.pos;},0)+" · นับ "+all.reduce(function(n,r){return n+r.counted;},0)+" · ขาด "+short+" · เกิน +"+over+"</span>";
+  var sumRows=recOn?rows.map(function(r){
+    var eff=scRecountEffectiveCounted(r);
+    var diff=scRecountEffectiveDiff(r);
+    var st=diff<0?(eff===0&&r.pos>=0?"Not counted":"Short"):(diff>0?(r.status==="Not in POS"?"Not in POS":"Over"):"Match");
+    return {pos:r.pos,counted:eff,diff:diff,status:st};
+  }):rows;
+  var sum=window.CatalogCore&&CatalogCore.stockCountReconcileSummary
+    ?CatalogCore.stockCountReconcileSummary(sumRows)
+    :{
+      rowCount:sumRows.length,
+      pos:sumRows.reduce(function(n,r){return n+(Number(r.pos)||0);},0),
+      counted:sumRows.reduce(function(n,r){return n+(Number(r.counted)||0);},0),
+      shortTotal:sumRows.reduce(function(n,r){return n+(r.diff<0?r.diff:0);},0),
+      overTotal:sumRows.reduce(function(n,r){return n+(r.diff>0?r.diff:0);},0)
+    };
+  var shortCls=sum.shortTotal<0?" neg":"";
+  var overCls=sum.overTotal>0?" pos":"";
+  $("sc-rtot").innerHTML='<div class="sc-rtot-rows">'+sum.rowCount+' แถว</div>'+
+    '<div class="sc-rtot-grid">'+
+      '<div><span class="sc-rtot-k">POS</span><span class="sc-rtot-v">'+sum.pos+'</span></div>'+
+      '<div><span class="sc-rtot-k">นับ</span><span class="sc-rtot-v">'+sum.counted+'</span></div>'+
+      '<div><span class="sc-rtot-k">ขาด</span><span class="sc-rtot-v'+shortCls+'">'+sum.shortTotal+'</span></div>'+
+      '<div><span class="sc-rtot-k">เกิน</span><span class="sc-rtot-v'+overCls+'">+'+sum.overTotal+'</span></div>'+
+    '</div>';
+  if($("sc-filt-done")&&SC.work==="rec") $("sc-filt-done").textContent="ดูผลลัพธ์ ("+rows.length+" แถว)";
   var lim=SC.lineLimit||80;
   var showRows=rows.slice(0,lim);
   var body=showRows.map(function(r){
@@ -12548,7 +13026,7 @@ function scRenderRec(){
     var cls=diff<0?"neg":(diff>0?"pos":"");
     var d=diff>0?("+"+diff):String(diff);
     var bucket=scRowBucket(r);
-  var pend=recOn&&scRecountPendingOf(scRecountRowKey(r));
+    var pend=recOn&&scRecountPendingOf(scRecountRowKey(r));
     var countCell=recOn
       ?'<span class="sc-rec-stepper"><button type="button" class="sc-rec-minus"'+(eff<=0?' disabled':"")+'>−</button><button type="button" class="sc-rec-num'+(pend?" has-pend":"")+'">'+eff+'</button><button type="button" class="sc-rec-plus">+</button></span>'
       :String(r.counted);
@@ -12557,18 +13035,23 @@ function scRenderRec(){
     var bcView=scReconcileBarcodeForRow(r);
     var bcHtml=scRecBarcodeHtml(bcView);
     var batchLbl=scUseBatch()?(r.batch?scBatchBadge(r.batch):' <span class="sc-batch-badge">(no batch)</span>'):"";
-    var batchTd=scUseBatch()?("<td class=\"c sc-rec-batch\">"+batchLbl+"</td>"):"";
+    var batchTd=scUseBatch()?("<td class=\"c sc-rec-batch sc-rec-batch-desk\">"+batchLbl+"</td>"):"";
+    var batchMob=scUseBatch()?('<div class="sc-rec-batch-mob">'+batchLbl+"</div>"):"";
     var stag="";
     if(showRecStatusTag){
       var stagCls=window.CatalogCore&&CatalogCore.stockCountReconcileStatusTagClass?CatalogCore.stockCountReconcileStatusTagClass(r.status):"other";
       stag=' <span class="sc-rec-stag '+esc(stagCls)+'">'+esc(r.status||"")+"</span>";
     }
-    return "<tr data-rec-key=\""+key+"\" data-rec-sku=\""+esc(r.sku)+"\" data-rec-barcode=\""+esc(r.barcode)+"\" data-rec-scanned=\""+esc(r.scanned||"")+"\" data-rec-flag=\""+esc(r.flag||"")+"\" data-rec-desc=\""+esc(r.desc)+"\" data-rec-pos=\""+r.pos+"\" data-rec-counted=\""+r.counted+"\" data-rec-group=\""+esc(r.group||"")+"\" data-rec-batch=\""+esc(r.batch==null?"":String(r.batch||""))+"\"><td class=\"c\">"+esc(codeDisp)+(r.flag?' <span class="sc-flag">'+esc(r.flag)+"</span>":"")+' <span class="sc-gchip">'+esc(bucket)+"</span>"+stag+'<div class="sc-rec-bc-mob">'+bcHtml+"</div></td>"+batchTd+"<td class=\"c sc-rec-bc-desk\">"+bcHtml+"</td><td class=\"sc-rec-desc\">"+esc(r.desc)+"</td><td>"+r.pos+"</td><td>"+countCell+"</td><td class=\"diff "+cls+"\">"+d+"</td></tr>";
+    return "<tr data-rec-key=\""+key+"\" data-rec-sku=\""+esc(r.sku)+"\" data-rec-barcode=\""+esc(r.barcode)+"\" data-rec-scanned=\""+esc(r.scanned||"")+"\" data-rec-flag=\""+esc(r.flag||"")+"\" data-rec-desc=\""+esc(r.desc)+"\" data-rec-pos=\""+r.pos+"\" data-rec-counted=\""+r.counted+"\" data-rec-group=\""+esc(r.group||"")+"\" data-rec-batch=\""+esc(r.batch==null?"":String(r.batch||""))+"\"><td class=\"c sc-rec-main\">"+esc(codeDisp)+(r.flag?' <span class="sc-flag">'+esc(r.flag)+"</span>":"")+' <span class="sc-gchip">'+esc(bucket)+"</span>"+stag+batchMob+'<div class="sc-rec-bc-mob">'+bcHtml+'</div><div class="sc-rec-desc-mob">'+esc(r.desc)+"</div></td>"+batchTd+"<td class=\"c sc-rec-bc-desk\">"+bcHtml+"</td><td class=\"sc-rec-desc sc-rec-desc-desk\">"+esc(r.desc)+"</td><td class=\"sc-rec-pos\">"+r.pos+"</td><td class=\"sc-rec-cnt\">"+countCell+"</td><td class=\"diff "+cls+"\">"+d+"</td></tr>";
   }).join("");
   var recCols=scUseBatch()?7:6;
-  if(rows.length>lim) body+='<tr><td colspan="'+recCols+'"><button type="button" class="sc-more" id="sc-rec-more">แสดงเพิ่ม · Show more ('+(rows.length-lim)+')</button></td></tr>';
-  var thBatch=scUseBatch()?"<th>Batch</th>":"";
-  $("sc-rtable").innerHTML="<thead><tr><th>SKU</th>"+thBatch+"<th class=\"sc-rec-bc-desk\">Barcode</th><th>Desc</th><th>POS</th><th>นับ</th><th>Diff</th></tr></thead><tbody>"+body+"</tbody>";
+  if(rows.length>lim) body+='<tr class="sc-rec-more-tr"><td colspan="'+recCols+'"><button type="button" class="sc-more" id="sc-rec-more">แสดงเพิ่ม · Show more ('+(rows.length-lim)+')</button></td></tr>';
+  var thBatch=scUseBatch()?'<th class="sc-rec-batch-desk">Batch</th>':"";
+  var tbl=$("sc-rtable");
+  if(tbl){
+    tbl.classList.toggle("is-recount", recOn);
+    tbl.innerHTML='<thead><tr><th class="sc-rec-main-h">สินค้า · SKU</th>'+thBatch+'<th class="sc-rec-bc-desk">Barcode</th><th class="sc-rec-desc-desk">Desc</th><th class="sc-rec-num-h sc-rec-pos-h">POS</th><th class="sc-rec-num-h sc-rec-cnt-h">นับ</th><th class="sc-rec-num-h sc-rec-diff-h">Diff</th></tr></thead><tbody>'+body+"</tbody>";
+  }
   var more=$("sc-rec-more");
   if(more) more.onclick=function(){scRecountFlushAll();SC.lineLimit=(SC.lineLimit||80)+80;scRenderRec();};
 }

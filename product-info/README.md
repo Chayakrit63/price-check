@@ -4,7 +4,7 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261219a`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+Client version string: **`20261220a`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
 
 ## Camera scan (iOS)
 
@@ -20,7 +20,14 @@ All place pickers (Ship To / From, Counter check, Import SOH counter, Stock Coun
 
 Packing API calls are **locked to Supabase** (RPCs + Realtime). The old `?backend=appscript` / `localStorage pk_backend` Sheet override is ignored; on load the client always `removeItem('pk_backend')` so phones previously stuck in Sheet mode self-heal. The **`DB: Sheet (fallback)`** badge never shows.
 
-Non-packing features (Info catalog, Stock Count, POS SOH / `possohlist`, etc.) still use the Apps Script endpoint.
+Non-packing features (Info catalog, etc.) still use the Apps Script endpoint. **Stock Count** (`?count=appscript` rollback) and **POS SOH** (`?soh=appscript` rollback) default to **Supabase** (with `?backend=appscript` forcing both back to Sheet).
+
+### Stock Count & Reconcile mobile UI (`20261220a`)
+
+- Compact single-row filter bar + bottom sheet on `< 900px` (`#sc-filt-bar` / `#sc-filter-sheet`), keeping inline filters on `≥ 900px`.
+- Active-filter warning strip (`#sc-count-filt-warn`) and hidden-scan toast on **นับ**.
+- Dedicated **กระทบยอด** search input (`#sc-rec-q`), KPI summary card (`#sc-rtot`) summing all negative diffs (`Short` + `Not counted`) into **ขาด** and all positive diffs (`Over` + `Not in POS`) into **เกิน** for the active filtered rows, and zero-clip mobile (`≤ 520px`) rows for both normal and Recount Mode.
+- Stacked session cards with overflow `⋯` menu for Delete, plus clean count-line cards with `⋯` action sheet.
 
 ### Mapped packing calls (supabase)
 
@@ -43,7 +50,7 @@ Non-packing features (Info catalog, Stock Count, POS SOH / `possohlist`, etc.) s
 
 Migration `supabase/migrations/20261211090000_packing_008_pos_soh.sql` adds `pos_soh_counters` / `pos_soh` plus RPCs `get_pos_soh`, `list_pos_soh`, `replace_pos_soh`, `delete_pos_soh` (Apps Script `possoh*` shapes). RLS: RPC execute only.
 
-**Client switch (default Sheet):** `?soh=supabase` | `?soh=appscript` | `?soh=default` (clears). Persists in `localStorage` key `pk_soh_backend`. `?backend=appscript` forces SOH to Sheet; `?backend=default` clears the SOH override. Header badge shows `SOH · Supabase` / `SOH · Sheet` when not on the silent default. Packing stays Supabase-only.
+**Client switch (default Supabase):** `?soh=supabase` | `?soh=appscript` | `?soh=default` (clears). Persists in `localStorage` key `pk_soh_backend`. `?backend=appscript` forces SOH to Sheet; `?backend=default` clears the SOH override. Header badge shows `SOH · Supabase` / `SOH · Sheet` when not on the silent default. Packing stays Supabase-only.
 
 Realtime starts after a **new** PK number is reserved (`pkReserve`) and again after header-form edits so the totals channel follows a changed From. Presence peers always use `lastSeen=now` (no 30s idle flicker). Events during save/flush are deferred until the write ends.
 
