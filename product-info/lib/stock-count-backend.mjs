@@ -3,7 +3,7 @@
  * Mirrors Apps Script SC actions and RPCs from packing_009_stock_count.
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261220a";
+export var VERSION = "20261221a";
 
 /** Default is Supabase; use ?count=appscript / ?backend=appscript to roll back to Sheet. */
 export var COUNT_BACKEND_DEFAULT = "supabase";
@@ -355,16 +355,17 @@ export function countBackendBadgeText(mode, meta) {
 }
 
 /**
- * Combine SOH + Count badges.
- * Both on default Supabase → "" (lets #app-ver-label show).
- * Any Sheet override → SOH · Sheet / Count · Sheet / both.
+ * Combine SOH + Count + Catalog badges.
+ * All on default Supabase → "" (lets #app-ver-label show).
+ * Any Sheet override → SOH · Sheet / Count · Sheet / Catalog · Sheet.
  */
-export function combinedBackendBadgeText(sohMode, countMode, sohMeta, countMeta) {
+export function combinedBackendBadgeText(sohMode, countMode, sohMeta, countMeta, catalogMode) {
   sohMeta = sohMeta || {};
   countMeta = countMeta || {};
   var parts = [];
   if (sohMode === "appscript") parts.push("SOH · Sheet");
   if (countMode === "appscript") parts.push("Count · Sheet");
+  if (catalogMode === "appscript") parts.push("Catalog · Sheet");
   return parts.join(" · ");
 }
 

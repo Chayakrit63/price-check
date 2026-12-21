@@ -1915,22 +1915,23 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261220a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261220a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261220a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261220a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261220a"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261220a"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261220a"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261220a"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261220a"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261220a"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261220a"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261220a"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261220a"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261220a"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261221a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261221a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261221a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261221a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261221a"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261221a"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261221a"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261221a"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261221a"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261221a"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261221a"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261221a"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261221a"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261221a"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261221a"></script>
 <script>
-var APP_VER="20261220a";
+var APP_VER="20261221a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -1972,7 +1973,8 @@ var API="https://script.google.com/macros/s/AKfycbwk305ikcfnVjLh4JbCRdgKUZI2W5FD
    Keep in sync with lib/packing-backend.mjs resolvePackBackend.
    POS SOH uses a separate ?soh= switch (default supabase) — see lib/pos-soh.mjs resolveSohBackend.
    Stock Count uses a separate ?count= switch (default supabase) — see lib/stock-count-backend.mjs.
-   ?backend=appscript forces SOH+Count to Sheet; ?backend=supabase forces Supabase; ?backend=default clears overrides. */
+   Item Master catalog uses a separate ?catalog= switch (default supabase) — see lib/catalog-backend.mjs.
+   ?backend=appscript forces SOH+Count+Catalog to Sheet; ?backend=supabase forces Supabase; ?backend=default clears overrides. */
 var PACK_BACKEND_DEFAULT="supabase";
 var PACK_BACKEND=PACK_BACKEND_DEFAULT;
 var SOH_BACKEND_DEFAULT="supabase";
@@ -1981,6 +1983,9 @@ var SOH_BACKEND_META={fromUrl:false,persisted:false};
 var COUNT_BACKEND_DEFAULT="supabase";
 var COUNT_BACKEND=COUNT_BACKEND_DEFAULT;
 var COUNT_BACKEND_META={fromUrl:false,persisted:false};
+var CATALOG_BACKEND_DEFAULT="supabase";
+var CATALOG_BACKEND=CATALOG_BACKEND_DEFAULT;
+var CATALOG_BACKEND_META={fromUrl:false,persisted:false};
 var pkSbClient=null;
 var pkSbReady=null;
 var pkSbRealtime=null;
@@ -2066,14 +2071,51 @@ var pkSbSyncDirty=false;
         COUNT_BACKEND_META={fromUrl:false,persisted:false};
       }
     }
+    var CATB=window.CatalogBackend;
+    if(CATB&&CATB.resolveCatalogBackend){
+      var rcat=CATB.resolveCatalogBackend({search:search,getItem:store.getItem,setItem:store.setItem,removeItem:store.removeItem});
+      CATALOG_BACKEND=rcat.mode||CATALOG_BACKEND_DEFAULT;
+      CATALOG_BACKEND_META={fromUrl:!!rcat.fromUrl,persisted:!!rcat.persisted};
+    }else{
+      var earlyCatParams=new URLSearchParams(String(search||"").replace(/^\?/,""));
+      var earlyCat=String(earlyCatParams.get("catalog")||"").trim().toLowerCase();
+      var earlyCatBackend=String(earlyCatParams.get("backend")||"").trim().toLowerCase();
+      var earlyCatStored="";
+      try{ earlyCatStored=String(localStorage.getItem("pk_catalog_backend")||"").trim().toLowerCase(); }catch(eCatEarly){}
+      if(earlyCat==="default"||earlyCatBackend==="default"){
+        try{ localStorage.removeItem("pk_catalog_backend"); }catch(eCatClr){}
+        CATALOG_BACKEND=CATALOG_BACKEND_DEFAULT;
+        CATALOG_BACKEND_META={fromUrl:true,persisted:false};
+      }else if(earlyCatBackend==="appscript"||earlyCatBackend==="appsscript"||earlyCatBackend==="gas"||earlyCatBackend==="sheet"){
+        CATALOG_BACKEND="appscript";
+        CATALOG_BACKEND_META={fromUrl:true,persisted:true};
+        try{ localStorage.setItem("pk_catalog_backend","appscript"); }catch(eCatSet){}
+      }else if(earlyCatBackend==="supabase"){
+        CATALOG_BACKEND="supabase";
+        CATALOG_BACKEND_META={fromUrl:true,persisted:true};
+        try{ localStorage.setItem("pk_catalog_backend","supabase"); }catch(eCatSetSb){}
+      }else if(earlyCat==="supabase"||earlyCat==="appscript"||earlyCat==="appsscript"||earlyCat==="gas"||earlyCat==="sheet"){
+        CATALOG_BACKEND=earlyCat==="supabase"?"supabase":"appscript";
+        CATALOG_BACKEND_META={fromUrl:true,persisted:true};
+        try{ localStorage.setItem("pk_catalog_backend",CATALOG_BACKEND); }catch(eCatSet2){}
+      }else if(earlyCatStored==="supabase"||earlyCatStored==="appscript"){
+        CATALOG_BACKEND=earlyCatStored;
+        CATALOG_BACKEND_META={fromUrl:false,persisted:true};
+      }else{
+        CATALOG_BACKEND=CATALOG_BACKEND_DEFAULT;
+        CATALOG_BACKEND_META={fromUrl:false,persisted:false};
+      }
+    }
     applyCountCacheStores();
-    // Never strip ?soh=/?count=/?backend= until BOTH feature modules are ready —
+    // Never strip ?soh=/?count=/?catalog=/?backend= until ALL feature modules are ready —
     // otherwise the first sync call (before deferred type=module loads) deletes
     // ?soh=supabase from location.search and waitFeatureMods never sees it.
     var sohReady=!!(PS&&PS.resolveSohBackend);
     var countReady=!!(CB&&CB.resolveCountBackend);
+    var catReady=!!(CATB&&CATB.resolveCatalogBackend);
     if(!(sohReady&&countReady)) return;
-    // Clean one-shot ?soh= / ?count= / ?backend= override params (keep other qs).
+    if(!catReady) return;
+    // Clean one-shot ?soh= / ?count= / ?catalog= / ?backend= override params (keep other qs).
     try{
       var nextSearch=search;
       if(PS.stripSohSwitchParams){
@@ -2084,13 +2126,18 @@ var pkSbSyncDirty=false;
         var b=CB.stripCountSwitchParams(nextSearch);
         if(b&&b.changed) nextSearch=b.search||"";
       }
+      if(CATB.stripCatalogSwitchParams){
+        var c=CATB.stripCatalogSwitchParams(nextSearch);
+        if(c&&c.changed) nextSearch=c.search||"";
+      }
       try{
         var p=new URLSearchParams(String(nextSearch||"").replace(/^\?/,""));
         var changed=false;
         if(p.has("count")){p.delete("count");changed=true;}
         if(p.has("soh")){p.delete("soh");changed=true;}
+        if(p.has("catalog")){p.delete("catalog");changed=true;}
         var bb=String(p.get("backend")||"").trim().toLowerCase();
-        if(bb==="appscript"||bb==="appsscript"||bb==="gas"||bb==="default"||bb==="supabase"){
+        if(bb==="appscript"||bb==="appsscript"||bb==="gas"||bb==="sheet"||bb==="default"||bb==="supabase"){
           p.delete("backend");changed=true;
         }
         if(changed) nextSearch=p.toString()?"?"+p.toString():"";
@@ -2106,8 +2153,9 @@ var pkSbSyncDirty=false;
   (function waitFeatureMods(){
     var sohOk=window.PosSoh&&window.PosSoh.resolveSohBackend;
     var countOk=window.StockCountBackend&&window.StockCountBackend.resolveCountBackend;
+    var catOk=window.CatalogBackend&&window.CatalogBackend.resolveCatalogBackend;
     var cacheOk=!window.ScCache||!!window.ScCache.setScCacheStoreNames||tries>5;
-    if(sohOk&&countOk){
+    if(sohOk&&countOk&&catOk){
       resolveFeatureBackends();
       paintChrome();
       try{ if(typeof scLoadStore==="function") scLoadStore(); }catch(eLoad){}
@@ -2120,17 +2168,19 @@ var pkSbSyncDirty=false;
     var el=$("pk-backend-badge"); if(!el) return;
     var txt="";
     if(window.StockCountBackend&&StockCountBackend.combinedBackendBadgeText){
-      txt=StockCountBackend.combinedBackendBadgeText(SOH_BACKEND, COUNT_BACKEND, SOH_BACKEND_META, COUNT_BACKEND_META)||"";
+      txt=StockCountBackend.combinedBackendBadgeText(SOH_BACKEND, COUNT_BACKEND, SOH_BACKEND_META, COUNT_BACKEND_META, CATALOG_BACKEND)||"";
     }else if(window.PosSoh&&PosSoh.sohBackendBadgeText){
       // Fallback without StockCountBackend: Sheet overrides only (default Supabase → empty)
       var sohTxt=PosSoh.sohBackendBadgeText(SOH_BACKEND, SOH_BACKEND_META)||"";
       var countTxt=COUNT_BACKEND==="appscript"?"Count · Sheet":"";
-      txt=[sohTxt, countTxt].filter(Boolean).join(" · ");
+      var catTxt=CATALOG_BACKEND==="appscript"?"Catalog · Sheet":"";
+      txt=[sohTxt, countTxt, catTxt].filter(Boolean).join(" · ");
     }else{
       // Last-resort fallback before modules load: only Sheet overrides show a badge
       var parts=[];
       if(SOH_BACKEND==="appscript") parts.push("SOH · Sheet");
       if(COUNT_BACKEND==="appscript") parts.push("Count · Sheet");
+      if(CATALOG_BACKEND==="appscript") parts.push("Catalog · Sheet");
       txt=parts.join(" · ");
     }
     if(txt){
@@ -2156,6 +2206,7 @@ var pkSbSyncDirty=false;
 function pkIsSupabaseBackend(){return PACK_BACKEND==="supabase";}
 function pkIsSohSupabase(){return SOH_BACKEND==="supabase";}
 function pkIsCountSupabase(){return COUNT_BACKEND==="supabase";}
+function pkIsCatalogSupabase(){return CATALOG_BACKEND==="supabase";}
 var PI_THEME_KEY="pi_theme";
 function piThemeIsDark(){
   return document.documentElement.getAttribute("data-theme")==="dark";
@@ -2281,7 +2332,7 @@ function readStore(){
   return null;
 }
 function writeStore(data){
-  try{localStorage.setItem(STORE,JSON.stringify({count:data.count,rows:data.rows,updated:data.updated,saved:Date.now()}));}catch(e){}
+  try{localStorage.setItem(STORE,JSON.stringify({source:data.source||"",version:Number(data.version)||0,count:data.count,rows:data.rows,updated:data.updated,saved:Date.now()}));}catch(e){}
 }
 function jsonpCatalog(){
   return new Promise(function(resolve,reject){
@@ -2295,11 +2346,72 @@ function jsonpCatalog(){
     document.head.appendChild(s);
   });
 }
-function fetchCatalog(){
+function fetchCatalogAppsScript(){
   return fetch(API+"?api=catalog",{cache:"no-store",redirect:"follow"})
     .then(function(r){if(!r.ok) throw new Error("http "+r.status);return r.json();})
-    .then(function(data){if(!data||!data.rows) throw new Error("bad catalog");return data;})
-    .catch(function(){return jsonpCatalog();});
+    .then(function(data){if(!data||!Array.isArray(data.rows)||!data.rows.length) throw new Error("bad catalog");return data;})
+    .catch(function(){
+      return jsonpCatalog().then(function(data){
+        if(!data||!Array.isArray(data.rows)||!data.rows.length) throw new Error("bad catalog");
+        return data;
+      });
+    });
+}
+function fetchCatalogSupabase(ifVersion, cached){
+  var CATB=window.CatalogBackend;
+  if(CATB&&CATB.fetchCatalogFromSupabase){
+    return CATB.fetchCatalogFromSupabase({ifVersion:ifVersion,cached:cached});
+  }
+  var url="https://jvuelhfekapjvjroxeby.supabase.co/rest/v1/rpc/get_item_master";
+  var key="sb_publishable_NBXwUoA-UXQXRRxvQTUXaw_V8A36SRI";
+  var bodyObj=(ifVersion&&Number(ifVersion)>0)?{p_if_version:Math.floor(Number(ifVersion))}:{};
+  var ctrl=typeof AbortController==="function"?new AbortController():null;
+  var timer=ctrl?setTimeout(function(){try{ctrl.abort();}catch(e){}},25000):null;
+  return fetch(url,{
+    method:"POST",
+    headers:{"Content-Type":"application/json",apikey:key,Authorization:"Bearer "+key},
+    cache:"no-store",
+    body:JSON.stringify(bodyObj),
+    signal:ctrl?ctrl.signal:undefined
+  }).then(function(r){
+    if(timer) clearTimeout(timer);
+    if(!r.ok) throw new Error("http "+r.status);
+    return r.json();
+  },function(err){
+    if(timer) clearTimeout(timer);
+    throw err;
+  }).then(function(data){
+    if(typeof data==="string") data=JSON.parse(data);
+    if(!data||data.ok===false) throw new Error((data&&data.error)||"bad catalog");
+    if(data.notModified===true){
+      if(!cached||!Array.isArray(cached.rows)||!cached.rows.length) throw new Error("notModified without cache");
+      return {ok:true,notModified:true,reusedCache:true,source:"supabase",version:Number(data.version)||Number(cached.version)||0,count:Number(data.count)||cached.rows.length,updated:String(data.updated||cached.updated||""),rows:cached.rows};
+    }
+    if(!Array.isArray(data.rows)||!data.rows.length) throw new Error("empty catalog");
+    return {ok:true,notModified:false,reusedCache:false,source:"supabase",version:Number(data.version)||0,count:Number(data.count)||data.rows.length,updated:String(data.updated||""),cols:data.cols,rows:data.rows};
+  });
+}
+function fetchCatalog(cached){
+  var CATB=window.CatalogBackend;
+  if(CATB&&CATB.fetchCatalogWithFallback){
+    return CATB.fetchCatalogWithFallback({
+      mode:CATALOG_BACKEND,
+      cached:cached,
+      fetchSupabase:fetchCatalogSupabase,
+      fetchAppsScript:fetchCatalogAppsScript
+    });
+  }
+  if(CATALOG_BACKEND==="appscript"){
+    return fetchCatalogAppsScript().then(function(d){
+      return Object.assign({},d,{source:"appscript",version:0,notModified:false,fallbackUsed:false});
+    });
+  }
+  var ifVer=(cached&&cached.source==="supabase"&&Number(cached.version)>0&&Array.isArray(cached.rows)&&cached.rows.length)?Math.floor(Number(cached.version)):null;
+  return fetchCatalogSupabase(ifVer,cached).catch(function(){
+    return fetchCatalogAppsScript().then(function(d){
+      return Object.assign({},d,{source:"appscript",version:0,notModified:false,fallbackUsed:true});
+    });
+  });
 }
 function show(el, on){if(el) el.classList.toggle("hidden",!on);}
 function unpack(a){
@@ -3629,13 +3741,14 @@ function loadCatalog(){
   var cached=readStore();
   if(cached) onCat(cached);
   setReloading(true);
-  fetchCatalog().then(function(data){
+  fetchCatalog(cached).then(function(data){
     if(data&&data.error&&!(data.rows&&data.rows.length)) throw new Error(data.error);
-    // Skip second 18k buildIndex + skip rewriting 2.5MB when stamp matches
-    var same=window.ScCache&&ScCache.catalogStampsEqual
+    if(!data||(!data.notModified&&(!Array.isArray(data.rows)||!data.rows.length))) throw new Error("empty catalog");
+    // Skip second 18k buildIndex + skip rewriting 2.5MB when notModified or stamp matches
+    var same=!!(data.notModified&&cached)||(window.ScCache&&ScCache.catalogStampsEqual
       ?ScCache.catalogStampsEqual(cached, data)
-      :!!(cached&&data&&cached.updated&&cached.updated===data.updated&&Number(cached.count)===Number(data.count));
-    if(same&&cached){ setReloading(false); setFooter(); }
+      :!!(cached&&data&&cached.updated&&cached.updated===data.updated&&Number(cached.count)===Number(data.count)));
+    if(same&&cached){ META.loadedAt=new Date(); lastLoadedAt=Date.now(); setReloading(false); setFooter(); }
     else { writeStore(data); onCat(data); }
     scScheduleSessionsPrefetch();
   }, function(err){
@@ -3645,9 +3758,12 @@ function loadCatalog(){
 }
 function reloadCatalog(){
   if(reloading) return;
+  var cached=readStore();
   setReloading(true);
-  fetchCatalog().then(function(data){
+  fetchCatalog(cached).then(function(data){
     if(data&&data.error&&!(data.rows&&data.rows.length)) throw new Error(data.error);
+    if(!data||(!data.notModified&&(!Array.isArray(data.rows)||!data.rows.length))) throw new Error("empty catalog");
+    if(data.notModified&&catLoaded){ META.loadedAt=new Date(); lastLoadedAt=Date.now(); setReloading(false); setFooter(); return; }
     writeStore(data);
     onCat(data);
   }, onCatFail);

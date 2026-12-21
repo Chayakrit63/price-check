@@ -198,10 +198,11 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 </div>
 
 <script src="product-info/vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<script type="module" src="product-info/lib/catalog-core.mjs?v=20261220a"></script>
-<script type="module" src="product-info/lib/cam-scan.mjs?v=20261220a"></script>
+<script type="module" src="product-info/lib/catalog-core.mjs?v=20261221a"></script>
+<script type="module" src="product-info/lib/cam-scan.mjs?v=20261221a"></script>
+<script type="module" src="product-info/lib/catalog-backend.mjs?v=20261221a"></script>
 <script>
-var APP_VER="20261220a";
+var APP_VER="20261221a";
 var SAMPLE = {updated:"16/11/2026",count:603,rows:[
   ["L3720002","CACHAREL ANAIS ANAIS EDT 50ML","ANAIS ANAIS EDT","CACHAREL","50 ML",2500,800,0.68,"3360374507206","3360374507206"],
   ["S0960303","RALPH LAUREN RALPH EDT 100ML FEMALE","RALPH EDT","RALPH LAUREN","100 ML",3550,1200,0.6619718309859155,"NOT FOUND",""]
@@ -231,6 +232,64 @@ var PENDING_CODE=null;
 var IM_STORE="priceCheck.itemMaster.v1";
 var IM_TTL_MS=6*60*60*1000;
 var IM={loaded:false, loading:false, index:null, inflight:null, pendingCodes:[]};
+var CATALOG_BACKEND_DEFAULT="supabase";
+var CATALOG_BACKEND=CATALOG_BACKEND_DEFAULT;
+(function initRootCatalogBackend(){
+  function ls(){
+    return {
+      getItem:function(k){try{return localStorage.getItem(k);}catch(e){return null;}},
+      setItem:function(k,v){try{localStorage.setItem(k,v);}catch(e){}},
+      removeItem:function(k){try{localStorage.removeItem(k);}catch(e){}}
+    };
+  }
+  function resolve(){
+    var search=location.search;
+    var CATB=window.CatalogBackend;
+    if(CATB&&CATB.resolveCatalogBackend){
+      var rc=CATB.resolveCatalogBackend({search:search,getItem:ls().getItem,setItem:ls().setItem,removeItem:ls().removeItem});
+      CATALOG_BACKEND=rc.mode||CATALOG_BACKEND_DEFAULT;
+      try{
+        if(CATB.stripCatalogSwitchParams){
+          var st=CATB.stripCatalogSwitchParams(search);
+          if(st&&st.changed){
+            history.replaceState(null,"",location.pathname+(st.search||"")+(location.hash||""));
+          }
+        }
+      }catch(e){}
+      return true;
+    }
+    var p=new URLSearchParams(String(search||"").replace(/^\?/,""));
+    var c=String(p.get("catalog")||"").trim().toLowerCase();
+    var b=String(p.get("backend")||"").trim().toLowerCase();
+    var stored="";
+    try{stored=String(localStorage.getItem("pk_catalog_backend")||"").trim().toLowerCase();}catch(e2){}
+    if(c==="default"||b==="default"){
+      try{localStorage.removeItem("pk_catalog_backend");}catch(e3){}
+      CATALOG_BACKEND=CATALOG_BACKEND_DEFAULT;
+    }else if(b==="appscript"||b==="appsscript"||b==="gas"||b==="sheet"){
+      CATALOG_BACKEND="appscript";
+      try{localStorage.setItem("pk_catalog_backend","appscript");}catch(e4){}
+    }else if(b==="supabase"){
+      CATALOG_BACKEND="supabase";
+      try{localStorage.setItem("pk_catalog_backend","supabase");}catch(e5){}
+    }else if(c==="supabase"||c==="appscript"||c==="appsscript"||c==="gas"||c==="sheet"){
+      CATALOG_BACKEND=c==="supabase"?"supabase":"appscript";
+      try{localStorage.setItem("pk_catalog_backend",CATALOG_BACKEND);}catch(e6){}
+    }else if(stored==="supabase"||stored==="appscript"){
+      CATALOG_BACKEND=stored;
+    }else{
+      CATALOG_BACKEND=CATALOG_BACKEND_DEFAULT;
+    }
+    return false;
+  }
+  if(!resolve()){
+    var tries=0;
+    (function waitCatMod(){
+      if(resolve()) return;
+      if(++tries<40) setTimeout(waitCatMod,25);
+    })();
+  }
+})();
 var camOk=false;
 var camPaused=false;
 var torchOn=false;
@@ -613,6 +672,46 @@ function lookupItemMaster(code){
   }
   return null;
 }
+function fetchItemMasterSupabase(ifVersion, cached){
+  var CATB=window.CatalogBackend;
+  if(CATB&&CATB.fetchCatalogFromSupabase){
+    return CATB.fetchCatalogFromSupabase({ifVersion:ifVersion,cached:cached});
+  }
+  var url="https://jvuelhfekapjvjroxeby.supabase.co/rest/v1/rpc/get_item_master";
+  var key="sb_publishable_NBXwUoA-UXQXRRxvQTUXaw_V8A36SRI";
+  var bodyObj=(ifVersion&&Number(ifVersion)>0)?{p_if_version:Math.floor(Number(ifVersion))}:{};
+  var ctrl=typeof AbortController==="function"?new AbortController():null;
+  var timer=ctrl?setTimeout(function(){try{ctrl.abort();}catch(e){}},25000):null;
+  return fetch(url,{
+    method:"POST",
+    headers:{"Content-Type":"application/json",apikey:key,Authorization:"Bearer "+key},
+    cache:"no-store",
+    body:JSON.stringify(bodyObj),
+    signal:ctrl?ctrl.signal:undefined
+  }).then(function(r){
+    if(timer) clearTimeout(timer);
+    if(!r.ok) throw new Error("http "+r.status);
+    return r.json();
+  },function(err){
+    if(timer) clearTimeout(timer);
+    throw err;
+  }).then(function(data){
+    if(typeof data==="string") data=JSON.parse(data);
+    if(!data||data.ok===false) throw new Error((data&&data.error)||"bad item master");
+    if(data.notModified===true){
+      if(!cached||!Array.isArray(cached.rows)||!cached.rows.length) throw new Error("notModified without cache");
+      return {ok:true,notModified:true,reusedCache:true,source:"supabase",version:Number(data.version)||Number(cached.version)||0,count:Number(data.count)||cached.rows.length,updated:String(data.updated||cached.updated||""),rows:cached.rows};
+    }
+    if(!Array.isArray(data.rows)||!data.rows.length) throw new Error("empty item master");
+    return {ok:true,notModified:false,reusedCache:false,source:"supabase",version:Number(data.version)||0,count:Number(data.count)||data.rows.length,updated:String(data.updated||""),rows:data.rows};
+  });
+}
+function fetchItemMasterAppsScript(){
+  return scApiGet({api:"catalog"}).then(function(data){
+    if(!data||!Array.isArray(data.rows)||!data.rows.length) throw new Error("bad item master");
+    return data;
+  });
+}
 function fetchItemMaster(force){
   if(IM.inflight) return IM.inflight;
   var cached=readImStore();
@@ -622,11 +721,34 @@ function fetchItemMaster(force){
   if(cached&&!IM.loaded) applyImCache(cached);
   if(cached&&fresh&&!force&&IM.loaded) return Promise.resolve(cached);
   IM.loading=true;
-  IM.inflight=scApiGet({api:"catalog"}).then(function(data){
-    if(!data||!data.rows||!data.rows.length) throw new Error("bad item master");
-    var payload={savedAt:Date.now(), count:data.count||data.rows.length, updated:data.updated||"", rows:data.rows};
-    writeImStore(payload);
-    applyImCache(payload);
+  var CATB=window.CatalogBackend;
+  var req=CATB&&CATB.fetchCatalogWithFallback
+    ?CATB.fetchCatalogWithFallback({
+      mode:CATALOG_BACKEND,
+      cached:cached,
+      fetchSupabase:fetchItemMasterSupabase,
+      fetchAppsScript:fetchItemMasterAppsScript
+    })
+    :(CATALOG_BACKEND==="appscript"
+      ?fetchItemMasterAppsScript().then(function(d){return Object.assign({},d,{source:"appscript",version:0,notModified:false});})
+      :fetchItemMasterSupabase(
+          (cached&&cached.source==="supabase"&&Number(cached.version)>0&&Array.isArray(cached.rows)&&cached.rows.length)?Math.floor(Number(cached.version)):null,
+          cached
+        ).catch(function(){
+          return fetchItemMasterAppsScript().then(function(d){return Object.assign({},d,{source:"appscript",version:0,notModified:false});});
+        }));
+  IM.inflight=req.then(function(data){
+    if(!data||(!data.notModified&&(!Array.isArray(data.rows)||!data.rows.length))) throw new Error("bad item master");
+    var payload;
+    if(data.notModified&&cached&&Array.isArray(cached.rows)&&cached.rows.length){
+      payload={savedAt:Date.now(), source:cached.source||"supabase", version:Number(data.version)||Number(cached.version)||0, count:Number(data.count)||cached.rows.length, updated:data.updated||cached.updated||"", rows:cached.rows};
+      writeImStore(payload);
+      if(!IM.loaded) applyImCache(cached);
+    }else{
+      payload={savedAt:Date.now(), source:data.source||"", version:Number(data.version)||0, count:data.count||data.rows.length, updated:data.updated||"", rows:data.rows};
+      writeImStore(payload);
+      applyImCache(payload);
+    }
     IM.loading=false;
     var pending=IM.pendingCodes.slice(); IM.pendingCodes=[];
     pending.forEach(function(code){ resolveAndShow(code, {fromImRetry:true}); });

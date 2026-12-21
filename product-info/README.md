@@ -4,7 +4,7 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261220a`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+Client version string: **`20261221a`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
 
 ## Camera scan (iOS)
 
@@ -20,7 +20,15 @@ All place pickers (Ship To / From, Counter check, Import SOH counter, Stock Coun
 
 Packing API calls are **locked to Supabase** (RPCs + Realtime). The old `?backend=appscript` / `localStorage pk_backend` Sheet override is ignored; on load the client always `removeItem('pk_backend')` so phones previously stuck in Sheet mode self-heal. The **`DB: Sheet (fallback)`** badge never shows.
 
-Non-packing features (Info catalog, etc.) still use the Apps Script endpoint. **Stock Count** (`?count=appscript` rollback) and **POS SOH** (`?soh=appscript` rollback) default to **Supabase** (with `?backend=appscript` forcing both back to Sheet).
+**Stock Count** (`?count=appscript` rollback), **POS SOH** (`?soh=appscript` rollback), and **Item Master Catalog** (`?catalog=appscript` rollback) default to **Supabase** (with `?backend=appscript` forcing all three back to Sheet). Root Price Check's Price List and `logScan()` remain on Google Apps Script.
+
+### Item Master (`CATALOG_BACKEND`, `20261221a`)
+
+- Migration `supabase/migrations/20261221000000_packing_013_item_master.sql` defines `item_master_meta` + `item_master` (Active + Whilest Stock Last only), RLS enabled with no direct table access, public read RPC `get_item_master(p_if_version)`, and `service_role`-only write RPCs (`upsert_item_master_batch`, `delete_item_master_skus`).
+- Conditional version check: when the cached `source === "supabase"` version matches `item_master_meta.version`, `get_item_master` returns a ~95-byte `{ ok: true, notModified: true }` response instead of ~2.5 MB.
+- Safety fallback: if Supabase fails or returns empty rows, both `product-info/index.html` and root `index.html` (Item Master fallback only) automatically fall back to Apps Script or preserve the existing `localStorage` cache.
+- Switch: `?catalog=supabase` | `?catalog=appscript` | `?catalog=default` (persists in `localStorage` key `pk_catalog_backend`; header badge shows `Catalog · Sheet` only on Sheet rollback).
+- Excel update workflow: `python3 product-info/scripts/item-master-sync.py <file.xlsm|.xlsx|.csv>` (upsert-only by default, opt-in `--mode full-sync` with abnormal-delete guard, `--backup-out` CSV snapshot before any update, `--emit-batches` JSON chunks).
 
 ### Stock Count & Reconcile mobile UI (`20261220a`)
 
