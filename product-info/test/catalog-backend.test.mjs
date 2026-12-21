@@ -11,11 +11,13 @@ import {
   CATALOG_RPC_GET,
   SUPABASE_URL,
   SUPABASE_PUBLISHABLE_KEY,
+  IM_SUPABASE_REVALIDATE_MS,
   normalizeCatalogBackend,
   stripCatalogSwitchParams,
   resolveCatalogBackend,
   catalogBackendBadgeText,
   extractCachedSupabaseVersion,
+  shouldUseFreshImCache,
   normalizeCatalogResponse,
   fetchCatalogFromSupabase,
   fetchCatalogWithFallback,
@@ -247,7 +249,41 @@ test("fetchCatalogWithFallback handles success, fallback, empty rows, and direct
   );
 });
 
-test("migration SQL enforces RLS, public read RPC only, service_role write RPCs only", () => {
+test("shouldUseFreshImCache invalidates stale Apps Script cache immediately in Supabase mode", () => {
+  const now = 1_000_000_000;
+  const rows = [["SKU1"]];
+  assert.equal(IM_SUPABASE_REVALIDATE_MS, 5 * 60 * 1000);
+
+  // Apps Script or untagged cache MUST NOT be reused in Supabase mode even 1 second old
+  assert.equal(shouldUseFreshImCache({ source: "appscript", savedAt: now - 1000, rows }, "supabase", now), false);
+  assert.equal(shouldUseFreshImCache({ savedAt: now - 1000, rows }, "supabase", now), false);
+
+  // Supabase cache fresh < 5 min, stale >= 5 min
+  assert.equal(shouldUseFreshImCache({ source: "supabase", savedAt: now - 60_000, rows }, "supabase", now), true);
+  assert.equal(shouldUseFreshImCache({ source: "supabase", savedAt: now - IM_SUPABASE_REVALIDATE_MS, rows }, "supabase", now), false);
+
+  // Rollback to appscript invalidates Supabase cache immediately; honors 6h TTL for Sheet cache
+  assert.equal(shouldUseFreshImCache({ source: "supabase", savedAt: now - 1000, rows }, "appscript", now), false);
+  assert.equal(shouldUseFreshImCache({ source: "appscript", savedAt: now - 3 * 60 * 60 * 1000, rows }, "appscript", now), true);
+  assert.equal(shouldUseFreshImCache({ source: "appscript", savedAt: now - 7 * 60 * 60 * 1000, rows }, "appscript", now), false);
+
+  // Empty/invalid cache always false
+  assert.equal(shouldUseFreshImCache({ source: "supabase", savedAt: now - 1000, rows: [] }, "supabase", now), false);
+  assert.equal(shouldUseFreshImCache({ source: "supabase", savedAt: 0, rows }, "supabase", now), false);
+});
+
+test("migration SQL enforces RLS, monotonic version sequence, public read RPC only, service_role write RPCs only", () => {
+  assert.match(MIGRATION, /create sequence if not exists public\.item_master_version_seq/);
+  assert.match(MIGRATION, /no cycle;/);
+  assert.match(
+    MIGRATION,
+    /revoke all on sequence public\.item_master_version_seq from public, anon, authenticated;/
+  );
+  assert.match(MIGRATION, /create or replace function pk_internal\.item_master_next_version\(\)/);
+  assert.match(
+    MIGRATION,
+    /revoke all on function pk_internal\.item_master_next_version\(\) from public, anon, authenticated;/
+  );
   assert.match(MIGRATION, /alter table public\.item_master_meta enable row level security;/);
   assert.match(MIGRATION, /alter table public\.item_master enable row level security;/);
   assert.match(MIGRATION, /revoke all on table public\.item_master_meta from public, anon, authenticated;/);
@@ -257,13 +293,14 @@ test("migration SQL enforces RLS, public read RPC only, service_role write RPCs 
     MIGRATION,
     /grant execute on function public\.get_item_master\(bigint\) to anon, authenticated, service_role;/
   );
+  assert.doesNotMatch(MIGRATION, /p_bump_version/);
   assert.match(
     MIGRATION,
-    /revoke all on function public\.upsert_item_master_batch\(jsonb, boolean, text\) from public, anon, authenticated;/
+    /revoke all on function public\.upsert_item_master_batch\(jsonb, text\) from public, anon, authenticated;/
   );
   assert.match(
     MIGRATION,
-    /grant execute on function public\.upsert_item_master_batch\(jsonb, boolean, text\) to service_role;/
+    /grant execute on function public\.upsert_item_master_batch\(jsonb, text\) to service_role;/
   );
   assert.match(
     MIGRATION,
@@ -273,6 +310,8 @@ test("migration SQL enforces RLS, public read RPC only, service_role write RPCs 
     MIGRATION,
     /grant execute on function public\.delete_item_master_skus\(text\[\], text\) to service_role;/
   );
+  const seqCalls = MIGRATION.match(/pk_internal\.item_master_next_version\(\)/g) || [];
+  assert.ok(seqCalls.length >= 2, "both upsert and delete must call item_master_next_version()");
 });
 
 test("HTML wiring in both product-info/index.html and root index.html + zero secret leaks", () => {
@@ -288,8 +327,11 @@ test("HTML wiring in both product-info/index.html and root index.html + zero sec
 
   assert.match(ROOT_HTML, /product-info\/lib\/catalog-backend\.mjs\?v=20261221a/);
   assert.match(ROOT_HTML, /CATALOG_BACKEND_DEFAULT="supabase"/);
+  assert.match(ROOT_HTML, /IM_SB_REVALIDATE_MS=5\*60\*1000/);
+  assert.match(ROOT_HTML, /shouldUseFreshImCache/);
   assert.match(ROOT_HTML, /fetchItemMasterSupabase/);
   assert.match(ROOT_HTML, /fetchItemMasterAppsScript/);
+  assert.match(ROOT_HTML, /fetchItemMaster\(true\)/);
   // Root Price List API URL must remain unchanged (Google Apps Script)
   assert.match(ROOT_HTML, /var API="https:\/\/script\.google\.com\/macros\/s\//);
 

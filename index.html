@@ -231,6 +231,7 @@ var LASTRESULT=null;
 var PENDING_CODE=null;
 var IM_STORE="priceCheck.itemMaster.v1";
 var IM_TTL_MS=6*60*60*1000;
+var IM_SB_REVALIDATE_MS=5*60*1000;
 var IM={loaded:false, loading:false, index:null, inflight:null, pendingCodes:[]};
 var CATALOG_BACKEND_DEFAULT="supabase";
 var CATALOG_BACKEND=CATALOG_BACKEND_DEFAULT;
@@ -715,13 +716,22 @@ function fetchItemMasterAppsScript(){
 function fetchItemMaster(force){
   if(IM.inflight) return IM.inflight;
   var cached=readImStore();
-  var fresh=window.CatalogCore&&CatalogCore.itemMasterCacheIsFresh
-    ?CatalogCore.itemMasterCacheIsFresh(cached&&cached.savedAt, Date.now(), IM_TTL_MS)
-    :(cached&&cached.savedAt&&(Date.now()-cached.savedAt)<IM_TTL_MS);
+  var CATB=window.CatalogBackend;
+  var nowMs=Date.now();
+  var fresh=CATB&&CATB.shouldUseFreshImCache
+    ?CATB.shouldUseFreshImCache(cached, CATALOG_BACKEND, nowMs, {appscriptTtlMs:IM_TTL_MS, supabaseTtlMs:IM_SB_REVALIDATE_MS})
+    :(function(){
+      if(!cached||!Array.isArray(cached.rows)||!cached.rows.length) return false;
+      var savedAt=Number(cached.savedAt);
+      if(!isFinite(savedAt)||savedAt<=0) return false;
+      var age=nowMs-savedAt;
+      if(age<0) return false;
+      if(CATALOG_BACKEND==="supabase") return cached.source==="supabase"&&age<IM_SB_REVALIDATE_MS;
+      return cached.source!=="supabase"&&age<IM_TTL_MS;
+    })();
   if(cached&&!IM.loaded) applyImCache(cached);
   if(cached&&fresh&&!force&&IM.loaded) return Promise.resolve(cached);
   IM.loading=true;
-  var CATB=window.CatalogBackend;
   var req=CATB&&CATB.fetchCatalogWithFallback
     ?CATB.fetchCatalogWithFallback({
       mode:CATALOG_BACKEND,
@@ -1378,6 +1388,7 @@ function reloadCatalog(){
     onCat(data);
   }, onCatFail);
   fetchRootSoh(true);
+  fetchItemMaster(true);
 }
 $("go").onclick=searchManual;
 $("q").addEventListener("input",onQueryInput);

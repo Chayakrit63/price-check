@@ -9,10 +9,23 @@
 --     Supports conditional p_if_version check (~95 B notModified:true when unchanged).
 --   - Write RPCs upsert_item_master_batch and delete_item_master_skus granted to service_role ONLY.
 --   - Internal helpers live in pk_internal with public/anon/authenticated revoked.
+--   - Version numbers come from monotonic non-cycling public.item_master_version_seq and are bumped
+--     automatically on every write batch that changes data AND on every delete (including deleting
+--     the table empty), so clients can never get stuck on a stale or recycled version number.
 
 -- ---------------------------------------------------------------------------
--- Tables
+-- Tables & monotonic version sequence
 -- ---------------------------------------------------------------------------
+
+create sequence if not exists public.item_master_version_seq
+  as bigint
+  start with 1
+  increment by 1
+  minvalue 1
+  no maxvalue
+  no cycle;
+
+revoke all on sequence public.item_master_version_seq from public, anon, authenticated;
 
 create table if not exists public.item_master_meta (
   id smallint primary key default 1 check (id = 1),
@@ -97,6 +110,25 @@ as $function$
   select to_char(timezone('Asia/Bangkok', coalesce(p, now())), 'DD/MM/YYYY HH24:MI');
 $function$;
 
+create or replace function pk_internal.item_master_next_version()
+returns bigint
+language plpgsql
+volatile
+set search_path to ''
+as $function$
+declare
+  v_seq bigint;
+  v_cur bigint;
+begin
+  select coalesce(max(version), 0) into v_cur from public.item_master_meta;
+  v_seq := pg_catalog.nextval('public.item_master_version_seq');
+  while v_seq <= v_cur loop
+    v_seq := pg_catalog.nextval('public.item_master_version_seq');
+  end loop;
+  return v_seq;
+end;
+$function$;
+
 create or replace function pk_internal.item_master_row_json(r public.item_master)
 returns jsonb
 language sql
@@ -114,6 +146,7 @@ $function$;
 
 revoke all on function pk_internal.item_master_clean_text(text) from public, anon, authenticated;
 revoke all on function pk_internal.item_master_fmt_updated(timestamptz) from public, anon, authenticated;
+revoke all on function pk_internal.item_master_next_version() from public, anon, authenticated;
 revoke all on function pk_internal.item_master_row_json(public.item_master) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -207,13 +240,13 @@ grant execute on function public.get_item_master(bigint) to anon, authenticated,
 
 -- ---------------------------------------------------------------------------
 -- Write RPC (service_role ONLY): upsert_item_master_batch
--- Accepts array of objects OR 7..10 element arrays.
--- Multi-batch loads pass p_bump_version=false on intermediate batches, true on final.
+-- Accepts array of objects OR 7..10 element arrays (max 5000 rows per call).
+-- Always advances monotonic item_master_version_seq when rows are inserted/updated
+-- (or when populating from version 0), preventing stale client caches during multi-batch loads.
 -- ---------------------------------------------------------------------------
 
 create or replace function public.upsert_item_master_batch(
   p_rows jsonb,
-  p_bump_version boolean default true,
   p_source_note text default ''
 )
 returns jsonb
@@ -231,7 +264,10 @@ declare
   v_unchanged integer := 0;
   v_skipped integer := 0;
   v_total integer := 0;
+  v_cur_version bigint := 0;
+  v_next_ver bigint := 0;
   v_version bigint := 0;
+  v_version_bumped boolean := false;
   v_updated_at timestamptz := now();
   v_note text := left(btrim(coalesce(p_source_note, '')), 200);
 begin
@@ -345,21 +381,39 @@ begin
   v_unchanged := greatest(0, v_dedup_count - v_inserted - v_updated);
 
   select count(*)::integer into v_total from public.item_master;
+  select coalesce(max(m.version), 0) into v_cur_version from public.item_master_meta m where m.id = 1;
 
-  insert into public.item_master_meta as mm (id, version, row_count, updated_at, source_note)
-  values (
-    1,
-    case when coalesce(p_bump_version, true) then 1 else 0 end,
-    v_total,
-    pg_catalog.now(),
-    case when v_note <> '' then v_note else 'upsert_item_master_batch' end
-  )
-  on conflict (id) do update
-    set row_count = v_total,
-        version = case when coalesce(p_bump_version, true) then mm.version + 1 else mm.version end,
-        updated_at = case when coalesce(p_bump_version, true) then pg_catalog.now() else mm.updated_at end,
-        source_note = case when coalesce(p_bump_version, true) and v_note <> '' then v_note else mm.source_note end
-  returning version, updated_at into v_version, v_updated_at;
+  if (v_inserted > 0 or v_updated > 0) or (v_total > 0 and v_cur_version = 0) then
+    v_next_ver := pk_internal.item_master_next_version();
+    v_version_bumped := true;
+
+    insert into public.item_master_meta as mm (id, version, row_count, updated_at, source_note)
+    values (
+      1,
+      v_next_ver,
+      v_total,
+      pg_catalog.now(),
+      case when v_note <> '' then v_note else 'upsert_item_master_batch' end
+    )
+    on conflict (id) do update
+      set row_count = v_total,
+          version = v_next_ver,
+          updated_at = pg_catalog.now(),
+          source_note = case when v_note <> '' then v_note else mm.source_note end
+    returning version, updated_at into v_version, v_updated_at;
+  else
+    insert into public.item_master_meta as mm (id, version, row_count, updated_at, source_note)
+    values (
+      1,
+      0,
+      v_total,
+      pg_catalog.now(),
+      case when v_note <> '' then v_note else 'upsert_item_master_batch' end
+    )
+    on conflict (id) do update
+      set row_count = v_total
+    returning version, updated_at into v_version, v_updated_at;
+  end if;
 
   return jsonb_build_object(
     'ok', true,
@@ -368,21 +422,24 @@ begin
     'unchanged', v_unchanged,
     'skipped', v_skipped,
     'totalRows', v_total,
-    'version', v_version,
+    'version', coalesce(v_version, 0),
+    'versionBumped', v_version_bumped,
     'updatedAt', pk_internal.item_master_fmt_updated(v_updated_at)
   );
 end;
 $function$;
 
-comment on function public.upsert_item_master_batch(jsonb, boolean, text) is
-  'service_role only: batch upsert into public.item_master (max 5000 rows), optional atomic version bump.';
+comment on function public.upsert_item_master_batch(jsonb, text) is
+  'service_role only: batch upsert into public.item_master (max 5000 rows); monotonically bumps version whenever rows change.';
 
-revoke all on function public.upsert_item_master_batch(jsonb, boolean, text) from public, anon, authenticated;
-grant execute on function public.upsert_item_master_batch(jsonb, boolean, text) to service_role;
+revoke all on function public.upsert_item_master_batch(jsonb, text) from public, anon, authenticated;
+grant execute on function public.upsert_item_master_batch(jsonb, text) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- Write RPC (service_role ONLY): delete_item_master_skus
--- Opt-in deletion for explicit Full Sync removals (bumps version if rows deleted).
+-- Opt-in deletion for explicit Full Sync removals.
+-- Always advances monotonic item_master_version_seq when rows are deleted
+-- (even if table becomes empty), preventing version reuse after delete + re-seed.
 -- ---------------------------------------------------------------------------
 
 create or replace function public.delete_item_master_skus(
@@ -399,6 +456,7 @@ declare
   v_keys text[];
   v_deleted integer := 0;
   v_total integer := 0;
+  v_next_ver bigint := 0;
   v_version bigint := 0;
   v_updated_at timestamptz := now();
   v_note text := left(btrim(coalesce(p_source_note, '')), 200);
@@ -417,11 +475,19 @@ begin
   select count(*)::integer into v_total from public.item_master;
 
   if v_deleted > 0 then
+    v_next_ver := pk_internal.item_master_next_version();
+
     insert into public.item_master_meta as mm (id, version, row_count, updated_at, source_note)
-    values (1, 1, v_total, pg_catalog.now(), case when v_note <> '' then v_note else 'delete_item_master_skus' end)
+    values (
+      1,
+      v_next_ver,
+      v_total,
+      pg_catalog.now(),
+      case when v_note <> '' then v_note else 'delete_item_master_skus' end
+    )
     on conflict (id) do update
       set row_count = v_total,
-          version = mm.version + 1,
+          version = v_next_ver,
           updated_at = pg_catalog.now(),
           source_note = case when v_note <> '' then v_note else mm.source_note end
     returning version, updated_at into v_version, v_updated_at;
@@ -437,13 +503,14 @@ begin
     'deleted', v_deleted,
     'totalRows', v_total,
     'version', coalesce(v_version, 0),
+    'versionBumped', (v_deleted > 0),
     'updatedAt', pk_internal.item_master_fmt_updated(v_updated_at)
   );
 end;
 $function$;
 
 comment on function public.delete_item_master_skus(text[], text) is
-  'service_role only: opt-in Full Sync deletion of specified sku_keys; bumps version only if rows deleted.';
+  'service_role only: opt-in Full Sync deletion of specified sku_keys; monotonically bumps version when rows deleted.';
 
 revoke all on function public.delete_item_master_skus(text[], text) from public, anon, authenticated;
 grant execute on function public.delete_item_master_skus(text[], text) to service_role;

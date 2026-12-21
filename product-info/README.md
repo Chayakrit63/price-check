@@ -24,11 +24,11 @@ Packing API calls are **locked to Supabase** (RPCs + Realtime). The old `?backen
 
 ### Item Master (`CATALOG_BACKEND`, `20261221a`)
 
-- Migration `supabase/migrations/20261221000000_packing_013_item_master.sql` defines `item_master_meta` + `item_master` (Active + Whilest Stock Last only), RLS enabled with no direct table access, public read RPC `get_item_master(p_if_version)`, and `service_role`-only write RPCs (`upsert_item_master_batch`, `delete_item_master_skus`).
+- Migration `supabase/migrations/20261221000000_packing_013_item_master.sql` defines `item_master_meta`, `item_master` (Active + Whilest Stock Last only), and monotonic non-cycling `item_master_version_seq`. RLS is enabled with no direct table access; public read RPC `get_item_master(p_if_version)` and `service_role`-only write RPCs (`upsert_item_master_batch(jsonb, text)`, `delete_item_master_skus(text[], text)`) advance the monotonic version on every changed batch and every delete (preventing stale or recycled versions).
 - Conditional version check: when the cached `source === "supabase"` version matches `item_master_meta.version`, `get_item_master` returns a ~95-byte `{ ok: true, notModified: true }` response instead of ~2.5 MB.
-- Safety fallback: if Supabase fails or returns empty rows, both `product-info/index.html` and root `index.html` (Item Master fallback only) automatically fall back to Apps Script or preserve the existing `localStorage` cache.
+- Safety fallback & cache revalidation: if Supabase fails or returns empty rows, both `product-info/index.html` and root `index.html` (Item Master fallback only) automatically fall back to Apps Script or preserve the existing `localStorage` cache. Root `index.html` bypasses any stale Apps Script / untagged `IM_STORE` cache immediately in Supabase mode and revalidates Supabase caches every 5 minutes (plus on manual Reload).
 - Switch: `?catalog=supabase` | `?catalog=appscript` | `?catalog=default` (persists in `localStorage` key `pk_catalog_backend`; header badge shows `Catalog · Sheet` only on Sheet rollback).
-- Excel update workflow: `python3 product-info/scripts/item-master-sync.py <file.xlsm|.xlsx|.csv>` (upsert-only by default, opt-in `--mode full-sync` with abnormal-delete guard, `--backup-out` CSV snapshot before any update, `--emit-batches` JSON chunks).
+- Excel update workflow: `python3 product-info/scripts/item-master-sync.py <file.xlsm|.xlsx|.csv>` (upsert-only by default, opt-in `--mode full-sync` with abnormal-delete guard, **automatic** pre-update CSV backup snapshot with SHA-256 unless `--no-backup` on read-only diffs, `--emit-batches` JSON chunks).
 
 ### Stock Count & Reconcile mobile UI (`20261220a`)
 

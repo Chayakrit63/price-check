@@ -18,6 +18,8 @@ export var SUPABASE_URL = "https://jvuelhfekapjvjroxeby.supabase.co";
 export var SUPABASE_PUBLISHABLE_KEY =
   "sb_publishable_NBXwUoA-UXQXRRxvQTUXaw_V8A36SRI";
 export var CATALOG_FETCH_TIMEOUT_MS = 25000;
+/** Short revalidation window for Supabase conditional Item Master checks (~95 B when unchanged). */
+export var IM_SUPABASE_REVALIDATE_MS = 5 * 60 * 1000;
 
 /**
  * @param {unknown} raw
@@ -326,6 +328,34 @@ export async function fetchCatalogWithFallback(opts) {
   throw sbErr || new Error("catalog fetch failed");
 }
 
+/**
+ * Determine whether root Price Check's cached Item Master (IM_STORE) may skip fetching.
+ *   - In "supabase" mode: NEVER reuse an Apps Script / untagged cache for 6 hours — force
+ *     immediate revalidation; for a Supabase cache, revalidate after supabaseTtlMs (default 5 min)
+ *     using conditional get_item_master(p_if_version) (~95 B when unchanged).
+ *   - In "appscript" mode: immediately bypass a Supabase cache when rolled back; otherwise honor
+ *     appscriptTtlMs (default 6 hours).
+ */
+export function shouldUseFreshImCache(cached, mode, now, opts) {
+  opts = opts || {};
+  if (!cached || !Array.isArray(cached.rows) || !cached.rows.length) return false;
+  var appscriptTtlMs =
+    Number(opts.appscriptTtlMs) > 0 ? Number(opts.appscriptTtlMs) : 6 * 60 * 60 * 1000;
+  var supabaseTtlMs =
+    Number(opts.supabaseTtlMs) > 0 ? Number(opts.supabaseTtlMs) : IM_SUPABASE_REVALIDATE_MS;
+  var m = normalizeCatalogBackend(mode) || CATALOG_BACKEND_DEFAULT;
+  var savedAt = Number(cached.savedAt);
+  if (!isFinite(savedAt) || savedAt <= 0) return false;
+  var age = Number(now) - savedAt;
+  if (age < 0) return false;
+  if (m === "supabase") {
+    if (cached.source !== "supabase") return false;
+    return age < supabaseTtlMs;
+  }
+  if (cached.source === "supabase") return false;
+  return age < appscriptTtlMs;
+}
+
 var CatalogBackend = {
   VERSION: VERSION,
   CATALOG_BACKEND_DEFAULT: CATALOG_BACKEND_DEFAULT,
@@ -336,11 +366,13 @@ var CatalogBackend = {
   SUPABASE_URL: SUPABASE_URL,
   SUPABASE_PUBLISHABLE_KEY: SUPABASE_PUBLISHABLE_KEY,
   CATALOG_FETCH_TIMEOUT_MS: CATALOG_FETCH_TIMEOUT_MS,
+  IM_SUPABASE_REVALIDATE_MS: IM_SUPABASE_REVALIDATE_MS,
   normalizeCatalogBackend: normalizeCatalogBackend,
   stripCatalogSwitchParams: stripCatalogSwitchParams,
   resolveCatalogBackend: resolveCatalogBackend,
   catalogBackendBadgeText: catalogBackendBadgeText,
   extractCachedSupabaseVersion: extractCachedSupabaseVersion,
+  shouldUseFreshImCache: shouldUseFreshImCache,
   normalizeCatalogResponse: normalizeCatalogResponse,
   fetchCatalogFromSupabase: fetchCatalogFromSupabase,
   fetchCatalogWithFallback: fetchCatalogWithFallback,
