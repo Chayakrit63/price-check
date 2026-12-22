@@ -19,6 +19,7 @@ import re
 import sys
 import tempfile
 import urllib.request
+import uuid
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -420,11 +421,20 @@ def compute_diff(incoming_active: dict[str, list[str]], incoming_disc: dict[str,
     }
 
 
+def make_unique_backup_path(target_dir: str, backup_label: str) -> str:
+    """Return a collision-resistant backup CSV path with microseconds + random hex."""
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    rand = uuid.uuid4().hex[:6]
+    return os.path.join(target_dir, f"item_master_backup_{backup_label}_{ts}_{rand}.csv")
+
+
 def write_backup_csv(baseline: dict[str, list[str]], out_path: str) -> tuple[int, str]:
     parent = os.path.dirname(os.path.abspath(out_path))
     if parent:
         os.makedirs(parent, exist_ok=True)
-    with open(out_path, "w", encoding="utf-8-sig", newline="") as f:
+    # O_CREAT | O_EXCL guarantees an existing backup file is never overwritten.
+    fd = os.open(out_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    with os.fdopen(fd, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(COLS)
         for k in sorted(baseline):
@@ -434,6 +444,40 @@ def write_backup_csv(baseline: dict[str, list[str]], out_path: str) -> tuple[int
         for chunk in iter(lambda: f.read(65536), b""):
             h.update(chunk)
     return len(baseline), h.hexdigest()
+
+
+def apply_overrides(active: dict[str, list[str]], override_path: str) -> list[str]:
+    """Apply auditable in-memory field overrides from JSON without modifying the source Excel file."""
+    with open(override_path, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    if not isinstance(raw, dict):
+        raise ValueError("Override file must be a JSON object mapping SKU -> {column: value}")
+
+    col_lookup = {c.lower(): idx for idx, c in enumerate(COLS) if idx > 0}
+    logs: list[str] = []
+    for raw_sku, changes in sorted(raw.items()):
+        sku_key = clean_text(raw_sku).upper()
+        if not sku_key or sku_key not in active:
+            raise ValueError(f"Override SKU {raw_sku!r} not found in Active/WSL rows")
+        if not isinstance(changes, dict):
+            raise ValueError(f"Override entry for SKU {raw_sku!r} must be a JSON object")
+        row = list(active[sku_key])
+        parts: list[str] = []
+        for raw_col, raw_val in changes.items():
+            ck = clean_text(raw_col).lower()
+            if ck not in col_lookup:
+                raise ValueError(
+                    f"Invalid override column {raw_col!r} for SKU {raw_sku!r} "
+                    f"(allowed: {COLS[1:]})"
+                )
+            ci = col_lookup[ck]
+            old_val = row[ci]
+            new_val = clean_text(raw_val)
+            row[ci] = new_val
+            parts.append(f"{COLS[ci]} {old_val!r} -> {new_val!r}")
+        active[sku_key] = row
+        logs.append(f"  * {row[0]}: " + "; ".join(parts))
+    return logs
 
 
 def emit_batches(rows: list[list[str]], out_dir: str, batch_size: int, source_note: str) -> list[str]:
@@ -636,13 +680,62 @@ def run_self_test() -> int:
         ])
         assert rc_none_fail == 2, f"expected fail-closed exit code 2 when --baseline none backup fails, got {rc_none_fail}"
 
+        # Two consecutive automatic backups in the same second produce distinct files
+        dup_bdir = os.path.join(tmp, "dup_sec_backups")
+        assert main([xlsm, "--baseline", "file", "--baseline-file", base_json, "--backup-dir", dup_bdir]) == 0
+        assert main([xlsm, "--baseline", "file", "--baseline-file", base_json, "--backup-dir", dup_bdir]) == 0
+        dup_csvs = [n for n in os.listdir(dup_bdir) if n.endswith(".csv")]
+        assert len(dup_csvs) == 2, f"expected 2 distinct backup CSVs, got {dup_csvs}"
+
+        # Existing --backup-out must NEVER be overwritten (fail-closed exit code 2)
+        existing_bak = os.path.join(tmp, "existing.csv")
+        with open(existing_bak, "w", encoding="utf-8") as f:
+            f.write("KEEP_ME")
+        rc_no_overwrite = main([xlsm, "--baseline", "file", "--baseline-file", base_json, "--backup-out", existing_bak])
+        assert rc_no_overwrite == 2, f"expected exit code 2 refusing overwrite, got {rc_no_overwrite}"
+        with open(existing_bak, "r", encoding="utf-8") as f:
+            assert f.read() == "KEEP_ME", "existing backup file must remain untouched"
+
+        # Unwritable --backup-out (directory path) must fail closed with exit code 2 (no traceback)
+        rc_unwritable = main([xlsm, "--baseline", "file", "--baseline-file", base_json, "--backup-out", dup_bdir])
+        assert rc_unwritable == 2, f"expected exit code 2 for unwritable backup path, got {rc_unwritable}"
+
+        # 0-row backup source must fail closed with exit code 2, no CSV, no batch files
+        empty_json = os.path.join(tmp, "empty.json")
+        with open(empty_json, "w", encoding="utf-8") as f:
+            json.dump({"rows": []}, f)
+        zero_dir = os.path.join(tmp, "zero_rows")
+        rc_zero_base = main([xlsm, "--baseline", "file", "--baseline-file", empty_json, "--emit-batches", zero_dir])
+        assert rc_zero_base == 2, f"expected exit code 2 for 0-row baseline backup, got {rc_zero_base}"
+        assert not os.path.exists(zero_dir) or os.listdir(zero_dir) == [], "0-row backup must not write CSV or batches"
+        rc_zero_none = main([xlsm, "--baseline", "none", "--backup-source", "file", "--backup-file", empty_json, "--emit-batches", zero_dir])
+        assert rc_zero_none == 2, f"expected exit code 2 for 0-row --baseline none backup, got {rc_zero_none}"
+        assert not os.path.exists(zero_dir) or os.listdir(zero_dir) == [], "0-row --baseline none backup must not write CSV or batches"
+
+        # --override-file swaps fields in-memory without touching source file; invalid SKU/column fails closed
+        ovr_ok = os.path.join(tmp, "ovr_ok.json")
+        with open(ovr_ok, "w", encoding="utf-8") as f:
+            json.dump({"SKU1": {"EAN1": "9999999999999", "EAN2": "0012345678901"}}, f)
+        ovr_emit = os.path.join(tmp, "ovr_emit")
+        rc_ovr = main([xlsm, "--baseline", "file", "--baseline-file", base_json, "--override-file", ovr_ok, "--emit-batches", ovr_emit])
+        assert rc_ovr == 0
+        with open(os.path.join(ovr_emit, "batch_001.json"), "r", encoding="utf-8") as f:
+            ovr_batch = json.load(f)
+        sku1_row = [r for r in ovr_batch["rows"] if r[0] == "SKU1"][0]
+        assert sku1_row[7] == "9999999999999" and sku1_row[8] == "0012345678901"
+
+        ovr_bad = os.path.join(tmp, "ovr_bad.json")
+        with open(ovr_bad, "w", encoding="utf-8") as f:
+            json.dump({"NO_SUCH_SKU": {"EAN1": "1"}}, f)
+        assert main([xlsm, "--baseline", "file", "--baseline-file", base_json, "--override-file", ovr_bad, "--no-backup"]) == 2
+
         # Full-sync abnormal delete guard check via CLI
         rc_blocked = main([xlsm, "--baseline", "file", "--baseline-file", base_json, "--mode", "full-sync", "--max-delete-warn", "1", "--no-backup"])
         assert rc_blocked == 2, f"expected exit code 2 for abnormal delete guard, got {rc_blocked}"
         rc_acked = main([xlsm, "--baseline", "file", "--baseline-file", base_json, "--mode", "full-sync", "--max-delete-warn", "1", "--ack-large-delete", "--no-backup"])
         assert rc_acked == 0, f"expected exit code 0 with --ack-large-delete, got {rc_acked}"
 
-    print("SELF-TEST PASSED: xlsm/csv parse, apostrophe strip, sci-EAN warn, dup conflict, discontinued filter, diff, auto backup CSV (incl. --baseline none fail-closed), batches, full-sync delete guard")
+    print("SELF-TEST PASSED: xlsm/csv parse, apostrophe strip, sci-EAN warn, dup conflict, discontinued filter, overrides, diff, unique non-overwriting auto backup CSV (0-row & write-error & --baseline none fail-closed), batches, full-sync delete guard")
     return 0
 
 
@@ -654,12 +747,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--baseline-file", help="JSON file containing {rows:[...]} when --baseline file")
     ap.add_argument("--backup-source", choices=["auto", "supabase", "appscript", "file"], default="auto", help="Live source to back up when --baseline none")
     ap.add_argument("--backup-file", help="JSON file containing {rows:[...]} when --backup-source file")
-    ap.add_argument("--supabase-url", default=DEFAULT_SUPABASE_URL)
-    ap.add_argument("--appscript-url", default=DEFAULT_APPSCRIPT_URL)
+    ap.add_argument("--override-file", help="JSON file mapping SKU -> {column: value} applied in-memory only (source Excel untouched)")
     ap.add_argument("--mode", choices=["upsert", "full-sync"], default="upsert")
     ap.add_argument("--max-delete-warn", type=int, default=50)
     ap.add_argument("--ack-large-delete", action="store_true")
-    ap.add_argument("--backup-out", help="Explicit path for baseline CSV backup (optional — auto-generated by default)")
+    ap.add_argument("--supabase-url", default=DEFAULT_SUPABASE_URL)
+    ap.add_argument("--appscript-url", default=DEFAULT_APPSCRIPT_URL)
+    ap.add_argument("--backup-out", help="Explicit path for baseline CSV backup (optional — unique path auto-generated; never overwrites)")
     ap.add_argument("--backup-dir", default=DEFAULT_BACKUP_DIR, help="Directory for automatic baseline CSV backups")
     ap.add_argument("--no-backup", action="store_true", help="Skip automatic backup CSV (read-only diff only; rejected with --emit-batches)")
     ap.add_argument("--emit-batches", help="Directory to write batched JSON payloads for upsert_item_master_batch")
@@ -698,6 +792,16 @@ def main(argv: list[str] | None = None) -> int:
         for sku, col_lbl, val in parsed["sci_eans"][: args.sample]:
             print(f"  SKU={sku} {col_lbl}={val!r}")
 
+    if args.override_file:
+        try:
+            ovr_logs = apply_overrides(parsed["active"], args.override_file)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(f"ERROR: failed to apply --override-file {args.override_file}: {exc}", file=sys.stderr)
+            return 2
+        print(f"Applied in-memory overrides ({len(ovr_logs)} SKU(s)) from {args.override_file} (source file untouched):")
+        for line in ovr_logs:
+            print(line)
+
     baseline = fetch_baseline(args.baseline, args.baseline_file, args.supabase_url, args.appscript_url)
     if not args.no_backup:
         if args.baseline != "none":
@@ -713,13 +817,22 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
                 return 2
+        if not backup_rows:
+            print(
+                f"ERROR: backup source '{backup_label}' returned 0 rows; refusing to write empty backup or emit batches.",
+                file=sys.stderr,
+            )
+            return 2
         if args.backup_out:
             backup_path = args.backup_out
         else:
-            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
             target_dir = args.emit_batches if args.emit_batches else args.backup_dir
-            backup_path = os.path.join(target_dir, f"item_master_backup_{backup_label}_{ts}.csv")
-        bcount, bsha = write_backup_csv(backup_rows, backup_path)
+            backup_path = make_unique_backup_path(target_dir, backup_label)
+        try:
+            bcount, bsha = write_backup_csv(backup_rows, backup_path)
+        except OSError as exc:
+            print(f"ERROR: failed to write backup CSV {backup_path}: {exc}", file=sys.stderr)
+            return 2
         print(f"Backup written (auto): {backup_path} ({bcount} rows, sha256={bsha})")
 
     diff = compute_diff(parsed["active"], parsed["discontinued"], baseline)
