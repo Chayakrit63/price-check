@@ -380,38 +380,35 @@ begin
   v_skipped := greatest(0, v_raw_count - v_valid_count);
   v_unchanged := greatest(0, v_dedup_count - v_inserted - v_updated);
 
+  -- Serialize concurrent metadata/version writes so version can never regress.
+  insert into public.item_master_meta (id, version, row_count, updated_at, source_note)
+  values (1, 0, 0, pg_catalog.now(), 'initialized')
+  on conflict (id) do nothing;
+
+  select m.version, m.updated_at
+    into v_cur_version, v_updated_at
+    from public.item_master_meta m
+   where m.id = 1
+     for update;
+
+  v_cur_version := coalesce(v_cur_version, 0);
   select count(*)::integer into v_total from public.item_master;
-  select coalesce(max(m.version), 0) into v_cur_version from public.item_master_meta m where m.id = 1;
 
   if (v_inserted > 0 or v_updated > 0) or (v_total > 0 and v_cur_version = 0) then
     v_next_ver := pk_internal.item_master_next_version();
     v_version_bumped := true;
 
-    insert into public.item_master_meta as mm (id, version, row_count, updated_at, source_note)
-    values (
-      1,
-      v_next_ver,
-      v_total,
-      pg_catalog.now(),
-      case when v_note <> '' then v_note else 'upsert_item_master_batch' end
-    )
-    on conflict (id) do update
-      set row_count = v_total,
-          version = v_next_ver,
-          updated_at = pg_catalog.now(),
-          source_note = case when v_note <> '' then v_note else mm.source_note end
+    update public.item_master_meta
+       set row_count = v_total,
+           version = v_next_ver,
+           updated_at = pg_catalog.now(),
+           source_note = case when v_note <> '' then v_note else source_note end
+     where id = 1
     returning version, updated_at into v_version, v_updated_at;
   else
-    insert into public.item_master_meta as mm (id, version, row_count, updated_at, source_note)
-    values (
-      1,
-      0,
-      v_total,
-      pg_catalog.now(),
-      case when v_note <> '' then v_note else 'upsert_item_master_batch' end
-    )
-    on conflict (id) do update
-      set row_count = v_total
+    update public.item_master_meta
+       set row_count = v_total
+     where id = 1
     returning version, updated_at into v_version, v_updated_at;
   end if;
 
@@ -472,30 +469,29 @@ begin
     get diagnostics v_deleted = row_count;
   end if;
 
+  -- Serialize concurrent metadata/version writes so version can never regress.
+  insert into public.item_master_meta (id, version, row_count, updated_at, source_note)
+  values (1, 0, 0, pg_catalog.now(), 'initialized')
+  on conflict (id) do nothing;
+
+  select m.version, m.updated_at
+    into v_version, v_updated_at
+    from public.item_master_meta m
+   where m.id = 1
+     for update;
+
   select count(*)::integer into v_total from public.item_master;
 
   if v_deleted > 0 then
     v_next_ver := pk_internal.item_master_next_version();
 
-    insert into public.item_master_meta as mm (id, version, row_count, updated_at, source_note)
-    values (
-      1,
-      v_next_ver,
-      v_total,
-      pg_catalog.now(),
-      case when v_note <> '' then v_note else 'delete_item_master_skus' end
-    )
-    on conflict (id) do update
-      set row_count = v_total,
-          version = v_next_ver,
-          updated_at = pg_catalog.now(),
-          source_note = case when v_note <> '' then v_note else mm.source_note end
+    update public.item_master_meta
+       set row_count = v_total,
+           version = v_next_ver,
+           updated_at = pg_catalog.now(),
+           source_note = case when v_note <> '' then v_note else source_note end
+     where id = 1
     returning version, updated_at into v_version, v_updated_at;
-  else
-    select m.version, m.updated_at
-      into v_version, v_updated_at
-      from public.item_master_meta m
-     where m.id = 1;
   end if;
 
   return jsonb_build_object(

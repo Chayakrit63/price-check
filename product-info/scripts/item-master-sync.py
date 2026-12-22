@@ -367,6 +367,24 @@ def fetch_baseline(mode: str, baseline_file: str | None = None, supabase_url: st
     return out
 
 
+def fetch_backup_snapshot(
+    source: str,
+    backup_file: str | None,
+    supabase_url: str,
+    appscript_url: str,
+) -> tuple[str, dict[str, list[str]]]:
+    """Fetch a backup snapshot when --baseline none is used."""
+    if source == "auto":
+        try:
+            sb = fetch_baseline("supabase", None, supabase_url, appscript_url)
+            if sb:
+                return "supabase", sb
+        except Exception:
+            pass
+        return "appscript", fetch_baseline("appscript", None, supabase_url, appscript_url)
+    return source, fetch_baseline(source, backup_file, supabase_url, appscript_url)
+
+
 def compute_diff(incoming_active: dict[str, list[str]], incoming_disc: dict[str, list[str]], baseline: dict[str, list[str]]) -> dict:
     added: list[str] = []
     updated: list[tuple[str, list[tuple[str, str, str]]]] = []
@@ -600,13 +618,31 @@ def run_self_test() -> int:
         rc_nobak_emit = main([xlsm, "--baseline", "file", "--baseline-file", base_json, "--emit-batches", emit_auto_dir, "--no-backup"])
         assert rc_nobak_emit == 2, f"expected exit code 2 when --no-backup combined with --emit-batches, got {rc_nobak_emit}"
 
+        # --baseline none MUST NOT silently skip backup
+        none_emit_dir = os.path.join(tmp, "none_emit")
+        rc_none_ok = main([
+            xlsm, "--baseline", "none",
+            "--backup-source", "file", "--backup-file", base_json,
+            "--emit-batches", none_emit_dir,
+        ])
+        assert rc_none_ok == 0, f"expected exit code 0 for --baseline none with valid backup file, got {rc_none_ok}"
+        assert any(n.startswith("item_master_backup_file_") and n.endswith(".csv") for n in os.listdir(none_emit_dir)), \
+            "expected automatic backup CSV when --baseline none"
+
+        rc_none_fail = main([
+            xlsm, "--baseline", "none",
+            "--backup-source", "file", "--backup-file", os.path.join(tmp, "missing.json"),
+            "--emit-batches", none_emit_dir,
+        ])
+        assert rc_none_fail == 2, f"expected fail-closed exit code 2 when --baseline none backup fails, got {rc_none_fail}"
+
         # Full-sync abnormal delete guard check via CLI
         rc_blocked = main([xlsm, "--baseline", "file", "--baseline-file", base_json, "--mode", "full-sync", "--max-delete-warn", "1", "--no-backup"])
         assert rc_blocked == 2, f"expected exit code 2 for abnormal delete guard, got {rc_blocked}"
         rc_acked = main([xlsm, "--baseline", "file", "--baseline-file", base_json, "--mode", "full-sync", "--max-delete-warn", "1", "--ack-large-delete", "--no-backup"])
         assert rc_acked == 0, f"expected exit code 0 with --ack-large-delete, got {rc_acked}"
 
-    print("SELF-TEST PASSED: xlsm/csv parse, apostrophe strip, sci-EAN warn, dup conflict, discontinued filter, diff, auto backup CSV, batches, full-sync delete guard")
+    print("SELF-TEST PASSED: xlsm/csv parse, apostrophe strip, sci-EAN warn, dup conflict, discontinued filter, diff, auto backup CSV (incl. --baseline none fail-closed), batches, full-sync delete guard")
     return 0
 
 
@@ -616,6 +652,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sheet", help="Worksheet name override (defaults to 'Master' or first sheet with SKU)")
     ap.add_argument("--baseline", choices=["supabase", "appscript", "file", "none"], default="appscript")
     ap.add_argument("--baseline-file", help="JSON file containing {rows:[...]} when --baseline file")
+    ap.add_argument("--backup-source", choices=["auto", "supabase", "appscript", "file"], default="auto", help="Live source to back up when --baseline none")
+    ap.add_argument("--backup-file", help="JSON file containing {rows:[...]} when --backup-source file")
     ap.add_argument("--supabase-url", default=DEFAULT_SUPABASE_URL)
     ap.add_argument("--appscript-url", default=DEFAULT_APPSCRIPT_URL)
     ap.add_argument("--mode", choices=["upsert", "full-sync"], default="upsert")
@@ -661,14 +699,27 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  SKU={sku} {col_lbl}={val!r}")
 
     baseline = fetch_baseline(args.baseline, args.baseline_file, args.supabase_url, args.appscript_url)
-    if args.baseline != "none" and not args.no_backup:
+    if not args.no_backup:
+        if args.baseline != "none":
+            backup_label, backup_rows = args.baseline, baseline
+        else:
+            try:
+                backup_label, backup_rows = fetch_backup_snapshot(
+                    args.backup_source, args.backup_file, args.supabase_url, args.appscript_url
+                )
+            except Exception as exc:
+                print(
+                    f"ERROR: automatic backup failed with --baseline none (source={args.backup_source}): {exc}",
+                    file=sys.stderr,
+                )
+                return 2
         if args.backup_out:
             backup_path = args.backup_out
         else:
             ts = datetime.now().strftime("%Y%m%d_%H%M%S")
             target_dir = args.emit_batches if args.emit_batches else args.backup_dir
-            backup_path = os.path.join(target_dir, f"item_master_backup_{args.baseline}_{ts}.csv")
-        bcount, bsha = write_backup_csv(baseline, backup_path)
+            backup_path = os.path.join(target_dir, f"item_master_backup_{backup_label}_{ts}.csv")
+        bcount, bsha = write_backup_csv(backup_rows, backup_path)
         print(f"Backup written (auto): {backup_path} ({bcount} rows, sha256={bsha})")
 
     diff = compute_diff(parsed["active"], parsed["discontinued"], baseline)

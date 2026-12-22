@@ -312,6 +312,8 @@ test("migration SQL enforces RLS, monotonic version sequence, public read RPC on
   );
   const seqCalls = MIGRATION.match(/pk_internal\.item_master_next_version\(\)/g) || [];
   assert.ok(seqCalls.length >= 2, "both upsert and delete must call item_master_next_version()");
+  const metaLocks = MIGRATION.match(/from public\.item_master_meta m\s+where m\.id = 1\s+for update;/g) || [];
+  assert.equal(metaLocks.length, 2, "both upsert and delete must lock item_master_meta row FOR UPDATE");
 });
 
 test("HTML wiring in both product-info/index.html and root index.html + zero secret leaks", () => {
