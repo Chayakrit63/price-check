@@ -380,47 +380,52 @@ table.sc-over-br tbody tr:active{background:#f8efe3}
 .sc-line-more:active{background:var(--soft);color:var(--primary)}
 .sc-spotlight{display:none}
 @keyframes scSpotFlash{
-  0%{box-shadow:0 0 0 4px rgba(139,15,20,.30),0 8px 24px rgba(139,15,20,.18);border-color:var(--primary)}
-  100%{box-shadow:0 6px 20px rgba(139,15,20,.10);border-color:#d4a6a8}
+  0%{box-shadow:0 0 0 4px rgba(139,15,20,.32),0 12px 32px rgba(139,15,20,.22);border-color:var(--primary)}
+  100%{box-shadow:0 10px 28px rgba(139,15,20,.16);border-color:var(--primary)}
 }
 @media (min-width:900px){
-  .sc-spotlight{display:block;margin:0 0 14px}
+  .sc-spotlight{display:block;margin:10px 0 12px}
   .sc-spotlight.hidden{display:none!important}
-  .sc-spot-card{display:flex;align-items:stretch;justify-content:space-between;gap:20px;padding:18px 20px 18px 22px;border-radius:16px;background:linear-gradient(135deg,rgba(139,15,20,.07) 0%,var(--surface) 62%);border:1.5px solid #d4a6a8;border-left:6px solid var(--primary);box-shadow:0 6px 20px rgba(139,15,20,.10)}
+  .sc-spot-card{display:grid;grid-template-columns:1fr auto;gap:18px;align-items:center;position:relative;overflow:hidden;padding:14px 20px 16px 26px;border-radius:18px;background:linear-gradient(135deg,#fff6ea,#fdeee4);border:2.5px solid var(--primary);box-shadow:0 10px 28px rgba(139,15,20,.16)}
+  .sc-spot-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:8px;background:var(--primary)}
   .sc-spot-card.is-flash{animation:scSpotFlash .65s ease-out}
-  .sc-spot-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;justify-content:center}
-  .sc-spot-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-  .sc-spot-pill{display:inline-flex;align-items:center;background:var(--primary);color:#fff;font:600 12px Prompt;padding:3px 11px;border-radius:999px;letter-spacing:.02em;white-space:nowrap}
-  .sc-spot-sku{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;font-weight:700;color:var(--primary);letter-spacing:.02em}
-  .sc-spot-meta .sc-gchip,.sc-spot-meta .sc-batch-badge{margin-left:0;font-size:12px;padding:2px 9px}
-  .sc-spot-meta .sc-flag{margin-left:0;font-size:11.5px;padding:2px 8px}
-  .sc-spot-brand{display:inline-flex;align-items:center;padding:2px 10px;border-radius:999px;font:500 12px Prompt;background:var(--bg);border:1px solid var(--border);color:var(--chip-text)}
-  .sc-spot-loc{font:400 12px Prompt;color:var(--muted)}
-  .sc-spot-desc{font:700 clamp(26px,2.2vw,30px)/1.24 Prompt,sans-serif;color:var(--text);word-break:break-word;overflow-wrap:anywhere}
+  .sc-spot-main{min-width:0;display:flex;flex-direction:column;gap:6px;justify-content:center}
+  .sc-spot-head{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:2px}
+  .sc-spot-pill{display:inline-flex;align-items:center;gap:7px;background:var(--primary);color:#fff;font:600 12px Prompt;padding:4px 12px;border-radius:999px;letter-spacing:.02em;white-space:nowrap}
+  .sc-spot-live-dot{width:8px;height:8px;border-radius:50%;background:#ffd27a;box-shadow:0 0 0 3px rgba(255,210,122,.35);flex:none}
+  .sc-spot-time{font:400 13px Prompt;color:var(--muted);white-space:nowrap}
+  .sc-spot-sku-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:2px}
+  .sc-spot-sku{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;font-weight:700;color:var(--primary);letter-spacing:.02em}
+  .sc-spot-sku-row .sc-gchip,.sc-spot-sku-row .sc-batch-badge{font-size:12px;padding:2px 9px}
+  .sc-spot-sku-row .sc-flag{font-size:11.5px;padding:2px 8px}
+  .sc-spot-desc{font-size:clamp(24px,2.4vw,30px);font-weight:600;line-height:1.2;margin:2px 0 4px;letter-spacing:.2px;color:var(--text);word-break:break-word;overflow-wrap:anywhere}
   .sc-spot-desc.is-nim{color:#9a5b00}
-  .sc-spot-filt-note{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;padding:5px 11px;border-radius:10px;background:#fff8e6;border:1px solid #e9b25b;color:#7a4b00;font:500 12.5px Prompt;line-height:1.3}
-  .sc-spot-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:2px}
+  .sc-spot-submeta{font-size:14px;color:var(--muted);line-height:1.35}
+  .sc-spot-foot{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .sc-spot-filt-note{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:10px;background:#fff8e6;border:1px solid #e9b25b;color:#7a4b00;font:500 12.5px Prompt;line-height:1.3}
   .sc-spot-status-wrap{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-  .sc-spot-status{display:inline-flex;align-items:center;padding:5px 12px;border-radius:999px;font:600 13.5px Prompt;line-height:1.3}
-  .sc-spot-status.done{background:#e5f5ec;color:#2e7d32;border:1px solid #b7e1c7}
+  .sc-spot-status{display:inline-flex;align-items:center;margin-top:0;border-radius:999px;padding:4px 12px;font-size:14px;font-weight:600;line-height:1.3}
+  .sc-spot-status.done{background:#e8f5e9;color:#1f6b24;border:1px solid #b9dfbc}
   .sc-spot-status.over{background:#fde8e8;color:#a3161c;border:1px solid #f2bcbc}
   .sc-spot-status.miss{background:#fff3dc;color:#9a5b00;border:1px solid #ecd09c}
   .sc-spot-status.ok{background:var(--soft);color:#5c4638;border:1px solid var(--border)}
-  .sc-spot-live-note{font:500 12px Prompt;color:var(--muted)}
-  .sc-spot-acts{display:flex;align-items:center;gap:8px;flex:none}
-  .sc-spot-acts .sc-spot-ed{width:auto;margin:0;padding:7px 14px;min-height:42px;border-radius:10px;font:500 13.5px Prompt;white-space:nowrap}
-  .sc-spot-qty{flex:none;min-width:210px;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:4px;padding:14px 20px;border-radius:14px;background:var(--surface);border:1px solid var(--border)}
-  .sc-spot-trail{display:flex;align-items:center;justify-content:flex-end;gap:6px;font:500 15px Prompt;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
-  .sc-spot-prev b{color:var(--text);font-weight:600}
-  .sc-spot-delta{display:inline-flex;align-items:center;padding:1px 9px;border-radius:999px;font-weight:700;background:rgba(139,15,20,.12);color:var(--primary)}
-  .sc-spot-delta.is-neg{background:#fff3dc;color:#9a5b00}
-  .sc-spot-delta.is-zero{background:var(--soft);color:var(--muted)}
-  .sc-spot-arrow{color:var(--primary);font-weight:700}
-  .sc-spot-total{font:700 52px/1.02 Prompt,sans-serif;color:var(--primary);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-  .sc-spot-mode-lbl{font:400 11.5px Prompt;color:var(--muted)}
-}
-@media (min-width:1280px){
-  .sc-spot-total{font-size:56px}
+  .sc-spot-live-note{font:500 13px Prompt;color:var(--muted)}
+  .sc-spot-right{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;flex:none}
+  .sc-spot-trail{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #ecd9bf;border-radius:16px;padding:10px 16px;font-variant-numeric:tabular-nums}
+  .sc-spot-col{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+  .sc-spot-col-lbl{font-size:12.5px;color:var(--muted);font-weight:400;white-space:nowrap}
+  .sc-spot-col-val{font-weight:700;line-height:1.05;white-space:nowrap}
+  .sc-spot-prev-val{font-size:34px;color:#5c4638}
+  .sc-spot-delta-val{font-size:34px;color:#0f7a33}
+  .sc-spot-delta-val.is-neg{color:#b42318}
+  .sc-spot-delta-val.is-zero{color:var(--muted);font-weight:600}
+  .sc-spot-op,.sc-spot-arrow{font-size:26px;color:#b39a86;font-weight:500;line-height:1;padding:0 2px}
+  .sc-spot-new-val{font-size:58px;font-weight:700;color:var(--primary)}
+  .sc-spot-acts{margin-top:10px;display:flex;gap:8px;justify-content:flex-end;width:100%}
+  .sc-spot-acts .sc-spot-ed,.sc-spot-acts .sc-spot-more{width:auto;margin:0;min-height:auto;border-radius:10px;padding:7px 12px;font-size:13px;font-weight:500;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-family:Prompt,sans-serif;line-height:1.2}
+  .sc-spot-acts .sc-spot-ed{border:1px solid #d4a6a8;color:var(--primary);background:#fff}
+  .sc-spot-acts .sc-spot-more{border:1px solid var(--border);background:#fff;color:var(--text)}
+  .sc-spot-acts .sc-spot-ed:disabled,.sc-spot-acts .sc-spot-more:disabled{opacity:.45;cursor:not-allowed}
 }
 .sc-line-sheet{display:flex;flex-direction:column;gap:10px}
 .sc-line-sheet .sc-ls-sum{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font:400 13px Prompt;color:var(--text);line-height:1.4}
@@ -1234,30 +1239,34 @@ html[data-theme="dark"] .sc-line-more{background:#221c19;border-color:#5a4c44;co
 html[data-theme="dark"] .sc-line-sheet select.sc-ov{background:#2a2320;color:#f3ebe4;border-color:#5a4c44}
 html[data-theme="dark"] .sc-line-sheet .btn2.danger{color:#f28b8b;border-color:#8a4545}
 @keyframes scSpotFlashDark{
-  0%{box-shadow:0 0 0 4px rgba(217,70,76,.45),0 6px 22px rgba(0,0,0,.42);border-color:#f0a8a8}
-  100%{box-shadow:0 6px 22px rgba(0,0,0,.38);border-color:#8a4545}
+  0%{box-shadow:0 0 0 4px rgba(217,70,76,.42),0 12px 32px rgba(0,0,0,.48);border-color:#f0a8a8}
+  100%{box-shadow:0 10px 28px rgba(80,20,20,.45);border-color:var(--primary)}
 }
-html[data-theme="dark"] .sc-spot-card{background:linear-gradient(135deg,rgba(163,22,28,.24) 0%,var(--surface) 64%);border-color:#8a4545;border-left-color:#d9464c;box-shadow:0 6px 22px rgba(0,0,0,.38)}
+html[data-theme="dark"] .sc-spot-card{background:linear-gradient(135deg,#2d1f1d,#251918);border-color:var(--primary);box-shadow:0 10px 28px rgba(0,0,0,.42)}
+html[data-theme="dark"] .sc-spot-card::before{background:var(--primary)}
 html[data-theme="dark"] .sc-spot-card.is-flash{animation-name:scSpotFlashDark}
 html[data-theme="dark"] .sc-spot-pill{background:#a3161c;color:#fff}
+html[data-theme="dark"] .sc-spot-time{color:#cbb9a8}
 html[data-theme="dark"] .sc-spot-sku{color:#f0a8a8}
-html[data-theme="dark"] .sc-spot-brand{background:#221c19;border-color:#5a4c44;color:#e8d8c8}
 html[data-theme="dark"] .sc-spot-desc{color:#f3ebe4}
 html[data-theme="dark"] .sc-spot-desc.is-nim{color:#e8b86a}
+html[data-theme="dark"] .sc-spot-submeta{color:#cbb9a8}
 html[data-theme="dark"] .sc-spot-filt-note{background:#352915;border-color:#8a6a30;color:#f2c97d}
 html[data-theme="dark"] .sc-spot-status.done{background:#1e3328;color:#7dce85;border-color:#346047}
 html[data-theme="dark"] .sc-spot-status.over{background:#3d2424;color:#f28b8b;border-color:#8a4545}
 html[data-theme="dark"] .sc-spot-status.miss{background:#3d3020;color:#e8b86a;border-color:#8a6a30}
 html[data-theme="dark"] .sc-spot-status.ok{background:#3d342f;color:#e8d8c8;border-color:#5a4c44}
 html[data-theme="dark"] .sc-spot-live-note{color:#cbb9a8}
+html[data-theme="dark"] .sc-spot-trail{background:#221c19;border-color:#5a4c44}
+html[data-theme="dark"] .sc-spot-col-lbl{color:#cbb9a8}
+html[data-theme="dark"] .sc-spot-prev-val{color:#f3ebe4}
+html[data-theme="dark"] .sc-spot-delta-val{color:#7dce85}
+html[data-theme="dark"] .sc-spot-delta-val.is-neg{color:#f28b8b}
+html[data-theme="dark"] .sc-spot-delta-val.is-zero{color:#cbb9a8}
+html[data-theme="dark"] .sc-spot-op,html[data-theme="dark"] .sc-spot-arrow{color:#8a7568}
+html[data-theme="dark"] .sc-spot-new-val{color:#f06a6f}
 html[data-theme="dark"] .sc-spot-acts .sc-spot-ed{background:#2a2320;color:#f0a8a8;border-color:#6a574c}
-html[data-theme="dark"] .sc-spot-qty{background:#221c19;border-color:#5a4c44}
-html[data-theme="dark"] .sc-spot-prev b{color:#f3ebe4}
-html[data-theme="dark"] .sc-spot-delta{background:rgba(240,168,168,.16);color:#f5b4b4}
-html[data-theme="dark"] .sc-spot-delta.is-neg{background:#3d3218;color:#e8b86a}
-html[data-theme="dark"] .sc-spot-delta.is-zero{background:#3d342f;color:#cbb9a8}
-html[data-theme="dark"] .sc-spot-arrow{color:#f0a8a8}
-html[data-theme="dark"] .sc-spot-total{color:#f3ebe4}
+html[data-theme="dark"] .sc-spot-acts .sc-spot-more{background:#2a2320;color:#e8d8c8;border-color:#5a4c44}
 @media (prefers-reduced-motion: reduce){
   .sc-spot-card.is-flash,html[data-theme="dark"] .sc-spot-card.is-flash{animation:none!important}
 }
@@ -1923,6 +1932,7 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
         <button type="button" data-m="check">เช็คสต๊อก</button>
       </div>
       <div id="sc-mode-banner" class="sc-mode-banner count" role="status">โหมดนับ · สแกนแล้ว +1</div>
+      <div id="sc-spotlight" class="sc-spotlight hidden" aria-live="polite"></div>
       <label class="sc-batch-check-lab hidden" id="sc-batch-check-wrap"><input type="checkbox" id="sc-batch-check" checked> เช็ค batch</label>
       <div class="sc-loc pk-combo-wrap" id="sc-loc-wrap"><label>ที่เก็บ</label><input id="sc-loc" autocomplete="off" placeholder="Shelf / Stock room / Tester" aria-autocomplete="list"></div>
       <div id="sc-check-panel" class="hidden">
@@ -1934,7 +1944,6 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
         <div id="sc-check-hist" class="sc-check-hist"></div>
       </div>
       <div id="sc-stage" class="sc-stage hidden"></div>
-      <div id="sc-spotlight" class="sc-spotlight hidden" aria-live="polite"></div>
       <div class="sc-tot" id="sc-count-tot"><span id="sc-ctot"></span><span class="sc-unsync" id="sc-unsync"></span></div>
       <div id="sc-lines"></div>
     </div>
@@ -1988,23 +1997,23 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261223a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261223a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261223a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261223a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261223a"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261223a"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261223a"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261223a"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261223a"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261223a"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261223a"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261223a"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261223a"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261223a"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261223a"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261223b"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261223b"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261223b"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261223b"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261223b"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261223b"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261223b"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261223b"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261223b"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261223b"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261223b"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261223b"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261223b"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261223b"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261223b"></script>
 <script>
-var APP_VER="20261223a";
+var APP_VER="20261223b";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -12653,6 +12662,16 @@ function scCamPreviewLive(){
   if(!camUserOn||!scan||scan.classList.contains("hidden")||scan.classList.contains("typing")) return false;
   return true;
 }
+function scSpotTimeLabel(ms){
+  var t=Number(ms);
+  if(!isFinite(t)||t<=0) return "";
+  var d=new Date(t);
+  var hh=("0"+d.getHours()).slice(-2);
+  var mm=("0"+d.getMinutes()).slice(-2);
+  var clock=hh+":"+mm;
+  if(Date.now()-t<120000) return "เมื่อสักครู่ · "+clock;
+  return clock;
+}
 function scRenderSpotlight(net){
   var el=$("sc-spotlight"); if(!el) return;
   if(SC.mode==="check"||!SC.lastScan||!SC.lastScan.key){
@@ -12689,46 +12708,52 @@ function scRenderSpotlight(net){
   var st=scSohStatusFor(row.sku, row.barcode||code, liveQty, row.batch);
   var deltaText=scFormatLastScanDelta(ls.delta);
   var deltaCls=ls.delta<0?" is-neg":(ls.delta===0?" is-zero":"");
-  var modeLbl=ls.mode==="key"?"โหมดคีย์จำนวน":(ls.mode==="edit"?"แก้จำนวนล่าสุด":"โหมดสแกน +1");
+  var deltaLbl=ls.delta<0?"ปรับครั้งนี้":"เพิ่มครั้งนี้";
+  var opSym=ls.delta>0?"+":"";
+  var locDisp=row.location?esc(row.location):"—";
+  var subMeta=(brandDisplay?esc(brandDisplay):"—")+" · ที่เก็บ: "+locDisp;
+  var timeLbl=scSpotTimeLabel(ls.scannedAt);
   var canAct=!!(n&&n.qty);
   var ovSku=String(row.sku||"").trim();
   var shouldFlash=scSpotFlashSeq!==scSpotFlashedSeq;
   if(shouldFlash) scSpotFlashedSeq=scSpotFlashSeq;
-  var metaHtml='<span class="sc-spot-pill">สแกนล่าสุด</span>'+
-    '<span class="sc-spot-sku">'+esc(code)+'</span>'+
+  var skuRowHtml='<span class="sc-spot-sku">'+esc(code)+'</span>'+
     '<span class="sc-gchip">'+esc(bucket)+'</span>'+
     scBatchBadge(row.batch)+
-    (brandDisplay?'<span class="sc-spot-brand">'+esc(brandDisplay)+'</span>':"")+
-    (row.flag?'<span class="sc-flag">'+esc(row.flag)+'</span>':"")+
-    (row.location?'<span class="sc-spot-loc">· '+esc(row.location)+'</span>':"");
+    (row.flag?'<span class="sc-flag">'+esc(row.flag)+'</span>':"");
   var filtNote=hiddenByFilter
     ?'<div class="sc-spot-filt-note">ซ่อนโดยตัวกรอง — แตะ \'แสดงทั้งหมด\' เพื่อดูในรายการ</div>'
     :"";
   var liveNote=(n&&liveQty!==ls.newQty)
     ?'<span class="sc-spot-live-note">ยอดรวมปัจจุบัน '+liveQty+'</span>'
     :"";
+  var opHtml=opSym?'<span class="sc-spot-op" aria-hidden="true">'+esc(opSym)+'</span>':"";
   el.innerHTML='<div class="sc-spot-card'+(shouldFlash?" is-flash":"")+'" data-sku="'+esc(ls.key)+'">'+
     '<div class="sc-spot-main">'+
-      '<div class="sc-spot-meta">'+metaHtml+'</div>'+
+      '<div class="sc-spot-head">'+
+        '<span class="sc-spot-pill"><span class="sc-spot-live-dot" aria-hidden="true"></span>สแกนล่าสุด</span>'+
+        (timeLbl?'<span class="sc-spot-time">'+esc(timeLbl)+'</span>':"")+
+      '</div>'+
+      '<div class="sc-spot-sku-row">'+skuRowHtml+'</div>'+
       '<div class="sc-spot-desc'+(isNim?" is-nim":"")+'">'+esc(descText)+'</div>'+
-      filtNote+
+      '<div class="sc-spot-submeta">'+subMeta+'</div>'+
       '<div class="sc-spot-foot">'+
+        filtNote+
         '<div class="sc-spot-status-wrap"><span class="sc-spot-status '+esc(st.className)+'">'+esc(st.text)+'</span>'+liveNote+'</div>'+
-        '<div class="sc-spot-acts">'+
-          '<button type="button" class="btn2 sc-spot-ed"'+(canAct?"":" disabled")+'>✎ แก้จำนวน</button>'+
-          '<button type="button" class="sc-line-more sc-spot-more" data-ov-sku="'+esc(ovSku)+'" aria-label="จัดการรายการ"'+(canAct?"":" disabled")+'>⋯</button>'+
-        '</div>'+
       '</div>'+
     '</div>'+
-    '<div class="sc-spot-qty">'+
+    '<div class="sc-spot-right">'+
       '<div class="sc-spot-trail">'+
-        '<span class="sc-spot-prev">เดิม <b>'+ls.prevQty+'</b></span>'+
-        '<span aria-hidden="true">·</span>'+
-        '<span class="sc-spot-delta'+deltaCls+'">'+esc(deltaText)+'</span>'+
+        '<div class="sc-spot-col"><span class="sc-spot-col-lbl">เดิม</span><span class="sc-spot-col-val sc-spot-prev-val">'+ls.prevQty+'</span></div>'+
+        opHtml+
+        '<div class="sc-spot-col"><span class="sc-spot-col-lbl">'+esc(deltaLbl)+'</span><span class="sc-spot-col-val sc-spot-delta-val'+deltaCls+'">'+esc(deltaText)+'</span></div>'+
         '<span class="sc-spot-arrow" aria-hidden="true">→</span>'+
+        '<div class="sc-spot-col"><span class="sc-spot-col-lbl">ยอดใหม่</span><span class="sc-spot-col-val sc-spot-new-val">'+ls.newQty+'</span></div>'+
       '</div>'+
-      '<div class="sc-spot-total">'+ls.newQty+'</div>'+
-      '<div class="sc-spot-mode-lbl">'+esc(modeLbl)+'</div>'+
+      '<div class="sc-spot-acts">'+
+        '<button type="button" class="sc-spot-ed"'+(canAct?"":" disabled")+'>✎ แก้จำนวน</button>'+
+        '<button type="button" class="sc-spot-more" data-ov-sku="'+esc(ovSku)+'" aria-label="จัดการรายการ"'+(canAct?"":" disabled")+'>⋯ จัดการรายการ</button>'+
+      '</div>'+
     '</div>'+
   '</div>';
   show(el,true);

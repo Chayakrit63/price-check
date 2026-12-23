@@ -15,8 +15,8 @@ import { stockCountLineKeyWithBatch } from "../lib/sc-batch.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const HTML = readFileSync(join(ROOT, "index.html"), "utf8");
 
-test("sc-spotlight: CatalogCore VERSION lockstep 20261223a", () => {
-  assert.equal(VERSION, "20261223a");
+test("sc-spotlight: CatalogCore VERSION lockstep 20261223b", () => {
+  assert.equal(VERSION, "20261223b");
 });
 
 test("sc-spotlight: first scan (+1) and first key-in (+N)", () => {
@@ -298,9 +298,17 @@ test("sc-spotlight: index.html wiring, persistence isolation, CSS, and camera pr
   assert.match(HTML, /id="sc-spotlight" class="sc-spotlight hidden"/);
   assert.match(HTML, /ซ่อนโดยตัวกรอง/);
 
-  // CSS: hidden below 900px, shown at min-width:900px, dark mode, reduced motion
+  // DOM: below status banner, above location row
+  assert.match(
+    HTML,
+    /id="sc-mode-banner"[\s\S]*?id="sc-spotlight"[\s\S]*?id="sc-loc-wrap"/
+  );
+
+  // CSS: hidden below 900px, Option A grid card, dark mode, reduced motion
   assert.match(HTML, /\.sc-spotlight\{display:none\}/);
   assert.match(HTML, /@media \(min-width:900px\)\{[\s\S]*?\.sc-spotlight\{display:block/);
+  assert.match(HTML, /\.sc-spot-card\{display:grid;grid-template-columns:1fr auto/);
+  assert.match(HTML, /\.sc-spot-card::before\{content:"";position:absolute;left:0/);
   assert.match(HTML, /html\[data-theme="dark"\] \.sc-spot-card\{/);
   assert.match(HTML, /@media \(prefers-reduced-motion:\s*reduce\)\{[\s\S]*?\.sc-spot-card\.is-flash/);
 
