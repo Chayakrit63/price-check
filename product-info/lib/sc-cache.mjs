@@ -458,6 +458,21 @@ export function raceWithTimeout(promise, ms, fallbackValue) {
 
 export function catalogStampsEqual(cached, fresh) {
   if (!cached || !fresh) return false;
+  if (fresh.notModified === true && Array.isArray(cached.rows) && cached.rows.length > 0) {
+    return true;
+  }
+  if (
+    cached.source === "supabase" &&
+    fresh.source === "supabase" &&
+    Number(cached.version) > 0 &&
+    Number(fresh.version) > 0
+  ) {
+    if (Number(cached.version) !== Number(fresh.version)) return false;
+    var cvc = Number(cached.count);
+    var fvc = Number(fresh.count);
+    if (isFinite(cvc) && isFinite(fvc) && cvc !== fvc) return false;
+    return true;
+  }
   var cu = String(cached.updated || "");
   var fu = String(fresh.updated || "");
   if (!cu || !fu || cu !== fu) return false;
