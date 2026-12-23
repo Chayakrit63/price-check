@@ -1261,10 +1261,10 @@ html[data-theme="dark"] .sc-spot-trail{background:#221c19;border-color:#5a4c44}
 html[data-theme="dark"] .sc-spot-col-lbl{color:#cbb9a8}
 html[data-theme="dark"] .sc-spot-prev-val{color:#f3ebe4}
 html[data-theme="dark"] .sc-spot-delta-val{color:#7dce85}
-html[data-theme="dark"] .sc-spot-delta-val.is-neg{color:#e8b86a}
+html[data-theme="dark"] .sc-spot-delta-val.is-neg{color:#f28b8b}
 html[data-theme="dark"] .sc-spot-delta-val.is-zero{color:#cbb9a8}
 html[data-theme="dark"] .sc-spot-op,html[data-theme="dark"] .sc-spot-arrow{color:#8a7568}
-html[data-theme="dark"] .sc-spot-new-val{color:#f3ebe4}
+html[data-theme="dark"] .sc-spot-new-val{color:#f06a6f}
 html[data-theme="dark"] .sc-spot-acts .sc-spot-ed{background:#2a2320;color:#f0a8a8;border-color:#6a574c}
 html[data-theme="dark"] .sc-spot-acts .sc-spot-more{background:#2a2320;color:#e8d8c8;border-color:#5a4c44}
 @media (prefers-reduced-motion: reduce){
@@ -12709,7 +12709,7 @@ function scRenderSpotlight(net){
   var deltaText=scFormatLastScanDelta(ls.delta);
   var deltaCls=ls.delta<0?" is-neg":(ls.delta===0?" is-zero":"");
   var deltaLbl=ls.delta<0?"ปรับครั้งนี้":"เพิ่มครั้งนี้";
-  var opSym=ls.delta<0?"\u2212":(ls.delta===0?"":"+");
+  var opSym=ls.delta>0?"+":"";
   var locDisp=row.location?esc(row.location):"—";
   var subMeta=(brandDisplay?esc(brandDisplay):"—")+" · ที่เก็บ: "+locDisp;
   var timeLbl=scSpotTimeLabel(ls.scannedAt);
