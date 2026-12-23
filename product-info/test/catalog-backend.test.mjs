@@ -44,8 +44,8 @@ function memStore(initial = {}) {
   };
 }
 
-test("CatalogBackend VERSION lockstep 20261223a + defaults", () => {
-  assert.equal(VERSION, "20261223a");
+test("CatalogBackend VERSION lockstep 20261223b + defaults", () => {
+  assert.equal(VERSION, "20261223b");
   assert.equal(CATALOG_BACKEND_DEFAULT, "supabase");
   assert.equal(CATALOG_BACKEND_LS_KEY, "pk_catalog_backend");
   assert.equal(CATALOG_RPC_GET, "get_item_master");
@@ -317,7 +317,7 @@ test("migration SQL enforces RLS, monotonic version sequence, public read RPC on
 });
 
 test("HTML wiring in both product-info/index.html and root index.html + zero secret leaks", () => {
-  assert.match(HTML, /lib\/catalog-backend\.mjs\?v=20261223a/);
+  assert.match(HTML, /lib\/catalog-backend\.mjs\?v=20261223b/);
   assert.match(HTML, /CATALOG_BACKEND_DEFAULT="supabase"/);
   assert.match(HTML, /resolveCatalogBackend/);
   assert.match(HTML, /stripCatalogSwitchParams/);
@@ -327,7 +327,7 @@ test("HTML wiring in both product-info/index.html and root index.html + zero sec
   assert.match(HTML, /fetchCatalogWithFallback/);
   assert.match(HTML, /Catalog · Sheet/);
 
-  assert.match(ROOT_HTML, /product-info\/lib\/catalog-backend\.mjs\?v=20261223a/);
+  assert.match(ROOT_HTML, /product-info\/lib\/catalog-backend\.mjs\?v=20261223b/);
   assert.match(ROOT_HTML, /CATALOG_BACKEND_DEFAULT="supabase"/);
   assert.match(ROOT_HTML, /IM_SB_REVALIDATE_MS=5\*60\*1000/);
   assert.match(ROOT_HTML, /shouldUseFreshImCache/);

@@ -4,7 +4,7 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261223a`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+Client version string: **`20261223b`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
 
 ## Camera scan (iOS)
 
@@ -22,9 +22,9 @@ Packing API calls are **locked to Supabase** (RPCs + Realtime). The old `?backen
 
 **Stock Count** (`?count=appscript` rollback), **POS SOH** (`?soh=appscript` rollback), and **Item Master Catalog** (`?catalog=appscript` rollback) default to **Supabase** (with `?backend=appscript` forcing all three back to Sheet). Root Price Check's Price List and `logScan()` remain on Google Apps Script.
 
-### Stock Count laptop Spotlight Hero Card (`20261223a`)
+### Stock Count laptop Spotlight Hero Card (`20261223b`)
 
-- Desktop/laptop-only (`@media (min-width: 900px)`) hero card (`#sc-spotlight`) above the counted items list displaying the most recently committed scan or key-in item with large product description (`26–30px`), burgundy accent border + brief flash animation (`prefers-reduced-motion`-aware), POS status pill, existing `แก้จำนวน` (`scEditSku`) and `⋯` (`scOpenLineActionSheet`) actions, and a right-hand `เดิม <prevQty> · +<delta> → <newQty>` quantity trail (`52–56px`).
+- Desktop/laptop-only (`@media (min-width: 900px)`) **Option A** hero card (`#sc-spotlight`) sits below the `กำลังนับ` status banner and above the `ที่เก็บ` row: warm gradient frame + left accent stripe, `สแกนล่าสุด` pill with live dot and scan time, vertical SKU/chips → title (`clamp(24px, 2.4vw, 30px)`) → brand/location → POS status; right column is a 3-column quantity math box (`เดิม` / `เพิ่มครั้งนี้` / `ยอดใหม่` at `34px` / `58px`) with `✎ แก้จำนวน` / `⋯ จัดการรายการ` underneath. Brief scan-flash animation (`prefers-reduced-motion`-aware).
 - Uses in-memory `SC.lastScan` (never persisted to `localStorage` or synced to Supabase), built via `CatalogCore.stockCountBuildLastScan` / `stockCountSyncLastScanOnEdit` / `stockCountSyncLastScanOnVoid` / `stockCountFormatLastScanDelta`. Cleared on session switch, `เช็คสต๊อก` mode switch, and batch-check toggle; isolated from remote delta polls; keeps `#sc-scan-slot .cam` and `< 900px` mobile layout untouched.
 
 ### Item Master (`CATALOG_BACKEND`, `20261221a`)
