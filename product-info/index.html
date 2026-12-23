@@ -378,6 +378,50 @@ table.sc-over-br tbody tr:active{background:#f8efe3}
 .sc-line-r{display:flex;align-items:center;gap:8px;flex:none}
 .sc-line-more{width:42px;height:42px;min-width:42px;min-height:42px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--muted);font:700 18px/1 Prompt;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
 .sc-line-more:active{background:var(--soft);color:var(--primary)}
+.sc-spotlight{display:none}
+@keyframes scSpotFlash{
+  0%{box-shadow:0 0 0 4px rgba(139,15,20,.30),0 8px 24px rgba(139,15,20,.18);border-color:var(--primary)}
+  100%{box-shadow:0 6px 20px rgba(139,15,20,.10);border-color:#d4a6a8}
+}
+@media (min-width:900px){
+  .sc-spotlight{display:block;margin:0 0 14px}
+  .sc-spotlight.hidden{display:none!important}
+  .sc-spot-card{display:flex;align-items:stretch;justify-content:space-between;gap:20px;padding:18px 20px 18px 22px;border-radius:16px;background:linear-gradient(135deg,rgba(139,15,20,.07) 0%,var(--surface) 62%);border:1.5px solid #d4a6a8;border-left:6px solid var(--primary);box-shadow:0 6px 20px rgba(139,15,20,.10)}
+  .sc-spot-card.is-flash{animation:scSpotFlash .65s ease-out}
+  .sc-spot-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;justify-content:center}
+  .sc-spot-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+  .sc-spot-pill{display:inline-flex;align-items:center;background:var(--primary);color:#fff;font:600 12px Prompt;padding:3px 11px;border-radius:999px;letter-spacing:.02em;white-space:nowrap}
+  .sc-spot-sku{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;font-weight:700;color:var(--primary);letter-spacing:.02em}
+  .sc-spot-meta .sc-gchip,.sc-spot-meta .sc-batch-badge{margin-left:0;font-size:12px;padding:2px 9px}
+  .sc-spot-meta .sc-flag{margin-left:0;font-size:11.5px;padding:2px 8px}
+  .sc-spot-brand{display:inline-flex;align-items:center;padding:2px 10px;border-radius:999px;font:500 12px Prompt;background:var(--bg);border:1px solid var(--border);color:var(--chip-text)}
+  .sc-spot-loc{font:400 12px Prompt;color:var(--muted)}
+  .sc-spot-desc{font:700 clamp(26px,2.2vw,30px)/1.24 Prompt,sans-serif;color:var(--text);word-break:break-word;overflow-wrap:anywhere}
+  .sc-spot-desc.is-nim{color:#9a5b00}
+  .sc-spot-filt-note{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;padding:5px 11px;border-radius:10px;background:#fff8e6;border:1px solid #e9b25b;color:#7a4b00;font:500 12.5px Prompt;line-height:1.3}
+  .sc-spot-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:2px}
+  .sc-spot-status-wrap{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+  .sc-spot-status{display:inline-flex;align-items:center;padding:5px 12px;border-radius:999px;font:600 13.5px Prompt;line-height:1.3}
+  .sc-spot-status.done{background:#e5f5ec;color:#2e7d32;border:1px solid #b7e1c7}
+  .sc-spot-status.over{background:#fde8e8;color:#a3161c;border:1px solid #f2bcbc}
+  .sc-spot-status.miss{background:#fff3dc;color:#9a5b00;border:1px solid #ecd09c}
+  .sc-spot-status.ok{background:var(--soft);color:#5c4638;border:1px solid var(--border)}
+  .sc-spot-live-note{font:500 12px Prompt;color:var(--muted)}
+  .sc-spot-acts{display:flex;align-items:center;gap:8px;flex:none}
+  .sc-spot-acts .sc-spot-ed{width:auto;margin:0;padding:7px 14px;min-height:42px;border-radius:10px;font:500 13.5px Prompt;white-space:nowrap}
+  .sc-spot-qty{flex:none;min-width:210px;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:4px;padding:14px 20px;border-radius:14px;background:var(--surface);border:1px solid var(--border)}
+  .sc-spot-trail{display:flex;align-items:center;justify-content:flex-end;gap:6px;font:500 15px Prompt;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .sc-spot-prev b{color:var(--text);font-weight:600}
+  .sc-spot-delta{display:inline-flex;align-items:center;padding:1px 9px;border-radius:999px;font-weight:700;background:rgba(139,15,20,.12);color:var(--primary)}
+  .sc-spot-delta.is-neg{background:#fff3dc;color:#9a5b00}
+  .sc-spot-delta.is-zero{background:var(--soft);color:var(--muted)}
+  .sc-spot-arrow{color:var(--primary);font-weight:700}
+  .sc-spot-total{font:700 52px/1.02 Prompt,sans-serif;color:var(--primary);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .sc-spot-mode-lbl{font:400 11.5px Prompt;color:var(--muted)}
+}
+@media (min-width:1280px){
+  .sc-spot-total{font-size:56px}
+}
 .sc-line-sheet{display:flex;flex-direction:column;gap:10px}
 .sc-line-sheet .sc-ls-sum{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:10px 12px;font:400 13px Prompt;color:var(--text);line-height:1.4}
 .sc-line-sheet label.sc-ls-type{display:flex;flex-direction:column;gap:4px;font:500 12.5px Prompt;color:var(--muted)}
@@ -1189,6 +1233,34 @@ html[data-theme="dark"] .sc-line .sku,html[data-theme="dark"] .sc-line .q{color:
 html[data-theme="dark"] .sc-line-more{background:#221c19;border-color:#5a4c44;color:#cbb9a8}
 html[data-theme="dark"] .sc-line-sheet select.sc-ov{background:#2a2320;color:#f3ebe4;border-color:#5a4c44}
 html[data-theme="dark"] .sc-line-sheet .btn2.danger{color:#f28b8b;border-color:#8a4545}
+@keyframes scSpotFlashDark{
+  0%{box-shadow:0 0 0 4px rgba(217,70,76,.45),0 6px 22px rgba(0,0,0,.42);border-color:#f0a8a8}
+  100%{box-shadow:0 6px 22px rgba(0,0,0,.38);border-color:#8a4545}
+}
+html[data-theme="dark"] .sc-spot-card{background:linear-gradient(135deg,rgba(163,22,28,.24) 0%,var(--surface) 64%);border-color:#8a4545;border-left-color:#d9464c;box-shadow:0 6px 22px rgba(0,0,0,.38)}
+html[data-theme="dark"] .sc-spot-card.is-flash{animation-name:scSpotFlashDark}
+html[data-theme="dark"] .sc-spot-pill{background:#a3161c;color:#fff}
+html[data-theme="dark"] .sc-spot-sku{color:#f0a8a8}
+html[data-theme="dark"] .sc-spot-brand{background:#221c19;border-color:#5a4c44;color:#e8d8c8}
+html[data-theme="dark"] .sc-spot-desc{color:#f3ebe4}
+html[data-theme="dark"] .sc-spot-desc.is-nim{color:#e8b86a}
+html[data-theme="dark"] .sc-spot-filt-note{background:#352915;border-color:#8a6a30;color:#f2c97d}
+html[data-theme="dark"] .sc-spot-status.done{background:#1e3328;color:#7dce85;border-color:#346047}
+html[data-theme="dark"] .sc-spot-status.over{background:#3d2424;color:#f28b8b;border-color:#8a4545}
+html[data-theme="dark"] .sc-spot-status.miss{background:#3d3020;color:#e8b86a;border-color:#8a6a30}
+html[data-theme="dark"] .sc-spot-status.ok{background:#3d342f;color:#e8d8c8;border-color:#5a4c44}
+html[data-theme="dark"] .sc-spot-live-note{color:#cbb9a8}
+html[data-theme="dark"] .sc-spot-acts .sc-spot-ed{background:#2a2320;color:#f0a8a8;border-color:#6a574c}
+html[data-theme="dark"] .sc-spot-qty{background:#221c19;border-color:#5a4c44}
+html[data-theme="dark"] .sc-spot-prev b{color:#f3ebe4}
+html[data-theme="dark"] .sc-spot-delta{background:rgba(240,168,168,.16);color:#f5b4b4}
+html[data-theme="dark"] .sc-spot-delta.is-neg{background:#3d3218;color:#e8b86a}
+html[data-theme="dark"] .sc-spot-delta.is-zero{background:#3d342f;color:#cbb9a8}
+html[data-theme="dark"] .sc-spot-arrow{color:#f0a8a8}
+html[data-theme="dark"] .sc-spot-total{color:#f3ebe4}
+@media (prefers-reduced-motion: reduce){
+  .sc-spot-card.is-flash,html[data-theme="dark"] .sc-spot-card.is-flash{animation:none!important}
+}
 html[data-theme="dark"] .sc-rtot-v.neg{color:#f5a8a8}
 html[data-theme="dark"] .sc-rtot-v.pos{color:#7ddea0}
 html[data-theme="dark"] .sc-gchip{background:#3d302a;color:#f3c6b6}
@@ -1862,6 +1934,7 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
         <div id="sc-check-hist" class="sc-check-hist"></div>
       </div>
       <div id="sc-stage" class="sc-stage hidden"></div>
+      <div id="sc-spotlight" class="sc-spotlight hidden" aria-live="polite"></div>
       <div class="sc-tot" id="sc-count-tot"><span id="sc-ctot"></span><span class="sc-unsync" id="sc-unsync"></span></div>
       <div id="sc-lines"></div>
     </div>
@@ -1915,23 +1988,23 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261221a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261221a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261221a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261221a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261221a"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261221a"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261221a"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261221a"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261221a"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261221a"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261221a"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261221a"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261221a"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261221a"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261221a"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261223a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261223a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261223a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261223a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261223a"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261223a"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261223a"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261223a"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261223a"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261223a"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261223a"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261223a"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261223a"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261223a"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261223a"></script>
 <script>
-var APP_VER="20261221a";
+var APP_VER="20261223a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -9448,12 +9521,58 @@ function selectedCsv(){
 
 
 var SCKEY=(window.__SC_PERSIST_KEY||(COUNT_BACKEND==="supabase"?"productInfo.count.sb.v1":"productInfo.count.v1")), SCNAME="productInfo.count.by";
-var SC={sessions:[],sessionsBase:[],sessionsSavedAt:0,cur:"",view:"home",work:"count",mode:"scan",countMode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,pkSohSnap:null,lineLimit:80,logLimit:80,logFilt:{q:"",user:"",location:"",onlyFixes:false,onlyNim:false},impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,packSohInflight:null,packSohLoading:false,scrollPinAfterScan:false,lastScanSku:"",listUpdating:false,openGen:0,listGen:0,localMut:Object.create(null),sohMut:Object.create(null),createdLocal:[],deadSessions:Object.create(null),ackedAt:Object.create(null),busyRetryNo:"",openAbort:null,openProgressTimer:0,openProgressStartedAt:0,openProgressExpected:11000,openOverlayOn:false,openLoadingNo:"",openDownloadPhase:false,openPctShown:0,thinBarOwners:Object.create(null),recountMode:false,recountPending:Object.create(null),recountTimers:Object.create(null),recountRowSnap:Object.create(null),recountUndoStack:[]};
+var SC={sessions:[],sessionsBase:[],sessionsSavedAt:0,cur:"",view:"home",work:"count",mode:"scan",countMode:"scan",loc:"",hideZero:true,cat:"ALL",brands:[],eanMem:{},queue:[],pendingSoh:null,sess:null,imp:null,stage:null,flushing:false,sohIndex:null,countedMap:null,pkSohSnap:null,lineLimit:80,logLimit:80,logFilt:{q:"",user:"",location:"",onlyFixes:false,onlyNim:false},impTypeCat:"ALL",checkHist:[],checkCard:null,checkIndex:null,smartIndex:null,smartSug:[],smartSugIdx:-1,packSohInflight:null,packSohLoading:false,scrollPinAfterScan:false,lastScanSku:"",lastScan:null,listUpdating:false,openGen:0,listGen:0,localMut:Object.create(null),sohMut:Object.create(null),createdLocal:[],deadSessions:Object.create(null),ackedAt:Object.create(null),busyRetryNo:"",openAbort:null,openProgressTimer:0,openProgressStartedAt:0,openProgressExpected:11000,openOverlayOn:false,openLoadingNo:"",openDownloadPhase:false,openPctShown:0,thinBarOwners:Object.create(null),recountMode:false,recountPending:Object.create(null),recountTimers:Object.create(null),recountRowSnap:Object.create(null),recountUndoStack:[]};
+var scSpotFlashSeq=0, scSpotFlashedSeq=0;
 var scBatchPicker={onKey:null,active:false,buf:null,humanPickTimer:null};
 /* Multi-phone delta poll (Supabase Count only — no Realtime). */
 var SC_DELTA={timer:null,inFlight:false,lastSeq:0,sessionNo:"",gen:0};
 var SC_PERSIST_MS=1200;
 var scLastScan="", scLastAt=0, scScanLock=false;
+function scBuildLastScan(rec, lineKey, prevQty, opts){
+  if(window.CatalogCore&&CatalogCore.stockCountBuildLastScan){
+    return CatalogCore.stockCountBuildLastScan(rec, lineKey, prevQty, opts);
+  }
+  opts=opts||{};
+  var key=String(lineKey||"").trim().toUpperCase();
+  if(!key) return null;
+  var prev=Number(prevQty); if(!isFinite(prev)) prev=0;
+  var delta=Number(rec&&rec.qty); if(!isFinite(delta)) delta=0;
+  return {key:key,sku:String((rec&&rec.sku)||"").trim(),prevQty:prev,delta:delta,newQty:prev+delta,scannedAt:opts.now!=null?Number(opts.now):Date.now(),mode:opts.mode||(rec&&rec.mode==="key"?"key":"scan")};
+}
+function scSyncLastScanOnEdit(targetKey, prevQty, nextQty, opts){
+  var prev=SC.lastScan;
+  var next=window.CatalogCore&&CatalogCore.stockCountSyncLastScanOnEdit
+    ?CatalogCore.stockCountSyncLastScanOnEdit(prev, targetKey, prevQty, nextQty, opts)
+    :(function(){
+      if(!prev||!prev.key) return null;
+      var k=String(targetKey||"").trim().toUpperCase();
+      var ck=String(prev.key||"").trim().toUpperCase();
+      if(!k||ck!==k) return prev;
+      var after=Number(nextQty); if(!isFinite(after)) return prev;
+      if(after<=0) return null;
+      var before=Number(prevQty); if(!isFinite(before)) before=Number(prev.newQty)||0;
+      return {key:ck,sku:String(prev.sku||""),prevQty:before,delta:after-before,newQty:after,scannedAt:Date.now(),mode:(opts&&opts.mode)||"edit"};
+    })();
+  SC.lastScan=next;
+  if(next&&next!==prev) scSpotFlashSeq++;
+}
+function scSyncLastScanOnVoid(targetKey){
+  var prev=SC.lastScan;
+  if(window.CatalogCore&&CatalogCore.stockCountSyncLastScanOnVoid){
+    SC.lastScan=CatalogCore.stockCountSyncLastScanOnVoid(prev, targetKey);
+    return;
+  }
+  if(!prev||!prev.key){ SC.lastScan=null; return; }
+  var k=String(targetKey||"").trim().toUpperCase();
+  if(k&&String(prev.key||"").trim().toUpperCase()===k) SC.lastScan=null;
+}
+function scFormatLastScanDelta(delta){
+  if(window.CatalogCore&&CatalogCore.stockCountFormatLastScanDelta){
+    return CatalogCore.stockCountFormatLastScanDelta(delta);
+  }
+  var d=Number(delta); if(!isFinite(d)) d=0;
+  return d>0?"+"+d:(d<0?"\u2212"+Math.abs(d):"0");
+}
 var SC_C1H=["No","ItemNo FDA","EAN CODE Packaging","QTY","Location","EAN CODE","SKU","ItemDescription","Group","Check SKU","Check BarCode","TimeStamp"];
 function parseScScan(text){
   var t=String(text||"").trim();
@@ -9787,6 +9906,8 @@ function scSetSession(session, soh, lines){
   if(sessionChanged){
     SC.lineLimit=80;
     SC.lastScanSku="";
+    SC.lastScan=null;
+    scSpotFlashedSeq=scSpotFlashSeq;
     SC.scrollPinAfterScan=false;
     SC.checkCard=null;
     SC.checkHist=[];
@@ -10157,6 +10278,7 @@ function scInit(){
     scClearStageOnModeChange();
     if(next==="check"){
       if(SC.mode!=="check") SC.countMode=SC.mode==="key"?"key":"scan";
+      SC.lastScan=null;
     }else{
       SC.countMode=next==="key"?"key":"scan";
     }
@@ -10178,6 +10300,7 @@ function scInit(){
   $("sc-x-rec").onclick=function(){scExport("rec");};
   $("sc-x-log").onclick=function(){scExport("log");};
   $("sc-lines").addEventListener("click",scLineClick);
+  if($("sc-spotlight")) $("sc-spotlight").addEventListener("click",scSpotlightClick);
   if($("sc-log")) $("sc-log").addEventListener("click",scLogClick);
   function bindLogFilt(id, ev){
     var el=$(id); if(!el) return;
@@ -11347,6 +11470,7 @@ function scRenderBatchCheckUi(){
           stageCanceled=true;
           toast("ยกเลิกคีย์จำนวน · เปิดเช็ค batch","warn");
         }
+        SC.lastScan=null;
         scRebuildCountedMap();
         if(!stageCanceled) toast(on?"เปิดเช็ค batch":"ปิดเช็ค batch");
         if(SC.work==="count") scRenderCount();
@@ -12132,7 +12256,7 @@ function scBindCheckSearch(){
   }, true);
 }
 function scRenderCheckPanel(){
-  var panel=$("sc-check-panel"), banner=$("sc-mode-banner"), loc=$("sc-loc-wrap"), tot=$("sc-count-tot"), lines=$("sc-lines"), stage=$("sc-stage");
+  var panel=$("sc-check-panel"), banner=$("sc-mode-banner"), loc=$("sc-loc-wrap"), tot=$("sc-count-tot"), lines=$("sc-lines"), stage=$("sc-stage"), spot=$("sc-spotlight");
   var checking=SC.mode==="check";
   if(banner){
     show(banner,true);
@@ -12153,6 +12277,7 @@ function scRenderCheckPanel(){
   if(tot) show(tot, !checking);
   if(lines) show(lines, !checking);
   if(stage&&checking) show(stage, false);
+  if(spot&&checking){ show(spot, false); spot.innerHTML=""; }
   if(checking){
     scBindCheckSearch();
     // Lazy: build on first Check use only
@@ -12258,12 +12383,16 @@ function scIsRecHiddenByFilter(rec){
   return !scPassFilters(checkRow);
 }
 function scCommitCountRec(rec, raw){
-  SC.lastScanSku=scLineKey(rec);
+  var lineKey=scLineKey(rec);
+  SC.lastScanSku=lineKey;
   SC.scrollPinAfterScan=true;
   if(SC.mode==="key"){SC.stage=rec;scRenderStage();return;}
+  var prevQty=scCountedOf(lineKey);
+  SC.lastScan=scBuildLastScan(rec, lineKey, prevQty, {mode:"scan"});
+  if(SC.lastScan) scSpotFlashSeq++;
   scQueueLines([rec]);
   scMarkAccepted(raw);
-  var after=scCountedOf(scLineKey(rec));
+  var after=scCountedOf(lineKey);
   var st=scSohStatusFor(rec.sku, rec.barcode||raw, after, rec.batch);
   var hidden=scIsRecHiddenByFilter(rec);
   if(hidden){
@@ -12418,7 +12547,11 @@ function scRenderStage(){
     var n=vld.qty;
     var rec=Object.assign({},SC.stage,{qty:n,eventId:uid(),ts:scTime()});
     SC.stage=null; show(el,false);
-    SC.lastScanSku=scLineKey(rec);
+    var lineKey=scLineKey(rec);
+    var prevQty=scCountedOf(lineKey);
+    SC.lastScanSku=lineKey;
+    SC.lastScan=scBuildLastScan(rec, lineKey, prevQty, {mode:"key"});
+    if(SC.lastScan) scSpotFlashSeq++;
     SC.scrollPinAfterScan=true;
     scQueueLines([rec]);
     scMarkAccepted(rec.scanned);
@@ -12520,6 +12653,93 @@ function scCamPreviewLive(){
   if(!camUserOn||!scan||scan.classList.contains("hidden")||scan.classList.contains("typing")) return false;
   return true;
 }
+function scRenderSpotlight(net){
+  var el=$("sc-spotlight"); if(!el) return;
+  if(SC.mode==="check"||!SC.lastScan||!SC.lastScan.key){
+    show(el,false);
+    el.innerHTML="";
+    return;
+  }
+  var ls=SC.lastScan;
+  var n=scNetLookup(net, ls.key);
+  var rec=n?scSohRowForNet(n):(ls.sku?scSohRecForSku(ls.sku, null):null);
+  var code=n?scRowCode(n, ls.key):(ls.sku||ls.key);
+  var row={
+    sku:(n&&n.sku)||ls.sku||"",
+    barcode:(n&&n.barcode)||(!(n&&n.sku)?code:((rec&&rec.barcode)||"")),
+    desc:(n&&n.desc)||(rec&&rec.desc)||"",
+    brand:(rec&&rec.brand)||"",
+    group:rec&&rec.group,
+    groupOverride:rec&&rec.groupOverride,
+    batch:(n&&n.batch!=null)?n.batch:null,
+    qty:n?n.qty:ls.newQty,
+    flag:(n&&n.flag)||(!((n&&n.sku)||ls.sku)?"NOT IN MASTER":""),
+    location:(n&&n.location)||"",
+    pos:n?scPosForNet(n, rec):(rec?Number(rec.qty)||0:0),
+    inSoh:!!rec,
+    key:ls.key,
+    scanned:(n&&n.scanned)||""
+  };
+  var bucket=scRowBucket(row);
+  var brandDisplay=row.brand||scBrandOf(row);
+  var isNim=!row.sku||row.flag==="NOT IN MASTER";
+  var descText=row.desc||(isNim?"ไม่พบในมาสเตอร์":code);
+  var hiddenByFilter=!scPassFilters(row);
+  var liveQty=n?Number(n.qty)||0:ls.newQty;
+  var st=scSohStatusFor(row.sku, row.barcode||code, liveQty, row.batch);
+  var deltaText=scFormatLastScanDelta(ls.delta);
+  var deltaCls=ls.delta<0?" is-neg":(ls.delta===0?" is-zero":"");
+  var modeLbl=ls.mode==="key"?"โหมดคีย์จำนวน":(ls.mode==="edit"?"แก้จำนวนล่าสุด":"โหมดสแกน +1");
+  var canAct=!!(n&&n.qty);
+  var ovSku=String(row.sku||"").trim();
+  var shouldFlash=scSpotFlashSeq!==scSpotFlashedSeq;
+  if(shouldFlash) scSpotFlashedSeq=scSpotFlashSeq;
+  var metaHtml='<span class="sc-spot-pill">สแกนล่าสุด</span>'+
+    '<span class="sc-spot-sku">'+esc(code)+'</span>'+
+    '<span class="sc-gchip">'+esc(bucket)+'</span>'+
+    scBatchBadge(row.batch)+
+    (brandDisplay?'<span class="sc-spot-brand">'+esc(brandDisplay)+'</span>':"")+
+    (row.flag?'<span class="sc-flag">'+esc(row.flag)+'</span>':"")+
+    (row.location?'<span class="sc-spot-loc">· '+esc(row.location)+'</span>':"");
+  var filtNote=hiddenByFilter
+    ?'<div class="sc-spot-filt-note">ซ่อนโดยตัวกรอง — แตะ \'แสดงทั้งหมด\' เพื่อดูในรายการ</div>'
+    :"";
+  var liveNote=(n&&liveQty!==ls.newQty)
+    ?'<span class="sc-spot-live-note">ยอดรวมปัจจุบัน '+liveQty+'</span>'
+    :"";
+  el.innerHTML='<div class="sc-spot-card'+(shouldFlash?" is-flash":"")+'" data-sku="'+esc(ls.key)+'">'+
+    '<div class="sc-spot-main">'+
+      '<div class="sc-spot-meta">'+metaHtml+'</div>'+
+      '<div class="sc-spot-desc'+(isNim?" is-nim":"")+'">'+esc(descText)+'</div>'+
+      filtNote+
+      '<div class="sc-spot-foot">'+
+        '<div class="sc-spot-status-wrap"><span class="sc-spot-status '+esc(st.className)+'">'+esc(st.text)+'</span>'+liveNote+'</div>'+
+        '<div class="sc-spot-acts">'+
+          '<button type="button" class="btn2 sc-spot-ed"'+(canAct?"":" disabled")+'>✎ แก้จำนวน</button>'+
+          '<button type="button" class="sc-line-more sc-spot-more" data-ov-sku="'+esc(ovSku)+'" aria-label="จัดการรายการ"'+(canAct?"":" disabled")+'>⋯</button>'+
+        '</div>'+
+      '</div>'+
+    '</div>'+
+    '<div class="sc-spot-qty">'+
+      '<div class="sc-spot-trail">'+
+        '<span class="sc-spot-prev">เดิม <b>'+ls.prevQty+'</b></span>'+
+        '<span aria-hidden="true">·</span>'+
+        '<span class="sc-spot-delta'+deltaCls+'">'+esc(deltaText)+'</span>'+
+        '<span class="sc-spot-arrow" aria-hidden="true">→</span>'+
+      '</div>'+
+      '<div class="sc-spot-total">'+ls.newQty+'</div>'+
+      '<div class="sc-spot-mode-lbl">'+esc(modeLbl)+'</div>'+
+    '</div>'+
+  '</div>';
+  show(el,true);
+}
+function scSpotlightClick(e){
+  var card=e.target.closest(".sc-spot-card"); if(!card) return;
+  var sku=card.getAttribute("data-sku")||"";
+  if(!sku) return;
+  if(e.target.closest(".sc-spot-ed")){ scEditSku(sku); return; }
+  if(e.target.closest(".sc-spot-more")){ scOpenLineActionSheet(sku); return; }
+}
 function scRenderCount(){
   if(!SC.sess) return;
   scRenderBatchCheckUi();
@@ -12532,6 +12752,7 @@ function scRenderCount(){
   scRenderFilt();
   scRenderStage();
   var net=scNet(), rows=[];
+  scRenderSpotlight(net);
   Object.keys(net).forEach(function(k){
     var n=net[k], rec=scSohRowForNet(n);
     var code=scRowCode(n, k);
@@ -12641,6 +12862,7 @@ function scEditSku(sku){
     ?CatalogCore.stockCountVoidEvent(n, key, {refEventId:last.eventId||"",location:n.location||SC.loc,user:scBy(),mode:"key"})
     :{kind:"void",refEventId:last.eventId||"",scanned:last.scanned||code,sku:n.sku||"",barcode:n.barcode||"",desc:n.desc||"",qty:-n.qty,flag:n.flag||"",location:n.location||SC.loc,mode:"key",user:scBy(),batch:n.batch!=null?n.batch:null};
   var scanned=voidBase.scanned||last.scanned||code;
+  scSyncLastScanOnEdit(key, n.qty, qty, {mode:"edit"});
   scQueueLines([
     Object.assign({}, voidBase, {eventId:voidId,ts:scTime(),user:scBy()}),
     {eventId:newId,kind:"count",refEventId:voidId,ts:scTime(),user:scBy(),location:n.location||SC.loc,mode:"key",scanned:scanned,sku:n.sku||"",barcode:n.barcode||(!n.sku?scanned:""),desc:n.desc||"",qty:qty,flag:n.flag||"",batch:n.batch!=null?n.batch:null}
@@ -12655,6 +12877,7 @@ function scVoidSku(sku){
   var voidBase=window.CatalogCore&&CatalogCore.stockCountVoidEvent
     ?CatalogCore.stockCountVoidEvent(n, key, {location:n.location||SC.loc,user:scBy(),mode:"key"})
     :{kind:"void",refEventId:"",scanned:n.scanned||n.barcode||code,sku:n.sku||"",barcode:n.barcode||"",desc:n.desc||"",qty:-n.qty,flag:n.flag||"",location:n.location||SC.loc,mode:"key",user:scBy(),batch:n.batch!=null?n.batch:null};
+  scSyncLastScanOnVoid(key);
   scQueueLines([Object.assign({}, voidBase, {eventId:uid(),ts:scTime(),user:scBy()})]);
 }
 function scRecountMs(){
@@ -12785,12 +13008,14 @@ function scRecountCommitRow(row, delta, note){
   row=scRecountRowSnap(row)||row;
   var key=scRecountRowKey(row);
   if(!key) return;
-  delta=scRecountClampDeltaLive(scCountedOf(key), Number(delta)||0);
+  var beforeNet=scCountedOf(key);
+  delta=scRecountClampDeltaLive(beforeNet, Number(delta)||0);
   if(!delta) return;
   var built=window.ScRecount&&ScRecount.stockCountRecountBuildLine
     ?ScRecount.stockCountRecountBuildLine(row, delta, {eventId:uid(),ts:scTime(),user:scBy(),note:note})
     :{eventId:uid(),kind:delta>0?"count":"adjust",mode:"reconcile",location:note?"Recount · "+note:"Recount",user:scBy(),ts:scTime(),sku:row.sku||"",barcode:row.barcode||"",desc:row.desc||"",qty:delta,group:row.group||"",flag:row.flag||"",scanned:row.scanned||row.sku||row.barcode||""};
   if(!built||!built.eventId) return;
+  if(SC.lastScan&&String(SC.lastScan.key||"").toUpperCase()===key) scSyncLastScanOnEdit(key, beforeNet, beforeNet+delta, {mode:"edit"});
   scQueueLines([built]);
   scRecountPushUndo(built);
 }
@@ -12864,10 +13089,13 @@ function scRecountUndoLast(){
   if(scLogEventIsVoided(meta.eventId)){ toast("ยกเลิกแล้ว","warn"); scRecountRenderBar(); return; }
   if(scLogVoidWouldGoNegative(ev)){ toast("ยอดจะติดลบ · Void would make net negative","err"); SC.recountUndoStack.push(meta); scRecountRenderBar(); return; }
   var signed=Number(ev.qty)||0;
+  var evKey=scLineKey(ev);
+  var beforeNet=scCountedOf(evKey);
   var payload=window.CatalogCore&&CatalogCore.stockCountPerEventVoid
     ?CatalogCore.stockCountPerEventVoid(ev,{user:scBy(),mode:ev.mode||"reconcile",location:ev.location||"Recount"})
     :{kind:"void",refEventId:ev.eventId,scanned:ev.scanned||"",sku:ev.sku||"",barcode:ev.barcode||"",desc:ev.desc||"",qty:-signed,flag:ev.flag||"",location:ev.location||"Recount",mode:"reconcile",user:scBy()};
   if(!payload){ toast("เลิกทำไม่ได้","err"); SC.recountUndoStack.push(meta); return; }
+  if(SC.lastScan&&String(SC.lastScan.key||"").toUpperCase()===evKey) scSyncLastScanOnEdit(evKey, beforeNet, beforeNet-signed, {mode:"edit"});
   scQueueLines([Object.assign({},payload,{eventId:uid(),ts:scTime(),user:scBy()})]);
   toast("เลิกทำแล้ว · Undone","ok");
   scRecountRenderBar();
@@ -13299,13 +13527,16 @@ function scLogVoidEvent(eventId){
   if(!ev||ev.kind==="void"){toast("ไม่พบรายการ");return;}
   if(scLogEventIsVoided(eventId)){toast("ยกเลิกแล้ว","warn");scRenderLog();return;}
   if(scLogVoidWouldGoNegative(ev)){toast("ยอดจะติดลบ · Void would make net negative","err");return;}
-  var code=scRowCode(ev, scLineKey(ev));
+  var evKey=scLineKey(ev);
+  var beforeNet=scCountedOf(evKey);
+  var code=scRowCode(ev, evKey);
   var qty=Number(ev.qty)||0;
   if(!confirm("ลบเหตุการณ์นี้ · Void this event?\n"+code+" · qty "+qty+"\n(เก็บประวัติ · keeps history)")) return;
   var payload=window.CatalogCore&&CatalogCore.stockCountPerEventVoid
     ?CatalogCore.stockCountPerEventVoid(ev,{user:scBy(),mode:"key",location:ev.location||SC.loc})
     :{kind:"void",refEventId:ev.eventId,scanned:ev.scanned||"",sku:ev.sku||"",barcode:ev.barcode||"",desc:ev.desc||"",qty:-qty,flag:ev.flag||"",location:ev.location||SC.loc,mode:"key",user:scBy()};
   if(!payload){toast("ลบไม่ได้","err");return;}
+  scSyncLastScanOnEdit(evKey, beforeNet, beforeNet-qty, {mode:"edit"});
   scQueueLines([Object.assign({},payload,{eventId:uid(),ts:scTime(),user:scBy()})]);
   toast("ลบเหตุการณ์แล้ว · Voided","ok");
 }
@@ -13314,7 +13545,9 @@ function scLogEditEvent(eventId){
   if(!ev||ev.kind==="void"){toast("ไม่พบรายการ");return;}
   if(scLogEventIsVoided(eventId)){toast("ยกเลิกแล้ว","warn");scRenderLog();return;}
   if(scLogVoidWouldGoNegative(ev)){toast("ยอดจะติดลบ · Void would make net negative","err");return;}
-  var code=scRowCode(ev, scLineKey(ev));
+  var evKey=scLineKey(ev);
+  var beforeNet=scCountedOf(evKey);
+  var code=scRowCode(ev, evKey);
   var cur=Number(ev.qty)||0;
   var v=prompt("จำนวนใหม่สำหรับเหตุการณ์นี้ · New qty for "+code, String(cur));
   if(v==null) return;
@@ -13324,6 +13557,7 @@ function scLogEditEvent(eventId){
     ?CatalogCore.stockCountPerEventEdit(ev, qty, {user:scBy(),mode:"key",location:ev.location||SC.loc,voidEventId:voidId,newEventId:newId})
     :null;
   if(!pack){toast("แก้ไม่ได้","err");return;}
+  scSyncLastScanOnEdit(evKey, beforeNet, beforeNet-cur+qty, {mode:"edit"});
   scQueueLines([
     Object.assign({},pack.voidEvent,{eventId:voidId,ts:scTime(),user:scBy()}),
     Object.assign({},pack.countEvent,{eventId:newId,ts:scTime(),user:scBy()})

@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261221a";
+export var VERSION = "20261223a";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -2741,6 +2741,109 @@ export function stockCountDisplayRowsNewestFirst(rows, lastScanKey) {
     }
   }
   return list;
+}
+
+/**
+ * Build in-memory UI state for the most recently committed scan/key-in event.
+ * Never persisted or synced.
+ * @param {object} rec
+ * @param {string} lineKey
+ * @param {number} prevQty
+ * @param {{ mode?: string, now?: number }} [opts]
+ * @returns {{ key: string, sku: string, prevQty: number, delta: number, newQty: number, scannedAt: number, mode: string } | null}
+ */
+export function stockCountBuildLastScan(rec, lineKey, prevQty, opts) {
+  opts = opts || {};
+  var key = String(lineKey || "")
+    .trim()
+    .toUpperCase();
+  if (!key) return null;
+  var prev = Number(prevQty);
+  if (!isFinite(prev)) prev = 0;
+  var delta = Number(rec && rec.qty);
+  if (!isFinite(delta)) delta = 0;
+  var newQty = prev + delta;
+  var sku = String((rec && rec.sku) || "").trim();
+  var mode = opts.mode
+    ? String(opts.mode)
+    : rec && rec.mode === "key"
+      ? "key"
+      : "scan";
+  var scannedAt =
+    opts.now != null && isFinite(Number(opts.now))
+      ? Number(opts.now)
+      : Date.now();
+  return {
+    key: key,
+    sku: sku,
+    prevQty: prev,
+    delta: delta,
+    newQty: newQty,
+    scannedAt: scannedAt,
+    mode: mode,
+  };
+}
+
+/**
+ * Keep SC.lastScan aligned when a local edit/recount changes the matching row.
+ * Clears to null when nextQty <= 0 so removed rows never linger.
+ */
+export function stockCountSyncLastScanOnEdit(
+  lastScan,
+  targetKey,
+  prevQty,
+  nextQty,
+  opts
+) {
+  opts = opts || {};
+  if (!lastScan || !lastScan.key) return null;
+  var k = String(targetKey || "")
+    .trim()
+    .toUpperCase();
+  var curKey = String(lastScan.key || "")
+    .trim()
+    .toUpperCase();
+  if (!k || curKey !== k) return lastScan;
+  var after = Number(nextQty);
+  if (!isFinite(after)) return lastScan;
+  if (after <= 0) return null;
+  var before = Number(prevQty);
+  if (!isFinite(before)) before = Number(lastScan.newQty) || 0;
+  var now =
+    opts.now != null && isFinite(Number(opts.now))
+      ? Number(opts.now)
+      : Date.now();
+  return {
+    key: curKey,
+    sku: String(lastScan.sku || ""),
+    prevQty: before,
+    delta: after - before,
+    newQty: after,
+    scannedAt: now,
+    mode: opts.mode ? String(opts.mode) : "edit",
+  };
+}
+
+/** Clear SC.lastScan when the matching row is voided. */
+export function stockCountSyncLastScanOnVoid(lastScan, targetKey) {
+  if (!lastScan || !lastScan.key) return null;
+  var k = String(targetKey || "")
+    .trim()
+    .toUpperCase();
+  var curKey = String(lastScan.key || "")
+    .trim()
+    .toUpperCase();
+  if (k && curKey === k) return null;
+  return lastScan;
+}
+
+/** Format delta for the Spotlight Hero Card quantity trail (uses Unicode minus). */
+export function stockCountFormatLastScanDelta(delta) {
+  var d = Number(delta);
+  if (!isFinite(d)) d = 0;
+  if (d > 0) return "+" + d;
+  if (d < 0) return "\u2212" + Math.abs(d);
+  return "0";
 }
 
 /** True when an element's box is outside the visible viewport (with a small inset). */
@@ -7114,6 +7217,10 @@ if (typeof window !== "undefined") {
     shouldScrollPinAfterScan: shouldScrollPinAfterScan,
     shouldScrollCameraIntoViewAfterScan: shouldScrollCameraIntoViewAfterScan,
     stockCountDisplayRowsNewestFirst: stockCountDisplayRowsNewestFirst,
+    stockCountBuildLastScan: stockCountBuildLastScan,
+    stockCountSyncLastScanOnEdit: stockCountSyncLastScanOnEdit,
+    stockCountSyncLastScanOnVoid: stockCountSyncLastScanOnVoid,
+    stockCountFormatLastScanDelta: stockCountFormatLastScanDelta,
     elementIsOffScreen: elementIsOffScreen,
     stockCountNetLookup: stockCountNetLookup,
     stockCountVoidEvent: stockCountVoidEvent,
