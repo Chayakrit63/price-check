@@ -4,7 +4,7 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261221a`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+Client version string: **`20261223a`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
 
 ## Camera scan (iOS)
 
@@ -21,6 +21,11 @@ All place pickers (Ship To / From, Counter check, Import SOH counter, Stock Coun
 Packing API calls are **locked to Supabase** (RPCs + Realtime). The old `?backend=appscript` / `localStorage pk_backend` Sheet override is ignored; on load the client always `removeItem('pk_backend')` so phones previously stuck in Sheet mode self-heal. The **`DB: Sheet (fallback)`** badge never shows.
 
 **Stock Count** (`?count=appscript` rollback), **POS SOH** (`?soh=appscript` rollback), and **Item Master Catalog** (`?catalog=appscript` rollback) default to **Supabase** (with `?backend=appscript` forcing all three back to Sheet). Root Price Check's Price List and `logScan()` remain on Google Apps Script.
+
+### Stock Count laptop Spotlight Hero Card (`20261223a`)
+
+- Desktop/laptop-only (`@media (min-width: 900px)`) hero card (`#sc-spotlight`) above the counted items list displaying the most recently committed scan or key-in item with large product description (`26–30px`), burgundy accent border + brief flash animation (`prefers-reduced-motion`-aware), POS status pill, existing `แก้จำนวน` (`scEditSku`) and `⋯` (`scOpenLineActionSheet`) actions, and a right-hand `เดิม <prevQty> · +<delta> → <newQty>` quantity trail (`52–56px`).
+- Uses in-memory `SC.lastScan` (never persisted to `localStorage` or synced to Supabase), built via `CatalogCore.stockCountBuildLastScan` / `stockCountSyncLastScanOnEdit` / `stockCountSyncLastScanOnVoid` / `stockCountFormatLastScanDelta`. Cleared on session switch, `เช็คสต๊อก` mode switch, and batch-check toggle; isolated from remote delta polls; keeps `#sc-scan-slot .cam` and `< 900px` mobile layout untouched.
 
 ### Item Master (`CATALOG_BACKEND`, `20261221a`)
 

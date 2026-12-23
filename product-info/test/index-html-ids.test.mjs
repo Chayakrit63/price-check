@@ -66,9 +66,9 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /packingPresenceShouldSend|pkMaybeSendPresence/);
   assert.match(HTML, /PACKING_FLUSH_DEBOUNCE_MS|pkFlushDebounceMs/);
   assert.doesNotMatch(HTML, /setInterval\(function\(\)\{\s*if\(!pkPackBoxActive/);
-  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261221a/);
-  assert.match(HTML, /lib\/grf-export\.mjs\?v=20261221a/);
-  assert.match(HTML, /lib\/sc-scan-code\.mjs\?v=20261221a/);
+  assert.match(HTML, /lib\/packing-backend\.mjs\?v=20261223a/);
+  assert.match(HTML, /lib\/grf-export\.mjs\?v=20261223a/);
+  assert.match(HTML, /lib\/sc-scan-code\.mjs\?v=20261223a/);
   assert.match(HTML, /ScScanCode\.normalizeScanCode/);
   assert.match(HTML, /id="pk-grf-all"/);
   assert.match(HTML, /id="pk-grf-sel"/);
@@ -154,7 +154,7 @@ test("index.html: packing save retry + saveId + longer timeout wiring", () => {
   assert.match(HTML, /function stopCam\(\)\{[\s\S]*?catch\(e\)/);
   assert.match(HTML, /function setTab\(t,noShow\)\{[\s\S]*?try\{[\s\S]*?camWanted/);
   assert.match(HTML, /SC\.view==="home"[\s\S]*?stopCam\(\)/);
-  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261221a/);
+  assert.match(HTML, /lib\/cam-scan\.mjs\?v=20261223a/);
   // Packing editor: back to main keeps draft; dark detail cards
   assert.match(HTML, /id="h-back"/);
   assert.match(HTML, /กลับหน้าหลัก · Back/);
@@ -383,7 +383,7 @@ test("index.html: Stock Count scan keeps camera in view (no pin scroll while liv
 
 test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", () => {
   assert.match(HTML, /lib\/sc-cache\.mjs\?v=/);
-  assert.match(HTML, /APP_VER="20261221a"/);
+  assert.match(HTML, /APP_VER="20261223a"/);
   assert.match(HTML, /stockCountBrandPassesFilter/);
   assert.doesNotMatch(HTML, /brands\.length&&row\.brand&&brands\.indexOf\(row\.brand\)/);
   assert.doesNotMatch(HTML, /SC\.brands&&SC\.brands\.length&&r\.brand&&SC\.brands\.indexOf\(r\.brand\)/);
@@ -433,8 +433,8 @@ test("index.html: Stock Count sessions SWR + open cache + catalog stamp skip", (
 
 test("root index.html: SOH from Stock Count sessions API + no duplicate ids", () => {
   const rootHtml = readFileSync(join(ROOT, "..", "index.html"), "utf8");
-  assert.match(rootHtml, /APP_VER="20261221a"/);
-  assert.match(rootHtml, /catalog-core\.mjs\?v=20261221a/);
+  assert.match(rootHtml, /APP_VER="20261223a"/);
+  assert.match(rootHtml, /catalog-core\.mjs\?v=20261223a/);
   assert.match(rootHtml, /id="r-lbl"/);
   assert.match(rootHtml, /ราคาปกติ · REGULAR PRICE/);
   assert.match(rootHtml, /priceCheckPriceMode|priceModeOf/);
@@ -790,5 +790,11 @@ test("index.html: Stock Count mobile UI upgrade hooks", () => {
   assert.match(HTML, /function scOpenLineActionSheet\(/);
   assert.match(HTML, /sc-sess-card/);
   assert.match(HTML, /sc-sess-pop/);
+});
+
+test("index.html: Stock Count laptop Spotlight Hero Card hooks", () => {
+  assert.match(HTML, /id="sc-spotlight"/);
+  assert.match(HTML, /function scRenderSpotlight\(/);
+  assert.match(HTML, /CatalogCore\.stockCountBuildLastScan/);
 });
 
