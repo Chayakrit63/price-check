@@ -1997,23 +1997,23 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261223b"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261223b"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261223b"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261223b"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261223b"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261223b"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261223b"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261223b"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261223b"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261223b"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261223b"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261223b"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261223b"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261223b"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261223b"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261225a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261225a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261225a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261225a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261225a"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261225a"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261225a"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261225a"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261225a"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261225a"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261225a"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261225a"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261225a"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261225a"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261225a"></script>
 <script>
-var APP_VER="20261223b";
+var APP_VER="20261225a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -6668,25 +6668,8 @@ function pkGrfDownload(){
   }).then(function(){if(btn) btn.disabled=false;});
 }
 function pkExportRowsToLines(res){
-  var cols=res.cols||CSV_COLS, idx={};
-  cols.forEach(function(c,i){idx[String(c)]=i;});
-  function cell(r,n){var i=idx[n]; return i==null?"":r[i];}
-  var byBox={};
-  (res.rows||[]).forEach(function(r){
-    var no=String(cell(r,"BoxNo")||"").trim(); if(!no) return;
-    var sku=String(cell(r,"SKU")||"").trim(); if(!sku) return;
-    var qty=Number(String(cell(r,"Qty")||"").replace(/,/g,""))||0; if(qty<=0) return;
-    if(!byBox[no]) byBox[no]={boxNo:no, lines:[]};
-    byBox[no].lines.push({
-      sku:sku,
-      qty:qty,
-      ean:String(cell(r,"EAN scanned")||"").trim(),
-      barcode:String(cell(r,"EAN scanned")||"").trim(),
-      desc:String(cell(r,"Description")||"").trim(),
-      brand:String(cell(r,"Brand")||"").trim()
-    });
-  });
-  return byBox;
+  if(window.CatalogCore&&CatalogCore.pkExportRowsToLines) return CatalogCore.pkExportRowsToLines(res, CSV_COLS);
+  return {};
 }
 function pkBatchExportNos(nos){
   var batches=[], i, size=40;
@@ -6717,7 +6700,7 @@ function pkMergeOpenDraftIntoBundles(counter, byBox){
   var ctr=String(counter||"").trim().toLowerCase();
   if(!open||String(open.from||"").trim().toLowerCase()!==ctr) return {bundles:Object.keys(byBox).map(function(k){return byBox[k];}), includedOpen:false};
   var local={boxNo:open.boxNo||"(เปิดอยู่)", lines:(packItemList(open)||[]).map(function(l){
-    return {sku:l.sku, qty:l.qty, ean:l.ean, barcode:l.ean, desc:l.desc, brand:l.brand};
+    return {sku:l.sku, qty:l.qty, ean:l.ean, barcode:l.ean, desc:l.desc, brand:l.brand, flag:l.flag, boxSeq:boxSeqOf(l)};
   })};
   if(open.boxNo&&byBox[open.boxNo]){
     byBox[open.boxNo]=local; // replace saved with local reopened
@@ -6756,7 +6739,9 @@ function pkCounterCheckShareText(counter, asOf, check, includedOpen, viewRows, f
       ?CatalogCore.packingCounterCheckIssueLabel(r.status)
       :r.status;
     var note=r.swapNote?(" · "+r.swapNote):"";
-    lines.push("- "+r.sku+" ["+st+"] POS "+r.soh+" แพ็ค "+r.packed+note);
+    var disp=r.sku||(r.notInMaster?"-":"");
+    if(r.notInMaster&&r.barcode) disp=(disp==="-"?disp+" "+r.barcode:disp)||r.barcode;
+    lines.push("- "+disp+" ["+st+"] POS "+r.soh+" แพ็ค "+r.packed+note);
   });
   if(rows.length>80) lines.push("… +"+(rows.length-80)+" more");
   return lines.join("\n");
@@ -6950,7 +6935,8 @@ function pkOpenCounterCheck(seedCounter){
         closeSheet(false);
         if(MODE!=="pack") setTab("pack");
         if(PKVIEW!=="box"&&curBox()) pkShow("box");
-        $("q").value=sku;
+        var hit=(state.check&&state.check.rows||[]).find(function(r){return ctrCheckRowId(r)===sku;})||{};
+        $("q").value=(hit.notInMaster&&hit.barcode)?hit.barcode:(hit.sku||sku);
         try{$("q").focus();}catch(e){}
         hideSug();
         runSuggest();
@@ -6958,18 +6944,28 @@ function pkOpenCounterCheck(seedCounter){
     };
     return true;
   }
+  function ctrCheckRowId(r){
+    return (r&&(r.rowKey||(window.CatalogCore&&CatalogCore.counterCheckRowKey?CatalogCore.counterCheckRowKey(r):String(r.sku||"").toUpperCase())))||"";
+  }
+  function ctrCheckSkuLabel(r){
+    if(!r) return "";
+    if(window.CatalogCore&&CatalogCore.counterCheckDisplaySku) return CatalogCore.counterCheckDisplaySku(r);
+    return r.sku||(r.notInMaster?"-":"");
+  }
   function ctrCheckItemHtml(r){
+    var rowId=ctrCheckRowId(r);
+    var skuLab=ctrCheckSkuLabel(r);
     var qtyLine=r.status==="missing"
-      ?("แพ็ค "+r.packed+" · No POS")
+      ?("แพ็ค "+r.packed+" · No POS"+(r.notInMaster?" · NOT IN MASTER":""))
       :(r.status==="over"
         ?("POS "+r.soh+" · แพ็ค "+r.packed+" · เกิน "+r.over)
         :(r.status==="done"
           ?("✓ POS "+r.soh+" · แพ็ค "+r.packed)
           :("POS "+r.soh+" · แพ็ค "+r.packed+" · ขาด "+r.left)));
-    var showPk=!!state.showPks[r.sku];
-    return '<button type="button" class="ctr-check-item" data-sku="'+esc(r.sku)+'" data-st="'+esc(r.status)+'">'+
-      '<div class="d">'+esc(r.desc||r.sku)+'</div>'+
-      '<div class="m">'+esc(r.sku)+(r.barcode?" · "+esc(r.barcode):"")+(r.brand?" · "+esc(r.brand):"")+(r.type?" · "+esc(r.type):"")+'</div>'+
+    var showPk=!!state.showPks[rowId];
+  return '<button type="button" class="ctr-check-item" data-sku="'+esc(rowId)+'" data-st="'+esc(r.status)+'">'+
+      '<div class="d">'+esc(r.desc||(r.notInMaster&&r.barcode?r.barcode:skuLab))+'</div>'+
+      '<div class="m">'+esc(skuLab)+(r.barcode?" · "+esc(r.barcode):"")+(r.brand?" · "+esc(r.brand):"")+(r.type?" · "+esc(r.type):"")+(r.notInMaster?" · NOT IN MASTER":"")+'</div>'+
       '<div class="l '+esc(r.status)+'">'+esc(qtyLine)+'</div>'+
       (r.swapNote?'<div class="swap">'+esc(r.swapNote)+'</div>':'')+
       (showPk&&r.boxNos&&r.boxNos.length?'<div class="ctr-check-pks">'+esc(r.boxNos.join(" · "))+'</div>':'')+
@@ -7060,10 +7056,10 @@ function pkOpenCounterCheck(seedCounter){
       var used={};
       var pairs=state.check.swapPairs||[];
       pairs.forEach(function(p){
-        var aSku=String(p.a&&p.a.sku||"").toUpperCase();
-        var bSku=String(p.b&&p.b.sku||"").toUpperCase();
-        var a=rows.find(function(r){return String(r.sku).toUpperCase()===aSku;});
-        var b=rows.find(function(r){return String(r.sku).toUpperCase()===bSku;});
+        var aSku=ctrCheckRowId(p.a);
+        var bSku=ctrCheckRowId(p.b);
+        var a=rows.find(function(r){return ctrCheckRowId(r)===aSku;});
+        var b=rows.find(function(r){return ctrCheckRowId(r)===bSku;});
         if(!a&&!b) return;
         used[aSku]=1; used[bSku]=1;
         listHtml+='<div class="ctr-check-pair"><div class="ctr-check-pair-lab">สลับ · '+(p.size||"")+(p.reason==="barcode"?" · same barcode":" · similar desc")+'</div>';
@@ -7072,7 +7068,7 @@ function pkOpenCounterCheck(seedCounter){
         listHtml+='</div>';
       });
       rows.forEach(function(r){
-        if(used[String(r.sku).toUpperCase()]) return;
+        if(used[ctrCheckRowId(r)]) return;
         listHtml+=ctrCheckItemHtml(r);
       });
     }else{
@@ -7146,11 +7142,13 @@ function pkOpenCounterCheck(seedCounter){
           var openDraft=curBox();
           if(openDraft){
             var draftLines=packItemList(openDraft)||[];
-            if(window.CatalogCore&&CatalogCore.packingSkuQtyMap) draftPacked=CatalogCore.packingSkuQtyMap(draftLines);
+            if(window.CatalogCore&&CatalogCore.counterCheckDraftQtyMap) draftPacked=CatalogCore.counterCheckDraftQtyMap(draftLines);
             else draftLines.forEach(function(l){
-              var sku=String((l&&l.sku)||"").trim().toUpperCase();
               var q=Number(l&&l.qty)||0;
-              if(sku&&q>0) draftPacked[sku]=(draftPacked[sku]||0)+q;
+              if(q<=0) return;
+              var key=(window.CatalogCore&&CatalogCore.counterCheckLineKey)?CatalogCore.counterCheckLineKey(l):String((l&&l.sku)||"").trim().toUpperCase();
+              if(!key) return;
+              draftPacked[key]=(draftPacked[key]||0)+q;
             });
           }
         }
