@@ -4226,9 +4226,8 @@ function counterCheckSohBarcodeTallyUnique(tally) {
 }
 
 /**
- * Exact (compact) vs normalized (zero-stripped) POS barcode indexes for Counter Check.
- * Ambiguous/shared codes are omitted from each map. Exact keys never share a bucket with
- * stripped variants so leading-zero pairs (e.g. 123… vs 0123…) stay distinct.
+ * Exact (compact) vs normalized (barcodeIndexKeys) POS barcode indexes for Counter Check.
+ * Ambiguous/shared codes are omitted from each map. Lookup tries exact first, then normalized.
  * @param {object|null|undefined} sohMap
  * @returns {{ exact: Record<string,string>, normalized: Record<string,string> }}
  */
@@ -4247,7 +4246,6 @@ export function counterCheckSohBarcodeIndex(sohMap) {
     }
     barcodeIndexKeys(bc).forEach(function (k) {
       var ku = String(k).toUpperCase();
-      if (compact && ku === compact.toUpperCase()) return;
       if (!normTally[ku]) normTally[ku] = Object.create(null);
       normTally[ku][sku] = 1;
     });
@@ -4286,21 +4284,15 @@ export function resolveCounterCheckLineKey(line, sohMap, sohBarcodeIndex) {
       var exactSku = exactIdx[compact.toUpperCase()];
       if (exactSku) return exactSku;
     }
-    var matched = null;
-    var ambiguous = false;
+    var matchedSkus = Object.create(null);
     var lookupKeys = barcodeIndexKeys(code);
     for (var ki = 0; ki < lookupKeys.length; ki++) {
       var ku = String(lookupKeys[ki]).toUpperCase();
-      if (compact && ku === compact.toUpperCase()) continue;
       var sku = normIdx[ku];
-      if (!sku) continue;
-      if (matched && matched !== sku) {
-        ambiguous = true;
-        break;
-      }
-      matched = sku;
+      if (sku) matchedSkus[sku] = 1;
     }
-    if (matched && !ambiguous) return matched;
+    var distinct = Object.keys(matchedSkus);
+    if (distinct.length === 1) return distinct[0];
   }
   return counterCheckLineKey(line);
 }

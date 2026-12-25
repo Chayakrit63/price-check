@@ -317,6 +317,26 @@ test("NIM unique POS barcode match reconciles to SKU1", () => {
   assert.equal(check.totals.missingSku, 0);
 });
 
+test("NIM GTIN-14 scan matches unique POS EAN-13", () => {
+  var soh = sohMapFromRows([{ sku: "SKU1", qty: 3, barcode: "8056860392566" }]);
+  var nim = { sku: "", barcode: "08056860392566", qty: 1, flag: "NOT IN MASTER" };
+  assert.equal(resolveCounterCheckLineKey(nim, soh), "SKU1");
+  var check = packingCounterCheck(soh, [{ boxNo: "PK-G14", lines: [nim] }]);
+  assert.equal(check.rows.find((r) => r.sku === "SKU1").packed, 1);
+  assert.equal(check.totals.missingSku, 0);
+});
+
+test("NIM stripped UPC scan matches unique POS UPC-A with leading zeros", () => {
+  var soh = sohMapFromRows([{ sku: "UPC-SKU", qty: 5, barcode: "036000291452" }]);
+  var nim14 = { sku: "", barcode: "0036000291452", qty: 1, flag: "NOT IN MASTER" };
+  var nim11 = { sku: "", barcode: "36000291452", qty: 2, flag: "NOT IN MASTER" };
+  assert.equal(resolveCounterCheckLineKey(nim14, soh), "UPC-SKU");
+  assert.equal(resolveCounterCheckLineKey(nim11, soh), "UPC-SKU");
+  var check = packingCounterCheck(soh, [{ boxNo: "PK-UPC", lines: [nim14, nim11] }]);
+  assert.equal(check.rows.find((r) => r.sku === "UPC-SKU").packed, 3);
+  assert.equal(check.totals.missingSku, 0);
+});
+
 test("shared POS barcode stays __NIM__ (no guess)", () => {
   var soh = sohMapFromRows([
     { sku: "SKU-A", qty: 2, barcode: "1111222233334" },
@@ -370,9 +390,24 @@ test("leading-zero barcode pairs resolve by exact scan without cross-collision",
   };
   assert.equal(resolveCounterCheckLineKey(nimA, soh), "SKU-A");
   assert.equal(resolveCounterCheckLineKey(nimB, soh), "SKU-B");
+  var nimAmbiguous = {
+    sku: "",
+    barcode: "00123456789012",
+    qty: 1,
+    flag: "NOT IN MASTER",
+  };
+  assert.equal(
+    resolveCounterCheckLineKey(nimAmbiguous, soh),
+    "__NIM__:00123456789012",
+  );
   var check = packingCounterCheck(soh, [
     { boxNo: "PK-LZ", lines: [nimA, nimB] },
   ]);
+  var checkAmb = packingCounterCheck(soh, [
+    { boxNo: "PK-LZ-AMB", lines: [nimAmbiguous] },
+  ]);
+  assert.equal(checkAmb.totals.missingSku, 1);
+  assert.match(checkAmb.missing[0].rowKey, /^__NIM__:/);
   assert.equal(check.rows.find((r) => r.sku === "SKU-A").packed, 1);
   assert.equal(check.rows.find((r) => r.sku === "SKU-B").packed, 1);
   assert.equal(check.totals.missingSku, 0);
