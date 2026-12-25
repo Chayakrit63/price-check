@@ -1,7 +1,7 @@
 /**
  * Admin counter manager — pure helpers (filter/sort/validation). Bump VERSION with APP_VER.
  */
-export var VERSION = "20261225c";
+export var VERSION = "20261225d";
 
 export var PACKING_ADMIN_RPC = {
   verifyPin: "admin_verify_pin",

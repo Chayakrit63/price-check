@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   VERSION,
+  isActiveGrfBox,
   formatGrfDocDateBangkok,
   pullBackFromBoxes,
   aggregateGrfLinesByGroup,
@@ -130,8 +131,8 @@ function fillRgb(cell) {
   return cell && cell.s && cell.s.fill && cell.s.fill.fgColor && cell.s.fill.fgColor.rgb;
 }
 
-test("VERSION lockstep 20261225c", () => {
-  assert.equal(VERSION, "20261225c");
+test("VERSION lockstep 20261225d", () => {
+  assert.equal(VERSION, "20261225d");
 });
 
 test("formatGrfDocDateBangkok DD-MMM-YYYY uppercase", () => {
@@ -637,13 +638,231 @@ test("boxesFromExportRows accepts EAN-only lines", () => {
   assert.equal(boxes[0].items[0].qty, 7);
 });
 
-test("index.html pkGrfAll scopes export to pkSavedActiveCounter", async () => {
+test("index.html pkGrfAll scopes export to pkSavedActiveCounter and excludes Cancelled boxes", async () => {
   var { readFileSync } = await import("node:fs");
   var { dirname, join } = await import("node:path");
   var { fileURLToPath } = await import("node:url");
   var root = join(dirname(fileURLToPath(import.meta.url)), "..");
   var html = readFileSync(join(root, "index.html"), "utf8");
   assert.match(html, /function pkFilterBoxesForGrfExport\(/);
-  assert.match(html, /function pkGrfAll\([\s\S]*?pkFilterBoxesForGrfExport/);
+  assert.match(html, /function pkIsActiveGrfBox\(/);
+  assert.match(html, /function pkShowGrfModal\([\s\S]*?filter\(pkIsActiveGrfBox\)/);
+  assert.match(html, /function pkGrfAll\([\s\S]*?pkIsActiveGrfBox[\s\S]*?pkFilterBoxesForGrfExport/);
   assert.match(html, /pkSavedActiveCounter\(\)[\s\S]*?filterBoxesByActiveCounter/);
+});
+
+test("applyGrfProductGroupSheetStyles resets numFmt per cell so rows 10+ keep text @ on SKU/BARCODE and no #,##0 leak", () => {
+  var sheet = buildGrfProductGroupSheet(
+    {
+      grfNo: "17769",
+      pullBackFrom: "GAYSORN - DR. VRANJES",
+      pullBackBy: "Logistics",
+      docDate: "25-DEC-2026",
+      remarks: "PULL BACK",
+      productGroup: "STOCK",
+    },
+    [
+      { sku: "00123", brand: "DR VRANJES", barcode: "0012345678901", desc: "Row 1", group: "STOCK", qty: 2 },
+      { sku: "00456", brand: "DR VRANJES", barcode: "0099999999999", desc: "Row 2", group: "STOCK", qty: 3 },
+      { sku: "CND12NO00", brand: "DR VRANJES", barcode: "8052080938331", desc: "Row 3", group: "STOCK", qty: 4 },
+    ]
+  );
+  var ws = buildStyledGrfWorksheet(sheet);
+  [9, 10, 11].forEach(function (rowNum) {
+    assert.equal(ws["C" + rowNum].z, "@", "SKU C" + rowNum + " must remain text @");
+    assert.equal(ws["D" + rowNum].z, "@", "BARCODE D" + rowNum + " must remain text @");
+    assert.equal(ws["A" + rowNum].z, undefined, "GRF No. A" + rowNum + " must not inherit #,##0");
+    assert.equal(ws["B" + rowNum].z, undefined, "BRAND B" + rowNum + " must not inherit #,##0");
+    assert.equal(ws["E" + rowNum].z, undefined, "DESC E" + rowNum + " must not inherit #,##0");
+    assert.equal(ws["F" + rowNum].z, undefined, "GROUP F" + rowNum + " must not inherit #,##0");
+    assert.equal(ws["X" + rowNum].z, undefined, "REMARK X" + rowNum + " must not inherit #,##0");
+    assert.equal(ws["G" + rowNum].z, "#,##0", "QTY G" + rowNum + " must use #,##0");
+    assert.equal(ws["N" + rowNum].z, "#,##0", "TOTAL GIN N" + rowNum + " must use #,##0");
+    assert.equal(ws["O" + rowNum].z, "#,##0", "DIFF O" + rowNum + " must use #,##0");
+    assert.equal(ws["V" + rowNum].z, "#,##0", "TOTAL CN V" + rowNum + " must use #,##0");
+    assert.equal(ws["W" + rowNum].z, "#,##0", "DIFF AC-GIN W" + rowNum + " must use #,##0");
+  });
+});
+
+test("GRF formulas include accurate cached numeric values on product-group and Packing list sheets", () => {
+  var data = buildGrfExcelData({
+    boxes: [
+      {
+        boxNo: "PK-002",
+        from: "CTR",
+        status: "Closed",
+        items: [
+          { sku: "S1", ean: "111", desc: "Item 1", brand: "B", qty: 5, group: "STOCK" },
+          { sku: "S2", ean: "222", desc: "Item 2", brand: "B", qty: 3, group: "STOCK" },
+          { sku: "ZERO", ean: "000", desc: "Zero", brand: "B", qty: 0, group: "STOCK" },
+        ],
+      },
+      {
+        boxNo: "PK-001",
+        from: "CTR",
+        status: "Edited",
+        items: [{ sku: "S1", ean: "111", desc: "Item 1", brand: "B", qty: 2, group: "STOCK" }],
+      },
+    ],
+    docDate: "25-DEC-2026",
+    pullBackFrom: "CTR",
+  });
+  var stockSheet = data.sheets.find(function (s) { return s.name === "STOCK"; });
+  var wsStock = buildStyledGrfWorksheet(stockSheet);
+  assert.equal(wsStock.G7.f, "SUM(G9:G10)");
+  assert.equal(wsStock.G7.v, 10);
+  assert.equal(wsStock.N9.v, 0);
+  assert.equal(wsStock.O9.v, -7);
+  assert.equal(wsStock.V9.v, 0);
+  assert.equal(wsStock.W9.v, -7);
+  assert.equal(wsStock.N10.v, 0);
+  assert.equal(wsStock.O10.v, -3);
+  assert.equal(wsStock.V10.v, 0);
+  assert.equal(wsStock.W10.v, -3);
+
+  var plSheet = data.sheets.find(function (s) { return s.name === "Packing list"; });
+  var wsPl = buildStyledGrfWorksheet(plSheet);
+  // Zero-qty line must be excluded from Packing list so totals reconcile with GRF sheets
+  assert.equal(plSheet.packingMeta.lastDataRow0, 3);
+  assert.equal(wsPl.O2.v, "PK-001");
+  assert.equal(wsPl.P2.v, 2);
+  assert.equal(wsPl.O3.v, "PK-002");
+  assert.equal(wsPl.P3.v, 8);
+  assert.equal(wsPl.O4.v, "Grand Total");
+  assert.equal(wsPl.P4.f, "SUM(P2:P3)");
+  assert.equal(wsPl.P4.v, 10);
+});
+
+test("GRF export excludes Cancelled and Deleted boxes everywhere", () => {
+  assert.equal(isActiveGrfBox({ status: "Closed" }), true);
+  assert.equal(isActiveGrfBox({ status: "Edited" }), true);
+  assert.equal(isActiveGrfBox({ status: "Open" }), true);
+  assert.equal(isActiveGrfBox({ status: "Deleted" }), false);
+  assert.equal(isActiveGrfBox({ status: "Cancelled" }), false);
+  assert.equal(isActiveGrfBox({ status: "cancelled" }), false);
+  assert.equal(isActiveGrfBox({ status: "Canceled" }), false);
+
+  var boxes = [
+    {
+      boxNo: "PK-ACTIVE",
+      from: "CTR-A",
+      status: "Closed",
+      items: [{ sku: "S1", ean: "111", desc: "Active", brand: "B", qty: 4, group: "STOCK" }],
+    },
+    {
+      boxNo: "PK-CANCEL",
+      from: "CTR-CANCELLED",
+      status: "Cancelled",
+      items: [{ sku: "S1", ean: "111", desc: "Cancelled", brand: "B", qty: 109, group: "STOCK" }],
+    },
+    {
+      boxNo: "PK-DEL",
+      from: "CTR-DELETED",
+      status: "Deleted",
+      items: [{ sku: "S1", ean: "111", desc: "Deleted", brand: "B", qty: 50, group: "STOCK" }],
+    },
+  ];
+  assert.equal(pullBackFromBoxes(boxes), "CTR-A");
+  var grouped = aggregateGrfLinesByGroup(boxes, {});
+  assert.equal(grouped.STOCK.length, 1);
+  assert.equal(grouped.STOCK[0].qty, 4);
+
+  var data = buildGrfExcelData({ boxes: boxes, docDate: "25-DEC-2026" });
+  assert.equal(data.boxCount, 1);
+  assert.equal(data.lineCount, 1);
+  assert.equal(data.meta.pullBackFrom, "CTR-A");
+  var pl = data.sheets.find(function (s) { return s.name === "Packing list"; });
+  assert.equal(pl.packingMeta.lastDataRow0, 1);
+  assert.equal(pl.aoa[1][0], "PK-ACTIVE");
+  assert.equal(pl.aoa[2][15].v, 4);
+});
+
+test("NOT IN MASTER: merges case-insensitive EANs, backfills master SKU/EAN1, and preserves desc-only lines", () => {
+  var masterMap = {
+    FRV00491LBIEU: {
+      sku: "FRV00491LBIEU",
+      brand: "DR VRANJES",
+      desc: "DR VRANJES MASERATI DIFFUSER TESTER REFILL 1000ML UNISEX",
+      group: "TESTER",
+      ean1: "8056860392689",
+    },
+    "EDP0071B-TST": {
+      sku: "EDP0071B-TST",
+      brand: "DR VRANJES",
+      desc: "DR VRANJES PEONIA BLACK JASMINE EDP TESTER 100ML",
+      group: "TESTER",
+      ean1: "EDP0071B-TST",
+    },
+  };
+  function lookupMaster(code) {
+    var k = String(code || "").trim().toUpperCase();
+    return masterMap[k] ? [masterMap[k]] : null;
+  }
+
+  // Case-insensitive EAN key without master match
+  assert.equal(
+    aggregateLineKey({ sku: "", ean: "abC123", flag: "NOT IN MASTER" }),
+    "ean:ABC123"
+  );
+  assert.equal(
+    aggregateLineKey({ sku: "", ean: "abc123", flag: "NOT IN MASTER" }),
+    "ean:ABC123"
+  );
+  // Description-only NIM key stays distinct by desc
+  assert.equal(
+    aggregateLineKey({ sku: "", ean: "", desc: "Mystery  Candle", flag: "NOT IN MASTER" }),
+    "desc:MYSTERY CANDLE"
+  );
+
+  // boxesFromExportRows keeps description-only NOT IN MASTER lines
+  var parsed = boxesFromExportRows(
+    [
+      ["PK-1", "", "", "WH", "GAYSORN", "", "U", "Closed", "1/1", 1, 1, "", "FRV00491LBIEU", "DR VRANJES MASERATI TESTER", "", 1, "NOT IN MASTER"],
+      ["PK-2", "", "", "WH", "GAYSORN", "", "U", "Closed", "1/1", 1, 1, "", "frv00491lbieu", "DR VRANJES MASERATI TESTER", "", 1, "NOT IN MASTER"],
+      ["PK-3", "", "", "WH", "GAYSORN", "", "U", "Closed", "1/1", 1, 1, "FRV00491LBIEU", "8056860392689", "DR VRANJES MASERATI TESTER", "DR VRANJES", 2, ""],
+      ["PK-3", "", "", "WH", "GAYSORN", "", "U", "Closed", "1/1", 1, 2, "", "EDP0071B-TST", "peonia tester", "", 1, "NOT IN MASTER"],
+      ["PK-3", "", "", "WH", "GAYSORN", "", "U", "Closed", "1/1", 1, 3, "", "unknownCase", "Unknown A", "", 1, "NOT IN MASTER"],
+      ["PK-3", "", "", "WH", "GAYSORN", "", "U", "Closed", "1/1", 1, 4, "", "UNKNOWNCASE", "Unknown A", "", 2, "NOT IN MASTER"],
+      ["PK-3", "", "", "WH", "GAYSORN", "", "U", "Closed", "1/1", 1, 5, "", "", "Desc Only Mystery", "", 3, "NOT IN MASTER"],
+    ],
+    [
+      "BoxNo", "Created", "Closed", "ShipTo", "From", "RefNo", "PackedBy",
+      "Status", "BoxOf", "Box", "Line", "SKU", "EAN scanned", "Description",
+      "Brand", "Qty", "Flag",
+    ]
+  );
+  assert.equal(
+    parsed.reduce(function (n, b) { return n + b.items.length; }, 0),
+    7,
+    "all 7 lines including desc-only NIM must be kept"
+  );
+
+  var grouped = aggregateGrfLinesByGroup(parsed, { lookupMaster: lookupMaster });
+  // FRV00491LBIEU across PK-1 (NIM upper), PK-2 (NIM lower), PK-3 (normal SKU) -> merged to 1 row qty 4 with master SKU + EAN1!
+  var mas = grouped.TESTER.find(function (r) { return r.sku === "FRV00491LBIEU"; });
+  assert.ok(mas, "FRV00491LBIEU should have master SKU backfilled");
+  assert.equal(mas.qty, 4);
+  assert.equal(mas.barcode, "8056860392689");
+  assert.equal(mas.brand, "DR VRANJES");
+  assert.equal(
+    grouped.TESTER.filter(function (r) { return /MASERATI/i.test(r.desc); }).length,
+    1,
+    "no duplicate Maserati rows"
+  );
+
+  // EDP0071B-TST gets master SKU backfilled
+  var peo = grouped.TESTER.find(function (r) { return r.sku === "EDP0071B-TST"; });
+  assert.ok(peo);
+  assert.equal(peo.qty, 1);
+  assert.equal(peo.brand, "DR VRANJES");
+
+  // Unknown case-insensitive EAN merged to qty 3
+  var unk = grouped.STOCK.find(function (r) { return r.barcode.toUpperCase() === "UNKNOWNCASE"; });
+  assert.ok(unk);
+  assert.equal(unk.qty, 3);
+
+  // Desc-only NIM line preserved with qty 3
+  var descOnly = grouped.STOCK.find(function (r) { return r.desc === "Desc Only Mystery"; });
+  assert.ok(descOnly);
+  assert.equal(descOnly.qty, 3);
 });
