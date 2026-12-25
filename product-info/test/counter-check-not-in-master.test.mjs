@@ -1,5 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HTML = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "../index.html"),
+  "utf8",
+);
 import {
   packingSkuQtyMap,
   counterCheckDraftQtyMap,
@@ -315,7 +323,8 @@ test("shared POS barcode stays __NIM__ (no guess)", () => {
     { sku: "SKU-B", qty: 1, barcode: "1111222233334" },
   ]);
   var idx = counterCheckSohBarcodeIndex(soh);
-  assert.equal(idx["1111222233334"], undefined);
+  assert.equal(idx.exact["1111222233334"], undefined);
+  assert.equal(idx.normalized["1111222233334"], undefined);
   var nimLine = { sku: "-", barcode: "1111222233334", qty: 1, flag: "NOT IN MASTER" };
   assert.match(resolveCounterCheckLineKey(nimLine, soh), /^__NIM__:/);
   var check = packingCounterCheck(soh, [{ boxNo: "PK-S", lines: [nimLine] }]);
@@ -340,6 +349,39 @@ test("unmatched NIM stays in Not in POS", () => {
   assert.equal(miss.notInMaster, true);
   assert.equal(miss.packed, 2);
   assert.deepEqual(counterCheckRowFlags(miss), ["NOT IN MASTER"]);
+});
+
+test("leading-zero barcode pairs resolve by exact scan without cross-collision", () => {
+  var soh = sohMapFromRows([
+    { sku: "SKU-A", qty: 2, barcode: "123456789012" },
+    { sku: "SKU-B", qty: 1, barcode: "0123456789012" },
+  ]);
+  var nimA = {
+    sku: "",
+    barcode: "123456789012",
+    qty: 1,
+    flag: "NOT IN MASTER",
+  };
+  var nimB = {
+    sku: "",
+    barcode: "0123456789012",
+    qty: 1,
+    flag: "NOT IN MASTER",
+  };
+  assert.equal(resolveCounterCheckLineKey(nimA, soh), "SKU-A");
+  assert.equal(resolveCounterCheckLineKey(nimB, soh), "SKU-B");
+  var check = packingCounterCheck(soh, [
+    { boxNo: "PK-LZ", lines: [nimA, nimB] },
+  ]);
+  assert.equal(check.rows.find((r) => r.sku === "SKU-A").packed, 1);
+  assert.equal(check.rows.find((r) => r.sku === "SKU-B").packed, 1);
+  assert.equal(check.totals.missingSku, 0);
+});
+
+test("Counter Check Excel export wires sohMap from state (no out-of-scope soh)", () => {
+  assert.match(HTML, /state\.sohMap=soh\.map/);
+  assert.match(HTML, /sohMap:state\.sohMap/);
+  assert.doesNotMatch(HTML, /sohMap:soh\.map/);
 });
 
 test("open draft NIM matching POS SKU credits draftPacked on POS row", () => {

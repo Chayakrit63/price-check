@@ -6764,6 +6764,7 @@ function pkOpenCounterCheck(seedCounter){
     err:"",
     asOf:"",
     check:null,
+    sohMap:null,
     includedOpen:false,
     bundles:[],
     showPks:{},
@@ -6824,7 +6825,7 @@ function pkOpenCounterCheck(seedCounter){
         check:state.check,
         includedOpen:state.includedOpen,
         bundles:state.bundles||[],
-        sohMap:soh.map,
+        sohMap:state.sohMap,
         includeStatusSheets:true,
         filter:filter,
         viewRows:view
@@ -7097,8 +7098,8 @@ function pkOpenCounterCheck(seedCounter){
   function run(forceFresh){
     var counter=String(state.counter||"").trim();
     if($("sh-p")) $("sh-p").textContent=counter||"เลือกเคาน์เตอร์";
-    if(!counter){state.err="เลือกเคาน์เตอร์ก่อน"; state.check=null; paintResult(); return;}
-    state.loading=true; state.err=""; state.check=null; state.showPks={}; paintResult();
+    if(!counter){state.err="เลือกเคาน์เตอร์ก่อน"; state.check=null; state.sohMap=null; paintResult(); return;}
+    state.loading=true; state.err=""; state.check=null; state.sohMap=null; state.showPks={}; paintResult();
     var sohP;
     if(forceFresh){
       try{ delete PK_SOH.cache[counter.toLowerCase()]; }catch(e){}
@@ -7130,11 +7131,12 @@ function pkOpenCounterCheck(seedCounter){
         var merged=pkMergeOpenDraftIntoBundles(counter, byBox);
         state.includedOpen=merged.includedOpen;
         if(pkCatalogCoreStale()||!CatalogCore.packingCounterCheck){
-          state.loading=false; state.check=null; state.err="STALE"; paintResult(); return;
+          state.loading=false; state.check=null; state.sohMap=null; state.err="STALE"; paintResult(); return;
         }
+        state.sohMap=soh.map||null;
         var check=packingCounterCheckFn(soh.map, merged.bundles);
         if(!check){
-          state.loading=false; state.check=null;
+          state.loading=false; state.check=null; state.sohMap=null;
           state.err=pkCatalogCoreStale()?"STALE":"คำนวณไม่ได้";
           paintResult(); return;
         }
@@ -7174,6 +7176,7 @@ function pkOpenCounterCheck(seedCounter){
     }).catch(function(err){
       state.loading=false;
       state.check=null;
+      state.sohMap=null;
       state.bundles=[];
       if(pkCatalogCoreStale()){ state.err="STALE"; paintResult(); return; }
       var msg=String((err&&err.message)||err||"โหลดไม่สำเร็จ");
