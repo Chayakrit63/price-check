@@ -3,7 +3,7 @@
  * Direct PostgREST RPC fetch using the public publishable key only — no supabase-js CDN wait.
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261225d";
+export var VERSION = "20261225e";
 
 /** Default is Supabase; use ?catalog=appscript / ?backend=appscript to roll back to Sheet. */
 export var CATALOG_BACKEND_DEFAULT = "supabase";

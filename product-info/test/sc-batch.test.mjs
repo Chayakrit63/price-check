@@ -36,8 +36,8 @@ import {
   formatStockCountSohStatus,
 } from "../lib/catalog-core.mjs";
 
-test("VERSION lockstep 20261225d", () => {
-  assert.equal(VERSION, "20261225d");
+test("VERSION lockstep 20261225e", () => {
+  assert.equal(VERSION, "20261225e");
 });
 
 test("check1stStepItemNoFromNet: batch unknown barcode uses code not internal key", () => {
