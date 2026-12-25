@@ -1997,23 +1997,23 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261225b"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261225b"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261225b"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261225b"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261225b"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261225b"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261225b"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261225b"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261225b"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261225b"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261225b"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261225b"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261225b"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261225b"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261225b"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261225c"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261225c"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261225c"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261225c"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261225c"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261225c"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261225c"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261225c"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261225c"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261225c"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261225c"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261225c"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261225c"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261225c"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261225c"></script>
 <script>
-var APP_VER="20261225b";
+var APP_VER="20261225c";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -6698,18 +6698,18 @@ function pkBatchExportNos(nos){
 function pkMergeOpenDraftIntoBundles(counter, byBox){
   var open=curBox();
   var ctr=String(counter||"").trim().toLowerCase();
-  if(!open||String(open.from||"").trim().toLowerCase()!==ctr) return {bundles:Object.keys(byBox).map(function(k){return byBox[k];}), includedOpen:false};
+  if(!open||String(open.from||"").trim().toLowerCase()!==ctr) return {bundles:Object.keys(byBox).map(function(k){return byBox[k];}), includedOpen:false, hasUnsavedOpen:false};
+  var isUnsaved=!open.boxNo||!!open.dirty;
   var local={boxNo:open.boxNo||"(เปิดอยู่)", lines:(packItemList(open)||[]).map(function(l){
     return {sku:l.sku, qty:l.qty, ean:l.ean, barcode:l.ean, desc:l.desc, brand:l.brand, flag:l.flag, boxSeq:boxSeqOf(l)};
   })};
-  if(open.boxNo&&byBox[open.boxNo]){
-    byBox[open.boxNo]=local; // replace saved with local reopened
-  }else if(open.boxNo){
+  if(isUnsaved){
+    if(open.boxNo) byBox[open.boxNo]=local; // replace saved with local unsaved edits
+    else byBox["__open__"]=local;
+  }else if(open.boxNo&&!byBox[open.boxNo]&&local.lines.length){
     byBox[open.boxNo]=local;
-  }else{
-    byBox["__open__"]=local;
   }
-  return {bundles:Object.keys(byBox).map(function(k){return byBox[k];}), includedOpen:true};
+  return {bundles:Object.keys(byBox).map(function(k){return byBox[k];}), includedOpen:isUnsaved, hasUnsavedOpen:isUnsaved};
 }
 function pkCounterCheckShareText(counter, asOf, check, includedOpen, viewRows, filter){
   var t=check.totals;
@@ -6771,6 +6771,7 @@ function pkOpenCounterCheck(seedCounter){
     composing:false,
     chartsCollapsed:ctrCheckChartsCollapsedRead()
   };
+  pkOpenCounterCheck._seq=(pkOpenCounterCheck._seq||0)+1;
   var body=openSheet("ตรวจภาพรวม counter · Counter check", seed||"เลือกเคาน์เตอร์");
   function counterChoices(){
     var names=window.CatalogCore&&CatalogCore.counterNamesDeduped?CatalogCore.counterNamesDeduped(pkCounters||[]):counterNamesDedupedFallback(pkCounters||[]);
@@ -6847,7 +6848,7 @@ function pkOpenCounterCheck(seedCounter){
       if(window.CatalogCore&&CatalogCore.applyItemMasterToSohRow){
         row=CatalogCore.applyItemMasterToSohRow(r,{lookupMaster:lookup});
       }
-      return Object.assign({}, row, {brand:row.brand||pkSohBrandOf(row.sku,row.desc)});
+      return Object.assign({}, row, {brand:row.brand||(row.notInMaster?"":pkSohBrandOf(row.sku,row.desc))});
     });
   }
   function pkCtrCheckViewRows(){
@@ -6938,7 +6939,7 @@ function pkOpenCounterCheck(seedCounter){
         if(MODE!=="pack") setTab("pack");
         if(PKVIEW!=="box"&&curBox()) pkShow("box");
         var hit=(state.check&&state.check.rows||[]).find(function(r){return ctrCheckRowId(r)===sku;})||{};
-        $("q").value=(hit.notInMaster&&hit.barcode)?hit.barcode:(hit.sku||sku);
+        $("q").value=hit.notInMaster?(String(hit.barcode||"").trim()||String(hit.desc||"").trim()):(hit.sku||sku);
         try{$("q").focus();}catch(e){}
         hideSug();
         runSuggest();
@@ -6975,6 +6976,8 @@ function pkOpenCounterCheck(seedCounter){
   }
   function paintResult(){
     var host=$("ctr-check-body"); if(!host) return;
+    var copyBtn=$("ctr-check-copy"); if(copyBtn) copyBtn.disabled=!state.check;
+    var xlsxBtn=$("ctr-check-xlsx"); if(xlsxBtn) xlsxBtn.disabled=!state.check;
     if(state.loading){host.innerHTML='<div class="pk-empty" style="padding:18px 4px">กำลังโหลดใบแพ็ค + SOH…</div>';return;}
     if(state.err==="STALE"||(state.err&&pkCatalogCoreStale())){
       host.innerHTML=pkStaleCoreHtml("ctr-check-reload");
@@ -7077,15 +7080,15 @@ function pkOpenCounterCheck(seedCounter){
       rows.forEach(function(r){ listHtml+=ctrCheckItemHtml(r); });
     }
     var list=host.querySelector("#ctr-check-list"); if(list) list.innerHTML=listHtml;
-    var copyBtn=$("ctr-check-copy"); if(copyBtn) copyBtn.disabled=!state.check;
-    var xlsxBtn=$("ctr-check-xlsx"); if(xlsxBtn) xlsxBtn.disabled=!state.check;
   }
   function fetchSohFresh(counter){
     return apiGet({api:"possoh",counter:counter}).then(function(res){
-      if(pkSohIsUnknownApi(res)) throw new Error("SOH backend not deployed yet");
+      if(pkSohIsUnknownApi(res)){ PK_SOH.backendOk=false; throw new Error("SOH backend not deployed yet"); }
       if(!res||!res.ok) throw new Error((res&&res.error)||"โหลด SOH ไม่ได้");
+      PK_SOH.backendOk=true;
       if(!(res.rows&&res.rows.length)&&!(res.skuCount>0)) throw new Error("ยังไม่มี SOH ของ counter นี้");
-      var entry={counter:counter, asOf:res.asOf||"", rows:res.rows||[], skuCount:res.skuCount||(res.rows||[]).length, pcs:res.pcs||0};
+      var entry={counter:counter, asOf:res.asOf||"", rows:res.rows||[], skuCount:res.skuCount||(res.rows||[]).length, pcs:res.pcs||0, local:false};
+      pkSohClearLocal(counter);
       pkSohPutCache(counter, entry);
       return pkSohForFrom(counter);
     }).catch(function(err){
@@ -7096,9 +7099,10 @@ function pkOpenCounterCheck(seedCounter){
     });
   }
   function run(forceFresh){
+    var mySeq=(pkOpenCounterCheck._seq=(pkOpenCounterCheck._seq||0)+1);
     var counter=String(state.counter||"").trim();
     if($("sh-p")) $("sh-p").textContent=counter||"เลือกเคาน์เตอร์";
-    if(!counter){state.err="เลือกเคาน์เตอร์ก่อน"; state.check=null; state.sohMap=null; paintResult(); return;}
+    if(!counter){state.loading=false; state.err="เลือกเคาน์เตอร์ก่อน"; state.asOf=""; state.includedOpen=false; state.check=null; state.sohMap=null; state.bundles=[]; paintResult(); return;}
     state.loading=true; state.err=""; state.check=null; state.sohMap=null; state.showPks={}; paintResult();
     var sohP;
     if(forceFresh){
@@ -7106,11 +7110,13 @@ function pkOpenCounterCheck(seedCounter){
       sohP=fetchSohFresh(counter);
     }else{
       sohP=pkFetchSoh(counter).then(function(e){
+        if(mySeq!==pkOpenCounterCheck._seq) return null;
         if(e&&e.map&&Object.keys(e.map).length) return e;
         return fetchSohFresh(counter);
       });
     }
     var boxesP=apiGet({api:"boxes", q:counter, limit:500}).then(function(res){
+      if(mySeq!==pkOpenCounterCheck._seq) return [];
       if(!res||!res.ok) throw new Error((res&&res.error)||"โหลดรายการใบแพ็คไม่ได้ — ตรวจเน็ตแล้วลองใหม่ (offline?)");
       var key=counter.toLowerCase();
       return (res.boxes||[]).filter(function(b){
@@ -7121,19 +7127,18 @@ function pkOpenCounterCheck(seedCounter){
       });
     });
     Promise.all([sohP, boxesP]).then(function(pair){
+      if(mySeq!==pkOpenCounterCheck._seq) return;
       var soh=pair[0], boxes=pair[1];
       if(!soh||!soh.map||!Object.keys(soh.map).length) throw new Error("ยังไม่มี SOH ของ counter นี้ — Import SOH ก่อน");
-      state.asOf=soh.asOf||"";
       var nos=boxes.map(function(b){return b.boxNo;});
       var exportP=nos.length?pkBatchExportNos(nos):Promise.resolve({cols:CSV_COLS, rows:[], ok:true});
       return exportP.then(function(exp){
+        if(mySeq!==pkOpenCounterCheck._seq) return;
         var byBox=pkExportRowsToLines(exp);
         var merged=pkMergeOpenDraftIntoBundles(counter, byBox);
-        state.includedOpen=merged.includedOpen;
         if(pkCatalogCoreStale()||!CatalogCore.packingCounterCheck){
           state.loading=false; state.check=null; state.sohMap=null; state.err="STALE"; paintResult(); return;
         }
-        state.sohMap=soh.map||null;
         var check=packingCounterCheckFn(soh.map, merged.bundles);
         if(!check){
           state.loading=false; state.check=null; state.sohMap=null;
@@ -7141,29 +7146,31 @@ function pkOpenCounterCheck(seedCounter){
           paintResult(); return;
         }
         var draftPacked={};
-        if(merged.includedOpen){
-          var openDraft=curBox();
-          if(openDraft){
-            var draftLines=packItemList(openDraft)||[];
-            if(window.CatalogCore&&CatalogCore.counterCheckDraftQtyMap) draftPacked=CatalogCore.counterCheckDraftQtyMap(draftLines, soh.map);
-            else draftLines.forEach(function(l){
-              var q=Number(l&&l.qty)||0;
-              if(q<=0) return;
-              var key=(window.CatalogCore&&CatalogCore.counterCheckLineKey)?CatalogCore.counterCheckLineKey(l):String((l&&l.sku)||"").trim().toUpperCase();
-              if(!key) return;
-              draftPacked[key]=(draftPacked[key]||0)+q;
-            });
-          }
+        var openDraft=merged.includedOpen?curBox():null;
+        var hasUnsavedDraft=!!(openDraft&&(!openDraft.boxNo||openDraft.dirty));
+        if(hasUnsavedDraft){
+          var draftLines=packItemList(openDraft)||[];
+          if(window.CatalogCore&&CatalogCore.counterCheckDraftQtyMap) draftPacked=CatalogCore.counterCheckDraftQtyMap(draftLines, soh.map);
+          else draftLines.forEach(function(l){
+            var q=Number(l&&l.qty)||0;
+            if(q<=0) return;
+            var key=(window.CatalogCore&&CatalogCore.counterCheckLineKey)?CatalogCore.counterCheckLineKey(l):String((l&&l.sku)||"").trim().toUpperCase();
+            if(!key) return;
+            draftPacked[key]=(draftPacked[key]||0)+q;
+          });
         }
         check=enrichCounterCheckFn(check, {draftPacked:draftPacked, lookupMaster:lookup})||check;
-        // brand enrichment before swap labels stay intact
-        (check.rows||[]).forEach(function(r){ if(!r.brand) r.brand=pkSohBrandOf(r.sku,r.desc); });
+        // brand enrichment before swap labels stay intact (never infer brand from desc on NOT IN MASTER)
+        (check.rows||[]).forEach(function(r){ if(!r.brand&&!r.notInMaster) r.brand=pkSohBrandOf(r.sku,r.desc); });
         var pkNos={};
         merged.bundles.forEach(function(b){
           if(b.boxNo&&b.boxNo!=="(เปิดอยู่)"&&b.boxNo!=="__open__") pkNos[b.boxNo]=1;
           else pkNos["__open__"]=1;
         });
         check.totals.pkCount=Object.keys(pkNos).length;
+        state.asOf=soh.asOf||"";
+        state.includedOpen=hasUnsavedDraft;
+        state.sohMap=soh.map||null;
         state.check=check;
         state.bundles=merged.bundles||[];
         state.loading=false;
@@ -7174,7 +7181,10 @@ function pkOpenCounterCheck(seedCounter){
         paintResult();
       });
     }).catch(function(err){
+      if(mySeq!==pkOpenCounterCheck._seq) return;
       state.loading=false;
+      state.asOf="";
+      state.includedOpen=false;
       state.check=null;
       state.sohMap=null;
       state.bundles=[];
@@ -7213,8 +7223,34 @@ function pkSohForFrom(from){
   if(PK_SOH.cache[key]) return PK_SOH.cache[key];
   pkSohLoadLocalStore();
   var loc=PK_SOH.local[key]||PK_SOH.local[from];
-  if(loc){ var e=pkSohNormEntry(loc, from); PK_SOH.cache[key]=e; return e; }
+  if(!loc){
+    var ks=Object.keys(PK_SOH.local||{});
+    for(var i=0;i<ks.length;i++){
+      var c=PK_SOH.local[ks[i]];
+      if(ks[i].trim().toLowerCase()===key||(c&&String(c.counter||"").trim().toLowerCase()===key)){ loc=c; break; }
+    }
+  }
+  if(loc){ var e=pkSohNormEntry(Object.assign({}, loc, {local:true}), from); PK_SOH.cache[key]=e; return e; }
   return null;
+}
+function pkSohClearLocal(counter){
+  counter=String(counter||"").trim(); if(!counter) return;
+  pkSohLoadLocalStore();
+  var key=counter.toLowerCase();
+  var changed=false;
+  Object.keys(PK_SOH.local||{}).forEach(function(k){
+    var c=PK_SOH.local[k];
+    if(k.trim().toLowerCase()===key||(c&&String(c.counter||"").trim().toLowerCase()===key)){
+      delete PK_SOH.local[k];
+      changed=true;
+    }
+  });
+  if(!changed) return;
+  if(!Object.keys(PK_SOH.local||{}).length){
+    try{ localStorage.removeItem(PKSOHLOCAL); }catch(e){}
+  }else{
+    try{ pkSaveSohLocalStore(); }catch(e){}
+  }
 }
 function pkSohPutCache(counter, entry){
   counter=String(counter||"").trim(); if(!counter||!entry) return;
@@ -7280,11 +7316,12 @@ function pkRefreshCounterPackedUi(){
     }
   });
 }
-function pkEnsureSohForBox(b){
+function pkEnsureSohForBox(b, opts){
   if(!b||!b.from){ pkRenderSohChip(null); pkRenderSohLast(); pkRenderSohSummary(); return; }
   var existing=pkSohForFrom(b.from);
   var packedP=pkFetchCounterPacked(b.from, b.boxNo||"", false);
-  var sohP=existing?Promise.resolve(existing):pkFetchSoh(b.from);
+  var keepLocal=!!(opts&&opts.keepLocal);
+  var sohP=(existing&&(!existing.local||keepLocal))?Promise.resolve(existing):pkFetchSoh(b.from);
   Promise.all([sohP, packedP]).then(function(){
     pkRenderSohUi(); pkRenderLines();
   }).catch(function(){ pkRenderSohChip(null); pkRenderSohLast(); pkRenderSohSummary(); });
@@ -7292,16 +7329,33 @@ function pkEnsureSohForBox(b){
 function pkFetchSoh(counter){
   counter=String(counter||"").trim();
   if(!counter) return Promise.resolve(null);
-  var cached=pkSohForFrom(counter);
-  if(cached) return Promise.resolve(cached);
+  var key=counter.toLowerCase();
+  var cached=PK_SOH.cache[key]||null;
+  if(cached&&!cached.local) return Promise.resolve(cached);
+  if(PK_SOH.backendOk===false){
+    var locOff=pkSohForFrom(counter);
+    if(locOff&&locOff.map&&Object.keys(locOff.map).length) return Promise.resolve(locOff);
+  }
   return apiGet({api:"possoh",counter:counter}).then(function(res){
-    if(pkSohIsUnknownApi(res)){ PK_SOH.backendOk=false; return null; }
+    if(pkSohIsUnknownApi(res)){
+      PK_SOH.backendOk=false;
+      var locUnk=pkSohForFrom(counter);
+      return (locUnk&&locUnk.map&&Object.keys(locUnk.map).length)?locUnk:null;
+    }
     PK_SOH.backendOk=true;
-    if(!res||!res.ok||!(res.rows&&res.rows.length)&&!(res.skuCount>0)) return null;
-    var entry={counter:counter, asOf:res.asOf||"", rows:res.rows||[], skuCount:res.skuCount||(res.rows||[]).length, pcs:res.pcs||0};
+    if(!res||!res.ok||(!(res.rows&&res.rows.length)&&!(res.skuCount>0))){
+      var locEmpty=pkSohForFrom(counter);
+      return (locEmpty&&locEmpty.map&&Object.keys(locEmpty.map).length)?locEmpty:null;
+    }
+    var entry={counter:counter, asOf:res.asOf||"", rows:res.rows||[], skuCount:res.skuCount||(res.rows||[]).length, pcs:res.pcs||0, local:false};
+    pkSohClearLocal(counter);
     pkSohPutCache(counter, entry);
     return pkSohForFrom(counter);
-  }).catch(function(){ PK_SOH.backendOk=false; return null; });
+  }).catch(function(){
+    PK_SOH.backendOk=false;
+    var locErr=pkSohForFrom(counter);
+    return (locErr&&locErr.map&&Object.keys(locErr.map).length)?locErr:null;
+  });
 }
 function pkRenderSohChip(entry){
   var el=$("h-soh"); if(!el) return;
@@ -7362,7 +7416,7 @@ function pkSohOnFile(ev, opts){
       if(opts.deviceOnly&&opts.counter){
         pkSohStoreLocal(opts.counter, r);
         toast("โหลด SOH บนเครื่องแล้ว · "+r.skuCount+" SKU","ok");
-        pkEnsureSohForBox(curBox());
+        pkEnsureSohForBox(curBox(), {keepLocal:true});
         pkRenderBox();
         return;
       }
@@ -7421,8 +7475,8 @@ function pkSohUpload(deviceOnly){
     }
     if(!res||!res.ok){toast((res&&res.error)||"อัปโหลดไม่สำเร็จ","err");return;}
     PK_SOH.backendOk=true;
-    pkSohStoreLocal(counter, r);
-    pkSohPutCache(counter, {counter:counter,asOf:r.asOf,rows:r.rows,skuCount:r.skuCount,pcs:r.pcs});
+    pkSohClearLocal(counter);
+    pkSohPutCache(counter, {counter:counter,asOf:r.asOf,rows:r.rows,skuCount:r.skuCount,pcs:r.pcs,local:false});
     toast("อัปโหลดแล้ว · "+(res.skuCount||r.skuCount)+" SKU","ok");
     PK_SOH.imp=null; show($("soh-imap"),false);
     pkSohRefreshList();
@@ -7488,9 +7542,7 @@ function pkSohRenderList(){
 function pkSohDelete(counter){
   counter=String(counter||"").trim(); if(!counter) return;
   if(!confirm("ลบ SOH ของ «"+counter+"» ?")) return;
-  pkSohLoadLocalStore();
-  delete PK_SOH.local[counter.toLowerCase()];
-  pkSohSaveLocalStore();
+  pkSohClearLocal(counter);
   delete PK_SOH.cache[counter.toLowerCase()];
   if(PK_SOH.backendOk===false){ pkSohRenderList(); toast("ลบจากเครื่องแล้ว","ok"); return; }
   apiPost({action:"deletepossoh",counter:counter}).then(function(res){
@@ -12711,7 +12763,6 @@ function scRenderSpotlight(net){
   var deltaText=scFormatLastScanDelta(ls.delta);
   var deltaCls=ls.delta<0?" is-neg":(ls.delta===0?" is-zero":"");
   var deltaLbl=ls.delta<0?"ปรับครั้งนี้":"เพิ่มครั้งนี้";
-  var opSym=ls.delta>0?"+":"";
   var locDisp=row.location?esc(row.location):"—";
   var subMeta=(brandDisplay?esc(brandDisplay):"—")+" · ที่เก็บ: "+locDisp;
   var timeLbl=scSpotTimeLabel(ls.scannedAt);
@@ -12729,7 +12780,6 @@ function scRenderSpotlight(net){
   var liveNote=(n&&liveQty!==ls.newQty)
     ?'<span class="sc-spot-live-note">ยอดรวมปัจจุบัน '+liveQty+'</span>'
     :"";
-  var opHtml=opSym?'<span class="sc-spot-op" aria-hidden="true">'+esc(opSym)+'</span>':"";
   el.innerHTML='<div class="sc-spot-card'+(shouldFlash?" is-flash":"")+'" data-sku="'+esc(ls.key)+'">'+
     '<div class="sc-spot-main">'+
       '<div class="sc-spot-head">'+
@@ -12747,7 +12797,6 @@ function scRenderSpotlight(net){
     '<div class="sc-spot-right">'+
       '<div class="sc-spot-trail">'+
         '<div class="sc-spot-col"><span class="sc-spot-col-lbl">เดิม</span><span class="sc-spot-col-val sc-spot-prev-val">'+ls.prevQty+'</span></div>'+
-        opHtml+
         '<div class="sc-spot-col"><span class="sc-spot-col-lbl">'+esc(deltaLbl)+'</span><span class="sc-spot-col-val sc-spot-delta-val'+deltaCls+'">'+esc(deltaText)+'</span></div>'+
         '<span class="sc-spot-arrow" aria-hidden="true">→</span>'+
         '<div class="sc-spot-col"><span class="sc-spot-col-lbl">ยอดใหม่</span><span class="sc-spot-col-val sc-spot-new-val">'+ls.newQty+'</span></div>'+
