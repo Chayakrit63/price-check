@@ -6771,7 +6771,7 @@ function pkOpenCounterCheck(seedCounter){
     composing:false,
     chartsCollapsed:ctrCheckChartsCollapsedRead()
   };
-  var reqSeq=0;
+  pkOpenCounterCheck._seq=(pkOpenCounterCheck._seq||0)+1;
   var body=openSheet("ตรวจภาพรวม counter · Counter check", seed||"เลือกเคาน์เตอร์");
   function counterChoices(){
     var names=window.CatalogCore&&CatalogCore.counterNamesDeduped?CatalogCore.counterNamesDeduped(pkCounters||[]):counterNamesDedupedFallback(pkCounters||[]);
@@ -7080,8 +7080,6 @@ function pkOpenCounterCheck(seedCounter){
       rows.forEach(function(r){ listHtml+=ctrCheckItemHtml(r); });
     }
     var list=host.querySelector("#ctr-check-list"); if(list) list.innerHTML=listHtml;
-    var copyBtn=$("ctr-check-copy"); if(copyBtn) copyBtn.disabled=!state.check;
-    var xlsxBtn=$("ctr-check-xlsx"); if(xlsxBtn) xlsxBtn.disabled=!state.check;
   }
   function fetchSohFresh(counter){
     return apiGet({api:"possoh",counter:counter}).then(function(res){
@@ -7101,10 +7099,10 @@ function pkOpenCounterCheck(seedCounter){
     });
   }
   function run(forceFresh){
-    var mySeq=++reqSeq;
+    var mySeq=(pkOpenCounterCheck._seq=(pkOpenCounterCheck._seq||0)+1);
     var counter=String(state.counter||"").trim();
     if($("sh-p")) $("sh-p").textContent=counter||"เลือกเคาน์เตอร์";
-    if(!counter){state.loading=false; state.err="เลือกเคาน์เตอร์ก่อน"; state.asOf=""; state.check=null; state.sohMap=null; state.bundles=[]; paintResult(); return;}
+    if(!counter){state.loading=false; state.err="เลือกเคาน์เตอร์ก่อน"; state.asOf=""; state.includedOpen=false; state.check=null; state.sohMap=null; state.bundles=[]; paintResult(); return;}
     state.loading=true; state.err=""; state.check=null; state.sohMap=null; state.showPks={}; paintResult();
     var sohP;
     if(forceFresh){
@@ -7112,13 +7110,13 @@ function pkOpenCounterCheck(seedCounter){
       sohP=fetchSohFresh(counter);
     }else{
       sohP=pkFetchSoh(counter).then(function(e){
-        if(mySeq!==reqSeq) return null;
+        if(mySeq!==pkOpenCounterCheck._seq) return null;
         if(e&&e.map&&Object.keys(e.map).length) return e;
         return fetchSohFresh(counter);
       });
     }
     var boxesP=apiGet({api:"boxes", q:counter, limit:500}).then(function(res){
-      if(mySeq!==reqSeq) return [];
+      if(mySeq!==pkOpenCounterCheck._seq) return [];
       if(!res||!res.ok) throw new Error((res&&res.error)||"โหลดรายการใบแพ็คไม่ได้ — ตรวจเน็ตแล้วลองใหม่ (offline?)");
       var key=counter.toLowerCase();
       return (res.boxes||[]).filter(function(b){
@@ -7129,13 +7127,13 @@ function pkOpenCounterCheck(seedCounter){
       });
     });
     Promise.all([sohP, boxesP]).then(function(pair){
-      if(mySeq!==reqSeq) return;
+      if(mySeq!==pkOpenCounterCheck._seq) return;
       var soh=pair[0], boxes=pair[1];
       if(!soh||!soh.map||!Object.keys(soh.map).length) throw new Error("ยังไม่มี SOH ของ counter นี้ — Import SOH ก่อน");
       var nos=boxes.map(function(b){return b.boxNo;});
       var exportP=nos.length?pkBatchExportNos(nos):Promise.resolve({cols:CSV_COLS, rows:[], ok:true});
       return exportP.then(function(exp){
-        if(mySeq!==reqSeq) return;
+        if(mySeq!==pkOpenCounterCheck._seq) return;
         var byBox=pkExportRowsToLines(exp);
         var merged=pkMergeOpenDraftIntoBundles(counter, byBox);
         if(pkCatalogCoreStale()||!CatalogCore.packingCounterCheck){
@@ -7183,9 +7181,10 @@ function pkOpenCounterCheck(seedCounter){
         paintResult();
       });
     }).catch(function(err){
-      if(mySeq!==reqSeq) return;
+      if(mySeq!==pkOpenCounterCheck._seq) return;
       state.loading=false;
       state.asOf="";
+      state.includedOpen=false;
       state.check=null;
       state.sohMap=null;
       state.bundles=[];
@@ -7224,6 +7223,13 @@ function pkSohForFrom(from){
   if(PK_SOH.cache[key]) return PK_SOH.cache[key];
   pkSohLoadLocalStore();
   var loc=PK_SOH.local[key]||PK_SOH.local[from];
+  if(!loc){
+    var ks=Object.keys(PK_SOH.local||{});
+    for(var i=0;i<ks.length;i++){
+      var c=PK_SOH.local[ks[i]];
+      if(ks[i].trim().toLowerCase()===key||(c&&String(c.counter||"").trim().toLowerCase()===key)){ loc=c; break; }
+    }
+  }
   if(loc){ var e=pkSohNormEntry(Object.assign({}, loc, {local:true}), from); PK_SOH.cache[key]=e; return e; }
   return null;
 }
@@ -7232,9 +7238,19 @@ function pkSohClearLocal(counter){
   pkSohLoadLocalStore();
   var key=counter.toLowerCase();
   var changed=false;
-  if(Object.prototype.hasOwnProperty.call(PK_SOH.local, key)){ delete PK_SOH.local[key]; changed=true; }
-  if(Object.prototype.hasOwnProperty.call(PK_SOH.local, counter)){ delete PK_SOH.local[counter]; changed=true; }
-  if(changed) pkSohSaveLocalStore();
+  Object.keys(PK_SOH.local||{}).forEach(function(k){
+    var c=PK_SOH.local[k];
+    if(k.trim().toLowerCase()===key||(c&&String(c.counter||"").trim().toLowerCase()===key)){
+      delete PK_SOH.local[k];
+      changed=true;
+    }
+  });
+  if(!changed) return;
+  if(!Object.keys(PK_SOH.local||{}).length){
+    try{ localStorage.removeItem(PKSOHLOCAL); }catch(e){}
+  }else{
+    try{ pkSaveSohLocalStore(); }catch(e){}
+  }
 }
 function pkSohPutCache(counter, entry){
   counter=String(counter||"").trim(); if(!counter||!entry) return;
@@ -7318,7 +7334,7 @@ function pkFetchSoh(counter){
   if(cached&&!cached.local) return Promise.resolve(cached);
   if(PK_SOH.backendOk===false){
     var locOff=pkSohForFrom(counter);
-    return Promise.resolve(locOff&&locOff.map&&Object.keys(locOff.map).length?locOff:null);
+    if(locOff&&locOff.map&&Object.keys(locOff.map).length) return Promise.resolve(locOff);
   }
   return apiGet({api:"possoh",counter:counter}).then(function(res){
     if(pkSohIsUnknownApi(res)){
@@ -7526,9 +7542,7 @@ function pkSohRenderList(){
 function pkSohDelete(counter){
   counter=String(counter||"").trim(); if(!counter) return;
   if(!confirm("ลบ SOH ของ «"+counter+"» ?")) return;
-  pkSohLoadLocalStore();
-  delete PK_SOH.local[counter.toLowerCase()];
-  pkSohSaveLocalStore();
+  pkSohClearLocal(counter);
   delete PK_SOH.cache[counter.toLowerCase()];
   if(PK_SOH.backendOk===false){ pkSohRenderList(); toast("ลบจากเครื่องแล้ว","ok"); return; }
   apiPost({action:"deletepossoh",counter:counter}).then(function(res){

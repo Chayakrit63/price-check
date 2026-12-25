@@ -140,9 +140,14 @@ function createSohSandbox(opts = {}) {
       try { PK_SOH.local = JSON.parse(localStorage.getItem(PKSOHLOCAL) || "{}") || {}; }
       catch(e){ PK_SOH.local = {}; }
     };
+    var pkSaveSohLocalStore = function(){
+      try {
+        localStorage.setItem(PKSOHLOCAL, JSON.stringify(PK_SOH.local || {}));
+        return true;
+      } catch(e){ return false; }
+    };
     var pkSohSaveLocalStore = function(){
-      localStorage.setItem(PKSOHLOCAL, JSON.stringify(PK_SOH.local || {}));
-      return true;
+      if(!pkSaveSohLocalStore()) toast("บันทึกแคช SOH ในเครื่องไม่ได้ · Storage full","warn");
     };
     var apiGet = deps.apiGet;
     var apiPost = deps.apiPost;
@@ -175,9 +180,11 @@ function createSohSandbox(opts = {}) {
   const localStorageMock = {
     getItem: (k) => (k in storage ? storage[k] : null),
     setItem: (k, v) => {
+      if (opts.storageWriteThrows) throw new Error("QuotaExceededError");
       storage[k] = String(v);
     },
     removeItem: (k) => {
+      if (opts.storageWriteThrows) throw new Error("SecurityError");
       delete storage[k];
     },
   };
@@ -240,10 +247,9 @@ test("Bug #1: pkFetchSoh online ignores stale PK_SOH.local, uses Supabase, and c
   assert.equal(fetched.map.NEW1.qty, 421);
   assert.equal(fetched.map.OLD1, undefined);
 
-  // PK_SOH.local must be cleared in memory and localStorage so reload never reverts to 649
+  // PK_SOH.local must be cleared in memory and removed from localStorage when empty
   assert.equal(sb.PK_SOH.local[ctr.toLowerCase()], undefined);
-  const savedLocal = JSON.parse(sb.storage["productInfo.posSoh.local"]);
-  assert.equal(savedLocal[ctr.toLowerCase()], undefined);
+  assert.equal(sb.storage["productInfo.posSoh.local"], undefined);
 
   // Second call uses RAM server cache (!cached.local) without redundant RPC
   const cachedAgain = await sb.api.pkFetchSoh(ctr);
@@ -325,7 +331,7 @@ test("Bug #1: pkSohUpload clears PK_SOH.local on Supabase success and caches ser
   assert.equal(sb.PK_SOH.cache[ctr.toLowerCase()].pcs, 627);
   assert.equal(sb.PK_SOH.cache[ctr.toLowerCase()].local, false);
   assert.equal(sb.PK_SOH.local[ctr.toLowerCase()], undefined);
-  assert.equal(JSON.parse(sb.storage["productInfo.posSoh.local"])[ctr.toLowerCase()], undefined);
+  assert.equal(sb.storage["productInfo.posSoh.local"], undefined);
 });
 
 test("Bug #1: pkEnsureSohForBox refreshes local-only SOH online unless keepLocal is set", async () => {
@@ -508,9 +514,14 @@ function createCounterCheckHarness(opts = {}) {
       try { PK_SOH.local = JSON.parse(localStorage.getItem(PKSOHLOCAL) || "{}") || {}; }
       catch(e){ PK_SOH.local = {}; }
     };
+    var pkSaveSohLocalStore = function(){
+      try {
+        localStorage.setItem(PKSOHLOCAL, JSON.stringify(PK_SOH.local || {}));
+        return true;
+      } catch(e){ return false; }
+    };
     var pkSohSaveLocalStore = function(){
-      localStorage.setItem(PKSOHLOCAL, JSON.stringify(PK_SOH.local || {}));
-      return true;
+      if(!pkSaveSohLocalStore()) toast("บันทึกแคช SOH ในเครื่องไม่ได้ · Storage full","warn");
     };
     var sohMapFromRowsFn = CatalogCore.sohMapFromRows;
     var pkExportRowsToLines = function(res){ return CatalogCore.pkExportRowsToLines(res, CSV_COLS); };
@@ -961,7 +972,7 @@ test("Bug #1: Counter Check refresh (fetchSohFresh) clears stale PK_SOH.local on
   await flushMicrotasks();
   assert.equal(hOnline.exportedPayloads[0].check.totals.sohPcs, 421);
   assert.equal(hOnline.PK_SOH.local[ctr.toLowerCase()], undefined);
-  assert.equal(JSON.parse(hOnline.storage["productInfo.posSoh.local"])[ctr.toLowerCase()], undefined);
+  assert.equal(hOnline.storage["productInfo.posSoh.local"], undefined);
 
   // Offline refresh falls back to PK_SOH.local without deleting it
   const hOffline = createCounterCheckHarness({
@@ -981,6 +992,73 @@ test("Bug #1: Counter Check refresh (fetchSohFresh) clears stale PK_SOH.local on
   await flushMicrotasks();
   assert.equal(hOffline.exportedPayloads[0].check.totals.sohPcs, 649);
   assert.ok(JSON.parse(hOffline.storage["productInfo.posSoh.local"])[ctr.toLowerCase()]);
+});
+
+test("Bug #1 (review fix): pkFetchSoh recovers online when backendOk === false and no PK_SOH.local exists", async () => {
+  const ctr = "PARAGON - DIPTYQUE";
+  const sb = createSohSandbox({
+    backendOk: false,
+    storage: {},
+    apiGet: async () => ({
+      ok: true,
+      counter: ctr,
+      asOf: "25/12/2026",
+      rows: [{ sku: "DIP1", qty: 7, desc: "Diptyque Candle" }],
+      skuCount: 1,
+      pcs: 7,
+    }),
+  });
+
+  const res = await sb.api.pkFetchSoh(ctr);
+  assert.equal(sb.apiGetCalls.length, 1, "must retry Supabase when no local fallback exists");
+  assert.equal(sb.PK_SOH.backendOk, true, "backendOk must self-heal to true");
+  assert.equal(res.pcs, 7);
+  assert.equal(res.local, false);
+});
+
+test("Bug #1 (review fix): pkSohClearLocal matches mixed-case legacy keys, removes empty key, and stays silent on storage write error", () => {
+  const legacyMixed = {
+    "Gaysorn - Dr. Vranjes": {
+      counter: "Gaysorn - Dr. Vranjes",
+      rows: [{ sku: "OLD", qty: 10 }],
+      pcs: 10,
+      local: true,
+    },
+    "paragon - diptyque": {
+      counter: "PARAGON - DIPTYQUE",
+      rows: [{ sku: "KEEP", qty: 5 }],
+      pcs: 5,
+      local: true,
+    },
+  };
+
+  // Mixed-case lookup & clear keeps sibling counter intact
+  const sb1 = createSohSandbox({
+    storage: { "productInfo.posSoh.local": JSON.stringify(legacyMixed) },
+  });
+  const found = sb1.api.pkSohForFrom("GAYSORN - DR. VRANJES");
+  assert.equal(found.pcs, 10);
+  assert.equal(found.local, true);
+
+  sb1.api.pkSohClearLocal("GAYSORN - DR. VRANJES");
+  assert.equal(sb1.PK_SOH.local["Gaysorn - Dr. Vranjes"], undefined);
+  assert.ok(sb1.PK_SOH.local["paragon - diptyque"]);
+  assert.equal(Object.keys(JSON.parse(sb1.storage["productInfo.posSoh.local"])).length, 1);
+
+  // Clearing last entry calls removeItem instead of writing "{}"
+  sb1.api.pkSohClearLocal("PARAGON - DIPTYQUE");
+  assert.equal(sb1.storage["productInfo.posSoh.local"], undefined);
+  assert.equal(sb1.toasts.length, 0);
+
+  // Read-only / full localStorage must never throw or pop a "Storage full" toast during clear
+  const sb2 = createSohSandbox({
+    storage: { "productInfo.posSoh.local": JSON.stringify(legacyMixed) },
+    storageWriteThrows: true,
+  });
+  assert.doesNotThrow(() => sb2.api.pkSohClearLocal("GAYSORN - DR. VRANJES"));
+  assert.equal(sb2.toasts.length, 0);
+  assert.doesNotThrow(() => sb2.api.pkSohClearLocal("PARAGON - DIPTYQUE"));
+  assert.equal(sb2.toasts.length, 0);
 });
 
 test("Bug #2: clearing counter input invalidates in-flight Counter Check run()", async () => {
@@ -1007,6 +1085,32 @@ test("Bug #2: clearing counter input invalidates in-flight Counter Check run()",
   assert.equal(h.elMap["ctr-check-xlsx"].disabled, true);
 });
 
+test("Bug #2 (review fix): reopening Counter Check sheet invalidates previous sheet's in-flight run()", async () => {
+  const dSohA = deferred();
+  const dBoxesA = deferred();
+
+  const h = createCounterCheckHarness({
+    apiGet: (p) => {
+      if (p.api === "possoh") return dSohA.promise;
+      return dBoxesA.promise;
+    },
+    pkBatchExportNos: async () => ({ cols: CatalogCore.PK_EXPORT_CSV_COLS, rows: [], ok: true }),
+  });
+
+  // Sheet #1 opens on Counter A (slow)
+  h.api.pkOpenCounterCheck("Counter A");
+  // User closes and reopens Sheet #2 with empty counter
+  h.api.pkOpenCounterCheck("");
+
+  // Sheet #1 resolves late — MUST NOT paint Counter A into Sheet #2
+  dSohA.resolve({ ok: true, counter: "Counter A", asOf: "25/12/2026", rows: [{ sku: "STALE-A", qty: 9 }], skuCount: 1, pcs: 9 });
+  dBoxesA.resolve({ ok: true, boxes: [] });
+  await flushMicrotasks();
+
+  assert.doesNotMatch(h.elMap["ctr-check-list"].innerHTML, /STALE-A/);
+  assert.equal(h.elMap["ctr-check-xlsx"].disabled, true);
+});
+
 test("Stability guard: packingSkuQtyMap stays SKU-only (item #3 intentionally untouched)", () => {
   const map = CatalogCore.packingSkuQtyMap([
     { sku: "REAL1", qty: 2 },
@@ -1014,4 +1118,5 @@ test("Stability guard: packingSkuQtyMap stays SKU-only (item #3 intentionally un
   ]);
   assert.deepEqual(map, { REAL1: 2 });
 });
+
 
