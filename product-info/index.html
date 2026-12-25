@@ -7142,7 +7142,7 @@ function pkOpenCounterCheck(seedCounter){
           var openDraft=curBox();
           if(openDraft){
             var draftLines=packItemList(openDraft)||[];
-            if(window.CatalogCore&&CatalogCore.packingSkuQtyMap) draftPacked=CatalogCore.packingSkuQtyMap(draftLines);
+            if(window.CatalogCore&&CatalogCore.counterCheckDraftQtyMap) draftPacked=CatalogCore.counterCheckDraftQtyMap(draftLines);
             else draftLines.forEach(function(l){
               var q=Number(l&&l.qty)||0;
               if(q<=0) return;

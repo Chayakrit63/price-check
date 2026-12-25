@@ -4240,8 +4240,26 @@ function counterCheckLineCountable(line) {
   return !!(bc || desc || packingLineIsNotInMaster(line));
 }
 
-/** Map packing lines → { aggregateKey: totalQty } across all boxes. */
+/** Map packing lines → { SKU_UPPER: totalQty } across all boxes (real SKUs only). */
 export function packingSkuQtyMap(lines) {
+  var map = {};
+  (lines || []).forEach(function (l) {
+    if (packingLineIsNotInMaster(l)) return;
+    var sku = String((l && l.sku) || "")
+      .trim()
+      .toUpperCase();
+    if (!sku) return;
+    var q = Number(l.qty) || 0;
+    if (q <= 0) return;
+    map[sku] = (map[sku] || 0) + q;
+  });
+  return map;
+}
+
+/**
+ * Counter Check draft overlay only — real SKUs plus NOT IN MASTER via counterCheckLineKey.
+ */
+export function counterCheckDraftQtyMap(lines) {
   var map = {};
   (lines || []).forEach(function (l) {
     if (!counterCheckLineCountable(l)) return;
@@ -5617,6 +5635,12 @@ export function pkExportRowsToLines(res, defaultCols) {
     var desc = String(cell(r, "Description") || "").trim();
     var qty = Number(String(cell(r, "Qty") || "").replace(/,/g, "")) || 0;
     if (qty <= 0) return;
+    var boxRaw = String(cell(r, "Box") || "").trim();
+    var boxNum = boxRaw === "" ? NaN : Number(boxRaw);
+    var boxSeq =
+      isFinite(boxNum) && boxNum > 0 && Math.round(boxNum) === boxNum
+        ? Math.round(boxNum)
+        : null;
     var line = {
       sku: skuRaw,
       qty: qty,
@@ -5625,8 +5649,8 @@ export function pkExportRowsToLines(res, defaultCols) {
       desc: desc,
       brand: String(cell(r, "Brand") || "").trim(),
       flag: flag,
-      boxSeq: Math.round(Number(cell(r, "Box")) || 1) || 1,
     };
+    if (boxSeq != null) line.boxSeq = boxSeq;
     if (!counterCheckLineCountable(line)) return;
     if (packingLineIsNotInMaster(line)) {
       line.flag = "NOT IN MASTER";
@@ -7403,6 +7427,7 @@ if (typeof window !== "undefined") {
     counterCheckLineKey: counterCheckLineKey,
     counterCheckDisplaySku: counterCheckDisplaySku,
     counterCheckRowKey: counterCheckRowKey,
+    counterCheckDraftQtyMap: counterCheckDraftQtyMap,
     pkExportRowsToLines: pkExportRowsToLines,
     PK_EXPORT_CSV_COLS: PK_EXPORT_CSV_COLS,
     packingSkuQtyMap: packingSkuQtyMap,
