@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261223b";
+export var VERSION = "20261225a";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -4181,17 +4181,74 @@ export function filterStockCountImportRows(rows, opts) {
   });
 }
 
-/** Map packing lines → { SKU_UPPER: totalQty } across all boxes. */
+/** True when a packing / counter-check line is NOT IN MASTER (no real SKU). */
+export function packingLineIsNotInMaster(line) {
+  var rawSku = String((line && line.sku) || "").trim();
+  var skuUp = rawSku.toUpperCase();
+  var flagUp = String((line && line.flag) || "")
+    .trim()
+    .toUpperCase();
+  return (
+    !rawSku ||
+    rawSku === "-" ||
+    skuUp === "NOT IN MASTER" ||
+    flagUp === "NOT IN MASTER"
+  );
+}
+
+/**
+ * Deterministic aggregate key for counter check / packed maps.
+ * Real SKUs: uppercase trimmed SKU (unchanged). NOT IN MASTER: synthetic per barcode/desc.
+ */
+export function counterCheckLineKey(line) {
+  if (!packingLineIsNotInMaster(line)) {
+    return String((line && line.sku) || "")
+      .trim()
+      .toUpperCase();
+  }
+  var bc = String((line && (line.barcode || line.ean)) || "").trim();
+  if (bc) return "__NIM__:" + bc.toUpperCase();
+  var desc = String((line && line.desc) || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, " ");
+  if (desc) return "__NIM__:DESC:" + desc.slice(0, 80);
+  return "__NIM__:UNKNOWN";
+}
+
+/** User-visible SKU cell (never exposes internal __NIM__ keys). */
+export function counterCheckDisplaySku(lineOrRow) {
+  if (packingLineIsNotInMaster(lineOrRow)) return "-";
+  var sku = String((lineOrRow && lineOrRow.sku) || "").trim();
+  return sku ? sku.toUpperCase() : "";
+}
+
+/** Row lookup key; prefers stored rowKey from packingCounterCheck. */
+export function counterCheckRowKey(row) {
+  if (row && row.rowKey) return String(row.rowKey);
+  return counterCheckLineKey(row || {});
+}
+
+function counterCheckLineCountable(line) {
+  var q = Number(line && line.qty) || 0;
+  if (q <= 0) return false;
+  if (!packingLineIsNotInMaster(line)) {
+    return !!String((line && line.sku) || "").trim();
+  }
+  var bc = String((line && (line.barcode || line.ean)) || "").trim();
+  var desc = String((line && line.desc) || "").trim();
+  return !!(bc || desc || packingLineIsNotInMaster(line));
+}
+
+/** Map packing lines → { aggregateKey: totalQty } across all boxes. */
 export function packingSkuQtyMap(lines) {
   var map = {};
   (lines || []).forEach(function (l) {
-    var sku = String((l && l.sku) || "")
-      .trim()
-      .toUpperCase();
-    if (!sku) return;
+    if (!counterCheckLineCountable(l)) return;
+    var key = counterCheckLineKey(l);
+    if (!key) return;
     var q = Number(l.qty) || 0;
-    if (q <= 0) return;
-    map[sku] = (map[sku] || 0) + q;
+    map[key] = (map[key] || 0) + q;
   });
   return map;
 }
@@ -4489,19 +4546,24 @@ export function packingCounterCheck(sohMap, pkBundles) {
     var boxNo = String((bundle && bundle.boxNo) || "").trim();
     if (boxNo) boxSet[boxNo] = 1;
     (bundle && bundle.lines ? bundle.lines : []).forEach(function (l) {
-      var sku = String((l && l.sku) || "")
-        .trim()
-        .toUpperCase();
-      if (!sku) return;
+      if (!counterCheckLineCountable(l)) return;
+      var key = counterCheckLineKey(l);
+      if (!key) return;
       var q = Number(l.qty) || 0;
-      if (q <= 0) return;
-      packed[sku] = (packed[sku] || 0) + q;
-      if (!meta[sku]) meta[sku] = { desc: "", barcode: "", brand: "", boxNos: {} };
-      if (l.desc && !meta[sku].desc) meta[sku].desc = String(l.desc);
+      packed[key] = (packed[key] || 0) + q;
+      if (!meta[key])
+        meta[key] = {
+          desc: "",
+          barcode: "",
+          brand: "",
+          boxNos: {},
+          notInMaster: packingLineIsNotInMaster(l),
+        };
+      if (l.desc && !meta[key].desc) meta[key].desc = String(l.desc);
       var bc = l.barcode || l.ean || "";
-      if (bc && !meta[sku].barcode) meta[sku].barcode = String(bc);
-      if (l.brand && !meta[sku].brand) meta[sku].brand = String(l.brand);
-      if (boxNo) meta[sku].boxNos[boxNo] = 1;
+      if (bc && !meta[key].barcode) meta[key].barcode = String(bc);
+      if (l.brand && !meta[key].brand) meta[key].brand = String(l.brand);
+      if (boxNo) meta[key].boxNos[boxNo] = 1;
     });
   });
 
@@ -4546,6 +4608,7 @@ export function packingCounterCheck(sohMap, pkBundles) {
       leftoverPcs += left;
     }
     rows.push({
+      rowKey: sku,
       sku: sku,
       desc: sohMap[sku].desc || m.desc || "",
       barcode: sohMap[sku].barcode || m.barcode || "",
@@ -4557,6 +4620,7 @@ export function packingCounterCheck(sohMap, pkBundles) {
       left: left,
       over: over,
       status: status,
+      notInMaster: false,
       boxNos: Object.keys(m.boxNos || {}).sort(),
     });
   });
@@ -4564,24 +4628,34 @@ export function packingCounterCheck(sohMap, pkBundles) {
   var missingSku = 0;
   var missingPcs = 0;
   var missing = [];
-  Object.keys(packed).forEach(function (sku) {
+  Object.keys(packed).forEach(function (key) {
     // Only positive POS SOH counts as "in POS". Qty 0 / empty entries must not
     // swallow packed lines (e.g. -TST pseudo-SKUs, or stale zero rows).
-    var sohQty = sohMap[sku] ? Number(sohMap[sku].qty) || 0 : 0;
+    var sohQty = sohMap[key] ? Number(sohMap[key].qty) || 0 : 0;
     if (sohQty > 0) return;
     missingSku++;
-    missingPcs += packed[sku];
-    var m = meta[sku] || { desc: "", barcode: "", brand: "", boxNos: {} };
+    missingPcs += packed[key];
+    var m = meta[key] || {
+      desc: "",
+      barcode: "",
+      brand: "",
+      boxNos: {},
+      notInMaster: key.indexOf("__NIM__:") === 0,
+    };
+    var nim = !!m.notInMaster || key.indexOf("__NIM__:") === 0;
     missing.push({
-      sku: sku,
-      desc: m.desc || (sohMap[sku] && sohMap[sku].desc) || "",
-      barcode: m.barcode || (sohMap[sku] && sohMap[sku].barcode) || "",
+      rowKey: key,
+      sku: nim ? "-" : key,
+      desc: m.desc || (sohMap[key] && sohMap[key].desc) || "",
+      barcode: m.barcode || (sohMap[key] && sohMap[key].barcode) || "",
       brand: m.brand || "",
       soh: 0,
-      packed: packed[sku],
+      packed: packed[key],
       left: 0,
-      over: packed[sku],
+      over: packed[key],
       status: "missing",
+      notInMaster: nim,
+      flag: nim ? "NOT IN MASTER" : "",
       boxNos: Object.keys(m.boxNos || {}).sort(),
     });
   });
@@ -4788,7 +4862,13 @@ function counterCheckSizeKey(row) {
  */
 export function detectCounterCheckSwaps(rows) {
   var list = (rows || []).filter(function (r) {
-    return r && r.sku && r.status && r.status !== "done";
+    return (
+      r &&
+      r.sku &&
+      !r.notInMaster &&
+      r.status &&
+      r.status !== "done"
+    );
   });
   var pairs = [];
   var used = {};
@@ -4797,8 +4877,8 @@ export function detectCounterCheckSwaps(rows) {
     var a = list[i];
     var b = list[j];
     if (!a || !b) return;
-    var sa = String(a.sku).toUpperCase();
-    var sb = String(b.sku).toUpperCase();
+    var sa = counterCheckRowKey(a);
+    var sb = counterCheckRowKey(b);
     if (!sa || !sb || sa === sb) return;
     if (used[sa] || used[sb]) return;
     if (!counterCheckSwapStatusesOk(a.status, b.status)) return;
@@ -4833,11 +4913,11 @@ export function detectCounterCheckSwaps(rows) {
   // 2) Similar description + same size (rows not already paired)
   for (var i = 0; i < list.length; i++) {
     var a = list[i];
-    var sa = String(a.sku || "").toUpperCase();
+    var sa = counterCheckRowKey(a);
     if (!sa || used[sa]) continue;
     for (var j = i + 1; j < list.length; j++) {
       var b = list[j];
-      var sb = String(b.sku || "").toUpperCase();
+      var sb = counterCheckRowKey(b);
       if (!sb || used[sb]) continue;
       if (!descsVerySimilar(a.desc, b.desc)) continue;
       tryPair(i, j, "desc");
@@ -4866,10 +4946,8 @@ export function enrichCounterCheck(check, opts) {
   var rows = (check.rows || []).map(function (r) {
     var merged = applyItemMasterToSohRow(r, opts);
     var size = parseItemSize(merged.desc);
-    var sku = String(merged.sku || "")
-      .trim()
-      .toUpperCase();
-    var draftPacked = Number(draftMap[sku]) || 0;
+    var rowKey = counterCheckRowKey(merged);
+    var draftPacked = Number(draftMap[rowKey]) || 0;
     return Object.assign({}, merged, {
       type: String(merged.type || rowTypeBucket(merged) || "STOCK").toUpperCase(),
       size: size,
@@ -4881,12 +4959,12 @@ export function enrichCounterCheck(check, opts) {
   });
   var bySku = {};
   rows.forEach(function (r) {
-    bySku[String(r.sku || "").toUpperCase()] = r;
+    bySku[counterCheckRowKey(r)] = r;
   });
   var pairs = detectCounterCheckSwaps(rows);
   pairs.forEach(function (p) {
-    var a = bySku[String(p.a.sku || "").toUpperCase()];
-    var b = bySku[String(p.b.sku || "").toUpperCase()];
+    var a = bySku[counterCheckRowKey(p.a)];
+    var b = bySku[counterCheckRowKey(p.b)];
     if (!a || !b) return;
     a.swapWith = String(b.sku);
     a.swapNote = "สลับกับ " + b.sku;
@@ -5056,6 +5134,9 @@ export function counterCheckRowFlags(r) {
   if (counterCheckRowMatchesIssue(r, "nearDone")) flags.push("ใกล้ครบ");
   if (r.swapped) flags.push("สลับ");
   if (counterCheckRowMatchesIssue(r, "unsaved")) flags.push("ยังไม่บันทึก");
+  if (r.notInMaster || String(r.flag || "").toUpperCase() === "NOT IN MASTER") {
+    flags.push("NOT IN MASTER");
+  }
   return flags;
 }
 
@@ -5491,6 +5572,72 @@ var CTR_CHECK_STATUS_SHEETS = [
   { key: "unsaved", name: "ยังไม่บันทึก" },
 ];
 
+/** Default column order for Apps Script packing CSV export. */
+export var PK_EXPORT_CSV_COLS = [
+  "BoxNo",
+  "Created",
+  "Closed",
+  "ShipTo",
+  "From",
+  "RefNo",
+  "PackedBy",
+  "Status",
+  "BoxOf",
+  "Box",
+  "Line",
+  "SKU",
+  "EAN scanned",
+  "Description",
+  "Brand",
+  "Qty",
+  "Flag",
+];
+
+/**
+ * Convert export API rows → { boxNo: { boxNo, lines[] } } for counter check.
+ * Preserves NOT IN MASTER lines (empty SKU, "-", or Flag).
+ */
+export function pkExportRowsToLines(res, defaultCols) {
+  var cols = (res && res.cols) || defaultCols || PK_EXPORT_CSV_COLS;
+  var idx = {};
+  cols.forEach(function (c, i) {
+    idx[String(c)] = i;
+  });
+  function cell(r, n) {
+    var i = idx[n];
+    return i == null ? "" : r[i];
+  }
+  var byBox = {};
+  (res && res.rows ? res.rows : []).forEach(function (r) {
+    var no = String(cell(r, "BoxNo") || "").trim();
+    if (!no) return;
+    var skuRaw = String(cell(r, "SKU") || "").trim();
+    var flag = String(cell(r, "Flag") || "").trim();
+    var ean = String(cell(r, "EAN scanned") || "").trim();
+    var desc = String(cell(r, "Description") || "").trim();
+    var qty = Number(String(cell(r, "Qty") || "").replace(/,/g, "")) || 0;
+    if (qty <= 0) return;
+    var line = {
+      sku: skuRaw,
+      qty: qty,
+      ean: ean,
+      barcode: ean,
+      desc: desc,
+      brand: String(cell(r, "Brand") || "").trim(),
+      flag: flag,
+      boxSeq: Math.round(Number(cell(r, "Box")) || 1) || 1,
+    };
+    if (!counterCheckLineCountable(line)) return;
+    if (packingLineIsNotInMaster(line)) {
+      line.flag = "NOT IN MASTER";
+      if (skuRaw === "-" || !skuRaw) line.sku = "";
+    }
+    if (!byBox[no]) byBox[no] = { boxNo: no, lines: [] };
+    byBox[no].lines.push(line);
+  });
+  return byBox;
+}
+
 /**
  * Pure workbook payload for Counter check Excel export (no SheetJS).
  * Sheets: Summary, All SKUs (always full), By PK, optional per-status sheets
@@ -5622,9 +5769,7 @@ export function buildCounterCheckExcelData(opts) {
   // SKU → All SKUs row (same matching key as packingCounterCheck)
   var bySku = {};
   allRows.forEach(function (r) {
-    var k = String((r && r.sku) || "")
-      .trim()
-      .toUpperCase();
+    var k = counterCheckRowKey(r);
     if (k) bySku[k] = r;
   });
 
@@ -5646,15 +5791,15 @@ export function buildCounterCheckExcelData(opts) {
     var no = String((b && b.boxNo) || "").trim() || "(เปิดอยู่)";
     if (no === "__open__") no = "(เปิดอยู่)";
     (b.lines || []).forEach(function (l) {
+      if (!counterCheckLineCountable(l)) return;
       var qty = Number(l.qty) || 0;
       if (qty <= 0) return;
       byPkPacked += qty;
       var box =
         Math.round(Number(l.boxSeq != null ? l.boxSeq : l.box) || 1) || 1;
-      var sku = String(l.sku || "")
-        .trim()
-        .toUpperCase();
-      var info = bySku[sku];
+      var lk = counterCheckLineKey(l);
+      var skuDisp = counterCheckDisplaySku(l);
+      var info = bySku[lk];
       var posSoh = info ? Number(info.soh) || 0 : 0;
       var packedTotal = info ? Number(info.packed) || 0 : qty;
       // Same as All SKUs Left for leftover; negative when over / not in POS
@@ -5665,7 +5810,7 @@ export function buildCounterCheckExcelData(opts) {
       byPkAoa.push([
         no,
         box,
-        sku,
+        skuDisp,
         String(l.barcode || l.ean || ""),
         String(l.desc || ""),
         String(l.brand || ""),
@@ -7254,6 +7399,12 @@ if (typeof window !== "undefined") {
     infoAllowEnterSuggestion: infoAllowEnterSuggestion,
     stockCountImportTypeCounts: stockCountImportTypeCounts,
     filterStockCountImportRows: filterStockCountImportRows,
+    packingLineIsNotInMaster: packingLineIsNotInMaster,
+    counterCheckLineKey: counterCheckLineKey,
+    counterCheckDisplaySku: counterCheckDisplaySku,
+    counterCheckRowKey: counterCheckRowKey,
+    pkExportRowsToLines: pkExportRowsToLines,
+    PK_EXPORT_CSV_COLS: PK_EXPORT_CSV_COLS,
     packingSkuQtyMap: packingSkuQtyMap,
     sohMapFromRows: sohMapFromRows,
     packingSohCheck: packingSohCheck,
