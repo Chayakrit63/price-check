@@ -8,7 +8,7 @@ import {
   packingCounterCheckShortName,
 } from "./catalog-core.mjs";
 
-export var VERSION = "20261225c";
+export var VERSION = "20261225d";
 
 var GRF_COL_HEADERS = [
   "GRF No.",
@@ -116,10 +116,19 @@ export function grfBangkokYmd(date, timeZone) {
   }
 }
 
+/** Whether a box is active for GRF export (excludes Deleted and Cancelled). */
+export function isActiveGrfBox(box) {
+  if (!box) return false;
+  var st = String(box.status || "")
+    .trim()
+    .toLowerCase();
+  return st !== "deleted" && st !== "cancelled" && st !== "canceled";
+}
+
 export function pullBackFromBoxes(boxes) {
   var set = {};
   (boxes || []).forEach(function (b) {
-    if (!b || b.status === "Deleted") return;
+    if (!isActiveGrfBox(b)) return;
     var f = String(b.from || "").trim();
     if (f) set[f] = 1;
   });
@@ -161,43 +170,127 @@ export function grfOoxmlFormula(formula) {
   return s;
 }
 
-/** Aggregate key: normalized SKU, else EAN (keeps NOT IN MASTER / blank-SKU lines distinct). */
+function isFakeGrfSku(rawSku, flag) {
+  var s = String(rawSku || "").trim();
+  var u = s.toUpperCase();
+  var f = String(flag || "")
+    .trim()
+    .toUpperCase();
+  return !s || u === "NOT IN MASTER" || s === "-" || f === "NOT IN MASTER";
+}
+
+function resolveMasterForGrfLine(row, opts) {
+  opts = opts || {};
+  function pick(list, wantSku) {
+    if (!list) return null;
+    if (!Array.isArray(list)) return list;
+    if (!list.length) return null;
+    var want = String(wantSku || "")
+      .trim()
+      .toUpperCase();
+    if (want) {
+      for (var i = 0; i < list.length; i++) {
+        if (String((list[i] && list[i].sku) || "").toUpperCase() === want) return list[i];
+      }
+    }
+    return list[0];
+  }
+  var rawSku = String((row && row.sku) || "").trim();
+  var skuQuery = isFakeGrfSku(rawSku, "") ? "" : rawSku;
+  var bcQuery = String((row && (row.barcode || row.ean)) || "").trim();
+  if (typeof opts.lookupMaster === "function") {
+    var hit = skuQuery ? pick(opts.lookupMaster(skuQuery), skuQuery) : null;
+    if (hit) return hit;
+    if (bcQuery) {
+      hit = pick(opts.lookupMaster(bcQuery), skuQuery);
+      if (hit) return hit;
+    }
+  }
+  if (opts.masterBySku) {
+    var su = skuQuery.toUpperCase();
+    if (su && opts.masterBySku[su]) return opts.masterBySku[su];
+    var bu = bcQuery.toUpperCase();
+    if (bu && opts.masterBySku[bu]) return opts.masterBySku[bu];
+  }
+  return null;
+}
+
+/** Aggregate key: normalized SKU, else uppercased EAN, else normalized desc (keeps NOT IN MASTER lines distinct and merges case diffs). */
 export function aggregateLineKey(line) {
   var rawSku = String((line && line.sku) || "").trim();
   var skuUp = rawSku.toUpperCase();
   var ean = String(
     (line && (line.ean || line.barcode)) || ""
   ).trim();
-  var flagUp = String((line && line.flag) || "")
-    .trim()
-    .toUpperCase();
-  var fakeSku =
-    !rawSku ||
-    skuUp === "NOT IN MASTER" ||
-    rawSku === "-" ||
-    flagUp === "NOT IN MASTER";
+  var eanUp = ean.toUpperCase();
+  var desc = String((line && (line.desc || line.description)) || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  var fakeSku = isFakeGrfSku(rawSku, line && line.flag);
   if (!fakeSku) return "sku:" + skuUp;
-  if (ean) return "ean:" + ean;
+  if (eanUp) return "ean:" + eanUp;
+  if (rawSku && skuUp !== "NOT IN MASTER" && rawSku !== "-") return "sku:" + skuUp;
+  if (desc) return "desc:" + desc.toUpperCase();
   if (skuUp) return "sku:" + skuUp;
   return "";
 }
 
 function enrichLineFields(line, opts) {
-  var row = {
-    sku: line.sku,
-    desc: line.desc || line.description || "",
-    group: line.group,
-    brand: line.brand || "",
-    barcode: line.ean || line.barcode || "",
-    ean: line.ean || line.barcode || "",
+  var rawSku = String((line && line.sku) || "").trim();
+  var rawEan = String((line && (line.ean || line.barcode)) || "").trim();
+  var rawDesc = String((line && (line.desc || line.description)) || "").trim();
+  var rawBrand = String((line && line.brand) || "").trim();
+  var baseRow = {
+    sku: rawSku,
+    desc: rawDesc,
+    group: line && line.group,
+    brand: rawBrand,
+    barcode: rawEan,
+    ean: rawEan,
   };
-  var merged = applyItemMasterToSohRow(row, opts);
+  var master = resolveMasterForGrfLine(baseRow, opts);
+  var resolvedFromMaster = false;
+  var sku = rawSku;
+  if (isFakeGrfSku(rawSku, line && line.flag) && master && String(master.sku || "").trim()) {
+    sku = String(master.sku).trim();
+    resolvedFromMaster = true;
+  }
+  var merged = applyItemMasterToSohRow(
+    Object.assign({}, baseRow, { sku: sku }),
+    opts
+  );
+  var masterBc = String(
+    (master && (master.ean1 || master.barcode || master.ean)) ||
+      merged.barcode ||
+      ""
+  ).trim();
+  var barcode = rawEan;
+  if (!barcode && masterBc) {
+    barcode = masterBc;
+  } else if (
+    resolvedFromMaster &&
+    masterBc &&
+    barcode &&
+    barcode.toUpperCase() === sku.toUpperCase() &&
+    masterBc.toUpperCase() !== sku.toUpperCase()
+  ) {
+    // Scanned/typed the SKU string as EAN when NIM; prefer the master's real EAN1 barcode.
+    barcode = masterBc;
+  }
+  var enrichedForBucket = Object.assign({}, line, {
+    sku: sku,
+    ean: barcode || rawEan,
+    barcode: barcode || rawEan,
+    desc: String(merged.desc || rawDesc).trim(),
+    brand: String(merged.brand || rawBrand).trim(),
+  });
   return {
-    sku: String(line.sku || "").trim(),
-    brand: String(merged.brand || line.brand || "").trim(),
-    desc: String(merged.desc || line.desc || "").trim(),
-    barcode: String(line.ean || line.barcode || merged.barcode || "").trim(),
-    group: lineBucket(line, opts),
+    sku: sku,
+    brand: String(merged.brand || rawBrand).trim(),
+    desc: String(merged.desc || rawDesc).trim(),
+    barcode: barcode,
+    group: lineBucket(enrichedForBucket, opts),
+    resolvedFromMaster: resolvedFromMaster,
   };
 }
 
@@ -209,7 +302,7 @@ export function aggregateGrfLinesByGroup(boxes, opts) {
   opts = opts || {};
   var byGroup = {};
   (boxes || []).forEach(function (b) {
-    if (!b || b.status === "Deleted") return;
+    if (!isActiveGrfBox(b)) return;
     var items = b.items || b.lines || [];
     items.forEach(function (line) {
       var qty = Number(line.qty) || 0;
@@ -218,7 +311,8 @@ export function aggregateGrfLinesByGroup(boxes, opts) {
       var key = aggregateLineKey({
         sku: info.sku,
         ean: info.barcode,
-        flag: line.flag,
+        desc: info.desc,
+        flag: info.resolvedFromMaster ? "" : line.flag,
       });
       if (!key) return;
       var g = info.group;
@@ -250,7 +344,8 @@ export function aggregateGrfLinesByGroup(boxes, opts) {
         return (
           String(a.brand || "").localeCompare(String(b.brand || "")) ||
           String(a.sku || "").localeCompare(String(b.sku || "")) ||
-          String(a.barcode || "").localeCompare(String(b.barcode || ""))
+          String(a.barcode || "").localeCompare(String(b.barcode || "")) ||
+          String(a.desc || "").localeCompare(String(b.desc || ""))
         );
       });
   });
@@ -371,10 +466,12 @@ export function buildGrfProductGroupSheet(meta, rows) {
   var dataStart0 = 8;
   var formulas = [];
   var textCells = [];
+  var totalQty = 0;
 
   rows.forEach(function (row, i) {
     var r0 = dataStart0 + i;
-    var excelRow = r0 + 1;
+    var qty = Number(row.qty) || 0;
+    totalQty += qty;
     aoa[r0] = [
       grfNo,
       row.brand || "",
@@ -382,7 +479,7 @@ export function buildGrfProductGroupSheet(meta, rows) {
       row.barcode || "",
       row.desc || "",
       groupLabel || row.group || "",
-      Number(row.qty) || 0,
+      qty,
       "",
       "",
       "",
@@ -407,21 +504,25 @@ export function buildGrfProductGroupSheet(meta, rows) {
       r: r0,
       c: 13,
       f: "=SUM(" + cellRef(r0, 7) + ":" + cellRef(r0, 12) + ")",
+      v: 0,
     });
     formulas.push({
       r: r0,
       c: 14,
       f: "=" + cellRef(r0, 13) + "-" + cellRef(r0, 6),
+      v: -qty,
     });
     formulas.push({
       r: r0,
       c: 21,
       f: "=SUM(" + cellRef(r0, 15) + ":" + cellRef(r0, 20) + ")",
+      v: 0,
     });
     formulas.push({
       r: r0,
       c: 22,
       f: "=" + cellRef(r0, 21) + "-" + cellRef(r0, 6),
+      v: -qty,
     });
   });
 
@@ -431,6 +532,7 @@ export function buildGrfProductGroupSheet(meta, rows) {
       r: 6,
       c: 6,
       f: "=SUM(G" + (dataStart0 + 1) + ":G" + (lastData0 + 1) + ")",
+      v: totalQty,
     });
   }
 
@@ -451,15 +553,15 @@ export function buildGrfProductGroupSheet(meta, rows) {
 }
 
 export function buildGrfPackingListSheet(boxes) {
-  boxes = (boxes || []).filter(function (b) {
-    return b && b.status !== "Deleted";
-  });
+  boxes = (boxes || []).filter(isActiveGrfBox);
   var aoa = [PACKING_LIST_HEADERS.slice()];
   var textCells = [];
 
   boxes.forEach(function (b) {
     var items = b.items || b.lines || [];
     items.forEach(function (line, idx) {
+      var qty = Number(line.qty) || 0;
+      if (qty <= 0) return;
       var r0 = aoa.length;
       var sku = String(line.sku || "").trim();
       var ean = String(line.ean || line.barcode || "").trim();
@@ -475,7 +577,7 @@ export function buildGrfPackingListSheet(boxes) {
         ean,
         String(line.desc || ""),
         String(line.brand || ""),
-        Number(line.qty) || 0,
+        qty,
       ]);
       textCells.push({ r: r0, c: 7, v: sku });
       textCells.push({ r: r0, c: 8, v: ean });
@@ -483,12 +585,12 @@ export function buildGrfPackingListSheet(boxes) {
   });
 
   var lastLine0 = aoa.length - 1;
-  var boxNos = {};
+  var boxTotals = {};
   for (var r = 1; r < aoa.length; r++) {
     var bn = String(aoa[r][0] || "").trim();
-    if (bn) boxNos[bn] = 1;
+    if (bn) boxTotals[bn] = (boxTotals[bn] || 0) + (Number(aoa[r][11]) || 0);
   }
-  var sortedBoxes = Object.keys(boxNos).sort();
+  var sortedBoxes = Object.keys(boxTotals).sort();
   var firstSummary0 = -1;
   var gtRow0 = -1;
   var dataStart0 = 1;
@@ -503,8 +605,11 @@ export function buildGrfPackingListSheet(boxes) {
     aoa[0][14] = "Row Labels";
     aoa[0][15] = "Sum of Qty";
     firstSummary0 = 1;
+    var grandTotal = 0;
     sortedBoxes.forEach(function (bn, bi) {
       var r0 = 1 + bi;
+      var sumQty = boxTotals[bn] || 0;
+      grandTotal += sumQty;
       ensureRowWidth(r0, 16);
       aoa[r0][14] = bn;
       aoa[r0][15] = {
@@ -520,6 +625,7 @@ export function buildGrfPackingListSheet(boxes) {
           ":$L$" +
           (lastLine0 + 1) +
           ")",
+        v: sumQty,
       };
     });
     gtRow0 = 1 + sortedBoxes.length;
@@ -527,6 +633,7 @@ export function buildGrfPackingListSheet(boxes) {
     aoa[gtRow0][14] = "Grand Total";
     aoa[gtRow0][15] = {
       f: "=SUM(P2:P" + (1 + sortedBoxes.length) + ")",
+      v: grandTotal,
     };
   }
 
@@ -584,14 +691,15 @@ export function boxesFromExportRows(rows, cols) {
     }
     var sku = String(cell(r, "SKU") || "").trim();
     var ean = String(cell(r, "EAN scanned") || "").trim();
+    var desc = String(cell(r, "Description") || "").trim();
     var qty = Number(String(cell(r, "Qty") || "").replace(/,/g, "")) || 0;
-    if ((!sku && !ean) || qty <= 0) return;
+    if ((!sku && !ean && !desc) || qty <= 0) return;
     byNo[no].items.push({
       line: cell(r, "Line"),
       sku: sku,
       ean: ean,
       flag: String(cell(r, "Flag") || "").trim(),
-      desc: String(cell(r, "Description") || "").trim(),
+      desc: desc,
       brand: String(cell(r, "Brand") || "").trim(),
       qty: qty,
     });
@@ -790,7 +898,7 @@ export function applyGrfProductGroupSheetStyles(ws, sheet) {
       var align = { horizontal: "center", vertical: "center" };
       var fsize = 10;
       var fcolor = STYLE_RGB.black;
-      var numFmt;
+      var numFmt = undefined;
       if (dc === 0 || dc === 1 || dc === 3 || dc === 5) {
         fsize = 11;
       } else if (dc === 2 || dc === 4) {
@@ -896,14 +1004,18 @@ export function applyGrfPayloadToWorksheet(ws, sheet, encodeCell) {
   });
   (sheet.formulas || []).forEach(function (fc) {
     var addr = encodeCell({ r: fc.r, c: fc.c });
-    ws[addr] = { t: "n", f: grfOoxmlFormula(fc.f) };
+    var cellObj = { t: "n", f: grfOoxmlFormula(fc.f) };
+    if (typeof fc.v === "number" && isFinite(fc.v)) cellObj.v = fc.v;
+    ws[addr] = cellObj;
   });
   var aoa = sheet.aoa || [];
   aoa.forEach(function (row, r) {
     (row || []).forEach(function (cell, c) {
       if (cell && typeof cell === "object" && cell.f) {
         var addr = encodeCell({ r: r, c: c });
-        ws[addr] = { t: "n", f: grfOoxmlFormula(cell.f) };
+        var aoaCell = { t: "n", f: grfOoxmlFormula(cell.f) };
+        if (typeof cell.v === "number" && isFinite(cell.v)) aoaCell.v = cell.v;
+        ws[addr] = aoaCell;
       }
     });
   });
@@ -1024,9 +1136,7 @@ export function applyGrfSheetStyles(ws, sheet) {
  */
 export function buildGrfExcelData(opts) {
   opts = opts || {};
-  var boxes = (opts.boxes || []).filter(function (b) {
-    return b && b.status !== "Deleted";
-  });
+  var boxes = (opts.boxes || []).filter(isActiveGrfBox);
   var metaBase = {
     grfNo: String(opts.grfNo || ""),
     pullBackFrom:
@@ -1076,6 +1186,7 @@ export function buildGrfExcelData(opts) {
 if (typeof window !== "undefined") {
   window.GrfExport = {
     VERSION: VERSION,
+    isActiveGrfBox: isActiveGrfBox,
     formatGrfDocDateBangkok: formatGrfDocDateBangkok,
     grfBangkokYmd: grfBangkokYmd,
     pullBackFromBoxes: pullBackFromBoxes,

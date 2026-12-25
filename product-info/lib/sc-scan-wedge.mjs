@@ -1,7 +1,7 @@
 /**
  * USB keyboard-wedge scan helpers (pure). Bump VERSION with APP_VER.
  */
-export var VERSION = "20261225c";
+export var VERSION = "20261225d";
 
 /** Max ms between digit keys to treat as one wedge burst. */
 export var SC_WEDGE_BURST_GAP_MS = 80;
