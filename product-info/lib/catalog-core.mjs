@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261225a";
+export var VERSION = "20261225b";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -4216,6 +4216,77 @@ export function counterCheckLineKey(line) {
   return "__NIM__:UNKNOWN";
 }
 
+/**
+ * Barcode → single SKU for positive-SOH sohMap rows (ambiguous/shared barcodes omitted).
+ * @param {object|null|undefined} sohMap
+ * @returns {Record<string,string>} uppercase barcode key → SKU
+ */
+export function counterCheckSohBarcodeIndex(sohMap) {
+  var tally = Object.create(null);
+  Object.keys(sohMap || {}).forEach(function (sku) {
+    var qty = Number(sohMap[sku] && sohMap[sku].qty) || 0;
+    if (qty <= 0) return;
+    var bc = sohMap[sku].barcode;
+    barcodeIndexKeys(bc).forEach(function (k) {
+      var ku = String(k).toUpperCase();
+      if (!tally[ku]) tally[ku] = Object.create(null);
+      tally[ku][sku] = 1;
+    });
+  });
+  var index = Object.create(null);
+  Object.keys(tally).forEach(function (ku) {
+    var skus = Object.keys(tally[ku]);
+    if (skus.length === 1) index[ku] = skus[0];
+  });
+  return index;
+}
+
+/**
+ * Counter Check line key — reconciles NOT IN MASTER scans to POS SOH when code matches SKU or a unique barcode.
+ * @param {object} line
+ * @param {object|null|undefined} [sohMap]
+ * @param {object|null|undefined} [sohBarcodeIndex] — from counterCheckSohBarcodeIndex(sohMap)
+ */
+export function resolveCounterCheckLineKey(line, sohMap, sohBarcodeIndex) {
+  if (!packingLineIsNotInMaster(line)) {
+    return String((line && line.sku) || "")
+      .trim()
+      .toUpperCase();
+  }
+  if (!sohMap) return counterCheckLineKey(line);
+  var idx =
+    sohBarcodeIndex != null
+      ? sohBarcodeIndex
+      : counterCheckSohBarcodeIndex(sohMap);
+  var code = String((line && (line.barcode || line.ean)) || "").trim();
+  if (code) {
+    var codeUp = code.toUpperCase();
+    if (sohMap[codeUp] && Number(sohMap[codeUp].qty) > 0) return codeUp;
+    var matched = null;
+    var ambiguous = false;
+    var lookupKeys = barcodeIndexKeys(code);
+    for (var ki = 0; ki < lookupKeys.length; ki++) {
+      var ku = String(lookupKeys[ki]).toUpperCase();
+      var sku = idx[ku];
+      if (!sku) continue;
+      if (matched && matched !== sku) {
+        ambiguous = true;
+        break;
+      }
+      matched = sku;
+    }
+    if (matched && !ambiguous) return matched;
+  }
+  return counterCheckLineKey(line);
+}
+
+/** By PK / Excel SKU column — matched POS SKU when a NIM line reconciled. */
+export function counterCheckByPkSkuCell(line, resolvedKey) {
+  var rk = String(resolvedKey || "");
+  if (rk && rk.indexOf("__NIM__:") !== 0) return rk;
+  return counterCheckDisplaySku(line);
+}
+
 /** User-visible SKU cell (never exposes internal __NIM__ keys). */
 export function counterCheckDisplaySku(lineOrRow) {
   if (packingLineIsNotInMaster(lineOrRow)) return "-";
@@ -4257,13 +4328,17 @@ export function packingSkuQtyMap(lines) {
 }
 
 /**
- * Counter Check draft overlay only — real SKUs plus NOT IN MASTER via counterCheckLineKey.
+ * Counter Check draft overlay only — real SKUs plus NOT IN MASTER via resolveCounterCheckLineKey.
+ * @param {object|null|undefined} [sohMap] — when omitted, falls back to counterCheckLineKey (no NIM→POS reconcile).
  */
-export function counterCheckDraftQtyMap(lines) {
+export function counterCheckDraftQtyMap(lines, sohMap) {
   var map = {};
+  var bcIdx = sohMap ? counterCheckSohBarcodeIndex(sohMap) : null;
   (lines || []).forEach(function (l) {
     if (!counterCheckLineCountable(l)) return;
-    var key = counterCheckLineKey(l);
+    var key = sohMap
+      ? resolveCounterCheckLineKey(l, sohMap, bcIdx)
+      : counterCheckLineKey(l);
     if (!key) return;
     var q = Number(l.qty) || 0;
     map[key] = (map[key] || 0) + q;
@@ -4557,6 +4632,7 @@ export function packingSohSummary(lines, sohMap) {
 export function packingCounterCheck(sohMap, pkBundles) {
   if (!sohMap) return null;
   var bundles = pkBundles || [];
+  var sohBcIdx = counterCheckSohBarcodeIndex(sohMap);
   var packed = {};
   var meta = {};
   var boxSet = {};
@@ -4565,7 +4641,7 @@ export function packingCounterCheck(sohMap, pkBundles) {
     if (boxNo) boxSet[boxNo] = 1;
     (bundle && bundle.lines ? bundle.lines : []).forEach(function (l) {
       if (!counterCheckLineCountable(l)) return;
-      var key = counterCheckLineKey(l);
+      var key = resolveCounterCheckLineKey(l, sohMap, sohBcIdx);
       if (!key) return;
       var q = Number(l.qty) || 0;
       packed[key] = (packed[key] || 0) + q;
@@ -4575,7 +4651,8 @@ export function packingCounterCheck(sohMap, pkBundles) {
           barcode: "",
           brand: "",
           boxNos: {},
-          notInMaster: packingLineIsNotInMaster(l),
+          notInMaster:
+            key.indexOf("__NIM__:") === 0 && packingLineIsNotInMaster(l),
         };
       if (l.desc && !meta[key].desc) meta[key].desc = String(l.desc);
       var bc = l.barcode || l.ean || "";
@@ -5810,6 +5887,8 @@ export function buildCounterCheckExcelData(opts) {
       "Remaining SOH",
     ],
   ];
+  var sohMap = opts.sohMap || null;
+  var sohBcIdx = sohMap ? counterCheckSohBarcodeIndex(sohMap) : null;
   var byPkPacked = 0;
   bundles.forEach(function (b) {
     var no = String((b && b.boxNo) || "").trim() || "(เปิดอยู่)";
@@ -5821,8 +5900,10 @@ export function buildCounterCheckExcelData(opts) {
       byPkPacked += qty;
       var box =
         Math.round(Number(l.boxSeq != null ? l.boxSeq : l.box) || 1) || 1;
-      var lk = counterCheckLineKey(l);
-      var skuDisp = counterCheckDisplaySku(l);
+      var lk = sohMap
+        ? resolveCounterCheckLineKey(l, sohMap, sohBcIdx)
+        : counterCheckLineKey(l);
+      var skuDisp = counterCheckByPkSkuCell(l, lk);
       var info = bySku[lk];
       var posSoh = info ? Number(info.soh) || 0 : 0;
       var packedTotal = info ? Number(info.packed) || 0 : qty;
@@ -7425,6 +7506,9 @@ if (typeof window !== "undefined") {
     filterStockCountImportRows: filterStockCountImportRows,
     packingLineIsNotInMaster: packingLineIsNotInMaster,
     counterCheckLineKey: counterCheckLineKey,
+    counterCheckSohBarcodeIndex: counterCheckSohBarcodeIndex,
+    resolveCounterCheckLineKey: resolveCounterCheckLineKey,
+    counterCheckByPkSkuCell: counterCheckByPkSkuCell,
     counterCheckDisplaySku: counterCheckDisplaySku,
     counterCheckRowKey: counterCheckRowKey,
     counterCheckDraftQtyMap: counterCheckDraftQtyMap,

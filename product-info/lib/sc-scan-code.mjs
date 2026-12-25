@@ -2,7 +2,7 @@
  * Stock Count scan normalization — Prestige sticker QR / MFG suffix stripping.
  * Bump VERSION with APP_VER.
  */
-export var VERSION = "20261225a";
+export var VERSION = "20261225b";
 
 var EN_MONTHS = {
   jan: 0,

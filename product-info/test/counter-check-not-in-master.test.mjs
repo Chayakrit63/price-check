@@ -10,6 +10,9 @@ import {
   enrichCounterCheck,
   buildCounterCheckExcelData,
   counterCheckLineKey,
+  resolveCounterCheckLineKey,
+  counterCheckSohBarcodeIndex,
+  counterCheckByPkSkuCell,
   counterCheckDisplaySku,
   packingLineIsNotInMaster,
   pkExportRowsToLines,
@@ -237,4 +240,120 @@ test("filterCounterCheckRows finds NIM by barcode", () => {
   var hit = filterCounterCheckRows(rows, { query: "9900555566666" });
   assert.equal(hit.length, 1);
   assert.deepEqual(counterCheckRowFlags(rows[0]), ["NOT IN MASTER"]);
+});
+
+test("NIM scanned as POS SKU (EDP0071B-TST) reconciles done in Counter Check", () => {
+  var soh = sohMapFromRows([
+    {
+      sku: "EDP0071B-TST",
+      qty: 1,
+      desc: "DR VRANJES PEONIA BLACK JASMINE EDP TESTER 100ML",
+      barcode: "",
+    },
+  ]);
+  var nimLine = {
+    sku: "-",
+    barcode: "EDP0071B-TST",
+    desc: "peonia tester",
+    qty: 1,
+    flag: "NOT IN MASTER",
+    boxSeq: 1,
+  };
+  var bundles = [{ boxNo: "PK-261225-018", lines: [nimLine] }];
+  assert.equal(resolveCounterCheckLineKey(nimLine, soh), "EDP0071B-TST");
+  assert.equal(counterCheckByPkSkuCell(nimLine, "EDP0071B-TST"), "EDP0071B-TST");
+
+  var check = packingCounterCheck(soh, bundles);
+  assert.equal(check.totals.missingSku, 0);
+  assert.equal(check.totals.missingPcs, 0);
+  assert.equal(check.totals.leftoverSku, 0);
+  assert.equal(check.totals.packedPcs, 1);
+
+  var row = check.rows.find((r) => r.sku === "EDP0071B-TST");
+  assert.ok(row);
+  assert.equal(row.status, "done");
+  assert.equal(row.soh, 1);
+  assert.equal(row.packed, 1);
+  assert.equal(row.left, 0);
+  assert.equal(row.over, 0);
+
+  var summary = packingSohSummary(bundles[0].lines, soh);
+  assert.equal(summary.missingSku, 0);
+  assert.equal(summary.packedPcs, 0);
+
+  var data = buildCounterCheckExcelData({
+    counter: "POPUP",
+    check,
+    bundles,
+    sohMap: soh,
+    stamp: "20261225-edp",
+  });
+  var byPk = data.sheets[2].aoa.slice(1);
+  assert.equal(byPk.length, 1);
+  assert.equal(byPk[0][2], "EDP0071B-TST");
+  assert.equal(byPk[0][7], 1);
+  assert.equal(byPk[0][8], 0);
+  assert.ok(!String(byPk[0][8]).includes("not in POS"));
+  assert.equal(data.byPkPacked, data.allPacked);
+  assert.equal(data.byPkPacked, check.totals.packedPcs);
+});
+
+test("NIM unique POS barcode match reconciles to SKU1", () => {
+  var soh = sohMapFromRows([{ sku: "SKU1", qty: 3, barcode: "8056860392566" }]);
+  var nimLine = { sku: "", barcode: "8056860392566", qty: 2, flag: "NOT IN MASTER" };
+  assert.equal(resolveCounterCheckLineKey(nimLine, soh), "SKU1");
+  var check = packingCounterCheck(soh, [{ boxNo: "PK-1", lines: [nimLine] }]);
+  var row = check.rows.find((r) => r.sku === "SKU1");
+  assert.equal(row.status, "leftover");
+  assert.equal(row.packed, 2);
+  assert.equal(check.totals.missingSku, 0);
+});
+
+test("shared POS barcode stays __NIM__ (no guess)", () => {
+  var soh = sohMapFromRows([
+    { sku: "SKU-A", qty: 2, barcode: "1111222233334" },
+    { sku: "SKU-B", qty: 1, barcode: "1111222233334" },
+  ]);
+  var idx = counterCheckSohBarcodeIndex(soh);
+  assert.equal(idx["1111222233334"], undefined);
+  var nimLine = { sku: "-", barcode: "1111222233334", qty: 1, flag: "NOT IN MASTER" };
+  assert.match(resolveCounterCheckLineKey(nimLine, soh), /^__NIM__:/);
+  var check = packingCounterCheck(soh, [{ boxNo: "PK-S", lines: [nimLine] }]);
+  assert.equal(check.totals.missingSku, 1);
+  assert.equal(check.missing[0].status, "missing");
+  assert.match(check.missing[0].rowKey, /^__NIM__:/);
+});
+
+test("unmatched NIM stays in Not in POS", () => {
+  var soh = sohMapFromRows([{ sku: "ONLY", qty: 1 }]);
+  var nimLine = {
+    sku: "",
+    barcode: "9990001112223",
+    qty: 2,
+    flag: "NOT IN MASTER",
+    desc: "orphan",
+  };
+  var check = packingCounterCheck(soh, [{ boxNo: "PK-X", lines: [nimLine] }]);
+  assert.equal(check.totals.missingSku, 1);
+  assert.equal(check.totals.missingPcs, 2);
+  var miss = check.missing[0];
+  assert.equal(miss.notInMaster, true);
+  assert.equal(miss.packed, 2);
+  assert.deepEqual(counterCheckRowFlags(miss), ["NOT IN MASTER"]);
+});
+
+test("open draft NIM matching POS SKU credits draftPacked on POS row", () => {
+  var soh = sohMapFromRows([{ sku: "EDP0071B-TST", qty: 1 }]);
+  var lines = [
+    { sku: "-", barcode: "EDP0071B-TST", qty: 1, flag: "NOT IN MASTER" },
+  ];
+  assert.equal(counterCheckDraftQtyMap(lines)["__NIM__:EDP0071B-TST"], 1);
+  assert.deepEqual(counterCheckDraftQtyMap(lines, soh), { "EDP0071B-TST": 1 });
+  var check = enrichCounterCheck(
+    packingCounterCheck(soh, []),
+    { draftPacked: counterCheckDraftQtyMap(lines, soh) },
+  );
+  var row = check.rows.find((r) => r.sku === "EDP0071B-TST");
+  assert.equal(row.draftPacked, 1);
+  assert.ok(counterCheckRowMatchesIssue(row, "unsaved"));
 });
