@@ -18,8 +18,8 @@ import {
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const HTML = readFileSync(join(ROOT, "index.html"), "utf8");
 
-test("pk-scan-stage: CatalogCore VERSION lockstep 20261226b", () => {
-  assert.equal(VERSION, "20261226b");
+test("pk-scan-stage: CatalogCore VERSION lockstep 20261226c", () => {
+  assert.equal(VERSION, "20261226c");
   assert.equal(PACKING_SCAN_STAGE_MAX_HISTORY, 5);
   assert.equal(PACKING_SCAN_DUP_WINDOW_MS, 3000);
 });

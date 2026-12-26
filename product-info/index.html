@@ -1734,6 +1734,7 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
     gap:12px;
     align-items:stretch;
     margin:12px 18px 8px;
+    scroll-margin-top:14px;
   }
   body.mode-pack.pk-box-open #pk-scan-stage *{box-sizing:border-box;font-variant-numeric:lining-nums tabular-nums}
   .pk-hero{
@@ -2527,23 +2528,23 @@ html[data-theme="dark"] .pk-rail-row.is-dup .pk-r-qty{color:#fbbf24}
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261226b"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261226b"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261226b"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261226b"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261226b"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261226b"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261226b"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261226b"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261226b"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261226b"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261226b"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261226b"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261226b"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261226b"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261226b"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261226c"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261226c"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261226c"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261226c"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261226c"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261226c"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261226c"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261226c"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261226c"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261226c"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261226c"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261226c"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261226c"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261226c"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261226c"></script>
 <script>
-var APP_VER="20261226b";
+var APP_VER="20261226c";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -3712,6 +3713,25 @@ function scWedgeBufReset(){
 function scCountWedgeScanReady(){
   return !!(MODE==="count"&&SC.view==="work"&&SC.work==="count"&&SC.mode!=="check"&&!SC.stage&&!pkSheetOpen);
 }
+function pkAnyModalOpen(){
+  if(pkSheetOpen) return true;
+  var ids=["sheet","grf-modal","pk-filter-sheet","sc-filter-sheet","sc-open-ov","pk-admin-pin-sheet","pk-admin-mgr-sheet","pk-admin-form-sheet"];
+  for(var i=0;i<ids.length;i++){
+    var el=$(ids[i]);
+    if(el&&!el.classList.contains("hidden")) return true;
+  }
+  return false;
+}
+function pkPackWedgeScanReady(){
+  var W=window.ScScanWedge;
+  if(W&&W.pkPackWedgeScanReady){
+    return W.pkPackWedgeScanReady({
+      mode:MODE, pkView:PKVIEW, hasCurBox:!!curBox(),
+      sheetOpen:pkSheetOpen, modalOpen:pkAnyModalOpen()
+    });
+  }
+  return !!(MODE==="pack"&&PKVIEW==="box"&&curBox()&&!pkSheetOpen&&!pkAnyModalOpen());
+}
 function scUpdateScanHint(){
   var el=$("sc-scan-hint"); if(!el) return;
   var onCountTab=!!(MODE==="count"&&SC.view==="work"&&SC.work==="count");
@@ -3803,38 +3823,64 @@ function scOnDocKeydownWedge(e){
     return;
   }
   if(scCountSheetBlocksScan()) return;
-  if(!scCountWedgeScanReady()) return;
+  var target=scCountWedgeScanReady()?"count":(pkPackWedgeScanReady()?"pack":"");
+  if(!target){
+    if(pkAnyModalOpen()&&scWedgeBuf&&scWedgeBuf.chars) scWedgeBufReset();
+    return;
+  }
   var el=document.activeElement;
-  if(window.ScScanWedge&&ScScanWedge.isEditableFocused&&ScScanWedge.isEditableFocused(el)) return;
-  if(el&&el!==document.body&&(el.tagName==="INPUT"||el.tagName==="TEXTAREA"||el.tagName==="SELECT"||el.isContentEditable)) return;
-  if(e.isComposing||e.keyCode===229) return;
   var W=window.ScScanWedge;
+  var editable=!!((W&&W.isEditableFocused&&W.isEditableFocused(el))||
+    (el&&el!==document.body&&(el.tagName==="INPUT"||el.tagName==="TEXTAREA"||el.tagName==="SELECT"||el.isContentEditable)));
+  if(editable) return;
   var buf=scWedgeBufEnsure();
   var now=Date.now();
-  if(e.key==="Enter"||e.key==="Tab"){
-    var term=W&&W.scWedgeTerminatorCommit?W.scWedgeTerminatorCommit(buf, e.key, now):{commit:false,text:"",slowTab:e.key==="Tab"};
-    if(term.commit&&term.text){
-      e.preventDefault();
+  var res;
+  if(W&&W.scDocWedgeHandleEvent){
+    res=W.scDocWedgeHandleEvent(buf,{
+      key:e.key, ctrlKey:e.ctrlKey, metaKey:e.metaKey, altKey:e.altKey,
+      isComposing:e.isComposing, keyCode:e.keyCode, nowMs:now
+    },{target:target, editableFocused:false});
+  }else{
+    if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing||e.keyCode===229) return;
+    if(e.key==="Enter"||e.key==="Tab"){
+      var term=W&&W.scWedgeTerminatorCommit?W.scWedgeTerminatorCommit(buf, e.key, now):{commit:false,text:"",slowTab:e.key==="Tab"};
+      if(term.commit&&term.text){
+        scWedgeBufReset();
+        res={action:"commit", target:target, text:term.text, preventDefault:true, stopPropagation:true};
+      }else{
+        if(e.key==="Enter"||!term.slowTab) scWedgeBufReset();
+        return;
+      }
+    }else if(W&&W.scWedgeBurstHandleKey){
+      var hk=W.scWedgeBurstHandleKey(buf, e.key, now);
+      if(hk.action==="append") return;
+      if(hk.action==="ignore"){
+        if(e.key===" "){ e.preventDefault(); e.stopPropagation(); }
+        return;
+      }
       scWedgeBufReset();
-      if($("q")) $("q").value="";
-      scScan(term.text, !!(W&&W.SC_WEDGE_BURST_SCAN_MANUAL));
-    }else if(e.key==="Enter"){
-      scWedgeBufReset();
-    }else if(!term.slowTab){
-      scWedgeBufReset();
+      return;
+    }else{
+      if(e.key&&e.key.length===1) scWedgeBufReset();
+      return;
     }
-    return;
   }
-  if(W&&W.scWedgeBurstHandleKey){
-    var hk=W.scWedgeBurstHandleKey(buf, e.key, now);
-    if(hk.action==="append"||hk.action==="ignore") return;
-    if(hk.action==="reset"){ scWedgeBufReset(); return; }
-  }else if(W&&W.isWedgeBarcodeCharKey&&W.isWedgeBarcodeCharKey(e.key)){
-    if(W.scWedgeBurstPushChar) W.scWedgeBurstPushChar(buf, e.key, now);
-    else if(W.scWedgeBurstPushDigit) W.scWedgeBurstPushDigit(buf, e.key, now);
-    return;
+  if(res.preventDefault) e.preventDefault();
+  if(res.stopPropagation) e.stopPropagation();
+  if(res.action==="commit"&&res.text){
+    if(res.target==="count"){
+      if($("q")) $("q").value="";
+      scScan(res.text, !!(W&&W.SC_WEDGE_BURST_SCAN_MANUAL));
+    }else if(res.target==="pack"){
+      if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
+      hideSug();
+      if($("q")) $("q").value="";
+      pkEnterLockUntil=now+(W&&W.SC_ENTER_LOCK_MS?W.SC_ENTER_LOCK_MS:120);
+      pkScan(res.text, true);
+      if(keepScanFocusPreferred()&&!pkAnyModalOpen()) refocusPackScanInput();
+    }
   }
-  if(e.key&&e.key.length===1) scWedgeBufReset();
 }
 function scReconcileMasterForRow(r){
   if(!r||!r.sku) return null;
@@ -3864,7 +3910,7 @@ function scReconcileRowMatchesQ(r, q){
 /** After pack add/error: clear #q, close recent/sug, restore focus on desktop (never replace the input node). */
 function refocusPackScanInput(){
   if(!pkPackBoxActive()) return;
-  if(pkSheetOpen) return;
+  if(pkSheetOpen||pkAnyModalOpen()) return;
   hideSug();
   var qel=$("q"); if(!qel) return;
   qel.value="";
@@ -4421,7 +4467,8 @@ $("q").addEventListener("keydown",function(e){
     if(on) on.scrollIntoView({block:"nearest"});
     return;
   }
-  if(scCountWedgeScanReady()){
+  var wedgeCount=scCountWedgeScanReady(), wedgePack=pkPackWedgeScanReady();
+  if((wedgeCount||wedgePack)&&!(e.ctrlKey||e.metaKey||e.altKey)&&!(e.isComposing||e.keyCode===229)){
     var Wpush=window.ScScanWedge;
     if(Wpush&&Wpush.scWedgeBurstHandleKey&&e.key.length===1){
       Wpush.scWedgeBurstHandleKey(scWedgeBufEnsure(), e.key, Date.now());
@@ -4437,7 +4484,7 @@ $("q").addEventListener("keydown",function(e){
     var Wt=window.ScScanWedge;
     var buft=scWedgeBufEnsure();
     var nowt=Date.now();
-    if(scCountWedgeScanReady()&&Wt&&Wt.scWedgeTerminatorCommit){
+    if(wedgeCount&&Wt&&Wt.scWedgeTerminatorCommit){
       var tabC=Wt.scWedgeTerminatorCommit(buft, "Tab", nowt);
       if(tabC.commit&&tabC.text){
         e.preventDefault();
@@ -4447,6 +4494,25 @@ $("q").addEventListener("keydown",function(e){
         if(scRejectCountScanWhileSheet()) return;
         scScan(tabC.text, !!(Wt.SC_WEDGE_BURST_SCAN_MANUAL));
         return;
+      }
+    }else if(wedgePack&&Wt&&Wt.scWedgeTerminatorCommit){
+      var tabP=Wt.scWedgeTerminatorCommit(buft, "Tab", nowt);
+      if(tabP.commit&&tabP.text){
+        e.preventDefault();
+        e.stopPropagation();
+        scWedgeBufReset();
+        if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
+        hideSug();
+        var rawQ=String($("q").value||"").trim()||tabP.text;
+        $("q").value="";
+        if(nowt>=pkEnterLockUntil){
+          pkEnterLockUntil=nowt+(Wt.SC_ENTER_LOCK_MS?Wt.SC_ENTER_LOCK_MS:120);
+          pkScan(rawQ, true);
+          if(keepScanFocusPreferred()&&!pkAnyModalOpen()) refocusPackScanInput();
+        }
+        return;
+      }else if(!tabP.slowTab){
+        scWedgeBufReset();
       }
     }
     return;
@@ -4458,7 +4524,7 @@ $("q").addEventListener("keydown",function(e){
     var buf=scWedgeBufEnsure();
     var now=Date.now();
     var term=W&&W.scWedgeTerminatorCommit?W.scWedgeTerminatorCommit(buf, "Enter", now):{commit:false,text:""};
-    if(scCountWedgeScanReady()&&term.commit&&term.text){
+    if(wedgeCount&&term.commit&&term.text){
       scWedgeBufReset();
       $("q").value="";
       if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
@@ -4466,11 +4532,11 @@ $("q").addEventListener("keydown",function(e){
       scScan(term.text, !!(W&&W.SC_WEDGE_BURST_SCAN_MANUAL));
       return;
     }
-    if(scCountWedgeScanReady()) scWedgeBufReset();
+    if(wedgeCount||wedgePack) scWedgeBufReset();
     if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
     if(pkPackBoxActive()&&now<pkEnterLockUntil) return;
     if(pkPackBoxActive()) pkEnterLockUntil=now+(W&&W.SC_ENTER_LOCK_MS?W.SC_ENTER_LOCK_MS:120);
-    if(scCountWedgeScanReady()){
+    if(wedgeCount){
       var lock=W&&W.scEnterLockHandleEnter?W.scEnterLockHandleEnter(now, scEnterLockUntil, $("q").value):{proceed:now>=scEnterLockUntil,enqueue:null,nextLockUntil:now+120};
       if(!lock.proceed){
         if(lock.enqueue) scEnterLockQueue.push(lock.enqueue);
@@ -8842,6 +8908,7 @@ function setTab(t,noShow){
   if(MODE!=="pack") pkLaptopCamOpen=false;
   pkSyncLaptopBodyClasses();
   if(MODE==="pack"||MODE==="count") pkEnsureCountersLoaded();
+  scWedgeBufReset();
   hideSug();
   closeSheet(false);
   if(MODE!=="pack"){pkHideSnackbar();pkUpdateBoxBanner();}
@@ -8899,6 +8966,7 @@ function pkEnterBoxHist(){
 }
 function pkShow(v){
   PKVIEW=v;
+  scWedgeBufReset();
   if(v!=="box") pkLaptopCamOpen=false;
   pkSyncLaptopBodyClasses();
   pkHideAll();
@@ -9833,6 +9901,33 @@ function pkScanStageClick(ev){
     pkJumpToStageLine(jKey, btn.getAttribute("data-pk-jump-boxseq"));
   }
 }
+function pkScrollScanStageIntoView(){
+  if(!pkPackBoxActive()||!pkIsLaptopViewport()) return false;
+  var el=$("pk-scan-stage"); if(!el) return false;
+  try{
+    var cs=window.getComputedStyle?getComputedStyle(el):null;
+    if(cs&&cs.display==="none") return false;
+  }catch(e){}
+  var rect=el.getBoundingClientRect?el.getBoundingClientRect():null;
+  var vh=(window.visualViewport&&window.visualViewport.height)||window.innerHeight||0;
+  var needs=false;
+  if(window.CatalogCore&&CatalogCore.packingScanStageNeedsScroll){
+    needs=CatalogCore.packingScanStageNeedsScroll(rect, vh, 8);
+  }else if(window.CatalogCore&&CatalogCore.elementIsOffScreen){
+    needs=CatalogCore.elementIsOffScreen(el, 8)||!!(rect&&rect.top<8);
+  }else if(rect&&vh){
+    needs=rect.top<8||(rect.bottom>vh-8&&rect.top>32);
+  }
+  if(!needs) return false;
+  var reduced=false;
+  try{ reduced=!!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches); }catch(e){}
+  try{
+    el.scrollIntoView({behavior:reduced?"auto":"smooth", block:"start"});
+  }catch(e){
+    try{ el.scrollIntoView(true); }catch(e2){}
+  }
+  return true;
+}
 function pkRenderBox(){pkRenderHead();pkRenderBoxTabs();pkRenderSohUi();pkRenderLines();pkUpdateBoxBanner();}
 function pkRenderHead(){
   var b=curBox(); if(!b) return;
@@ -10063,6 +10158,7 @@ function pkAdd(row,scanned,qty,opts){
   pkEnqueueDelta(b, l, qty);
   pkSetSohLast(row.sku, l.desc||row.desc||"");
   pkRenderBox();
+  pkScrollScanStageIntoView();
   pkAfterAddFeedback(b,l,qty,{dup:camDup||stageDup});
   pkAfterSohWarn(b, row.sku);
   logScan(scanned||row.sku,row.sku);
@@ -10092,6 +10188,7 @@ function pkAddUnknown(code,desc,qty){
   b.dirty=true; pkTouched=k; pkPersist();
   pkEnqueueDelta(b, l, qty);
   pkRenderBox();
+  pkScrollScanStageIntoView();
   pkAfterAddFeedback(b,l,qty,{dup:stageDup});
   logScan(code,"");
   return true;
@@ -10132,6 +10229,7 @@ function pkScan(text,typed){
     b.dirty=true;pkTouched=nl.k;pkPersist();
     pkEnqueueDelta(b, nl, qty);
     pkRenderBox();
+    pkScrollScanStageIntoView();
     pkAfterAddFeedback(b,nl,qty,{dup:stageDupNl});
     pkAfter();
     if(!typed) refocusPackScanInput();
@@ -10158,6 +10256,7 @@ function pkAfter(){
   },650);
 }
 function openSheet(title,sub,opts){
+  scWedgeBufReset();
   scBatchPickerTeardown();
   if(scanning) pauseCam();
   var tt=$("toast"); if(tt) tt.className="toast";
@@ -10179,6 +10278,7 @@ function openSheet(title,sub,opts){
 function closeSheet(resume){
   var sh=$("sheet"), sx=$("sh-x"), sc=$("sh-cancel");
   if(!pkSheetOpen&&sh&&sh.classList.contains("hidden")) return;
+  scWedgeBufReset();
   scBatchPickerTeardown();
   pkSheetOpen=false;
   if(sh&&sh.classList) sh.classList.remove("sheet--ctr-check");

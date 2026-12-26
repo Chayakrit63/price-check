@@ -4,7 +4,7 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261226b`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+Client version string: **`20261226c`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
 
 ## Camera scan (iOS)
 
@@ -22,11 +22,12 @@ Packing API calls are **locked to Supabase** (RPCs + Realtime). The old `?backen
 
 **Stock Count** (`?count=appscript` rollback), **POS SOH** (`?soh=appscript` rollback), and **Item Master Catalog** (`?catalog=appscript` rollback) default to **Supabase** (with `?backend=appscript` forcing all three back to Sheet). Root Price Check's Price List and `logScan()` remain on Google Apps Script.
 
-### Packing laptop Scan Focus Stage (`20261226b`)
+### Packing laptop Scan Focus Stage (`20261226b` / `20261226c`)
 
 - Desktop/laptop-only (`@media (min-width: 900px)` with `body.mode-pack.pk-box-open`) hides `#cam`, `#under-cam`, and legacy `#pk-soh-last` by default (header `#h-cam-tog` toggles the webcam on demand while `pkLaptopCamHidden()` blocks background activation across `camWanted`, `pkAfter`, `onCat`, `visibilitychange`, `setCamUserOn`, and `resize`).
 - Renders a 2-column `#pk-scan-stage`: Hero Latest Scan card (`เดิม` / `เพิ่มครั้งนี้` / `ในกล่อง`, optional POS SOH pill, live-qty mismatch chip, persistent `↶ ย้อนกลับ`, quick `−1` / `+1`, and 1-item `ก่อนหน้า` strip) paired with a 5-scan recent history rail (clickable to jump/switch sub-box and pulse the line).
 - Uses in-memory `PK_SCAN_STAGE` (never persisted to `localStorage` or synced to Supabase; peer sync never writes to history) and `CatalogCore.packingScanStage*` helpers with non-blocking 3.0s rapid duplicate-scan awareness for USB scanners across `pkAdd`, `pkAddUnknown`, and repeat `NOT IN MASTER` scans in `pkScan`. Mobile (`< 900px`) and Stock Count (`#sc-scan-slot .cam`) stay untouched.
+- **`20261226c` — Global USB wedge & auto-scroll:** Extends `ScScanWedge` (`pkPackWedgeScanReady` / `scDocWedgeHandleEvent`) and `scOnDocKeydownWedge` to capture USB barcode/SKU/QR bursts (`Enter` or `Tab`, including `Tab` inside `#q`) while a Packing box is open even when `#q` is unfocused, blocking focused button clicks, skipping editable fields/modals/modifiers/IME, and resetting buffers on tab/view/sheet changes. After local scans (`pkAdd` / `pkAddUnknown` / repeat `NOT IN MASTER`), `pkScrollScanStageIntoView()` scrolls back to `#pk-scan-stage` (`scroll-margin-top: 14px`) when clipped off-screen via `CatalogCore.packingScanStageNeedsScroll`, keeping `focus({ preventScroll: true })` and never scrolling on peer sync (`pkApplyServerBox`) or initial box open.
 
 ### Stock Count laptop Spotlight Hero Card (`20261223a`)
 

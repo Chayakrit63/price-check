@@ -1,7 +1,7 @@
 /**
  * USB keyboard-wedge scan helpers (pure). Bump VERSION with APP_VER.
  */
-export var VERSION = "20261226b";
+export var VERSION = "20261226c";
 
 /** Max ms between digit keys to treat as one wedge burst. */
 export var SC_WEDGE_BURST_GAP_MS = 80;
@@ -549,6 +549,70 @@ export function shouldSelectQOnRefocus(qValue) {
   return !String(qValue || "").trim();
 }
 
+/**
+ * Packing tab: whether global USB wedge capture is eligible (box open, no sheet/modal).
+ * @param {{mode?:string,pkView?:string,hasCurBox?:boolean,sheetOpen?:boolean,modalOpen?:boolean}} o
+ */
+export function pkPackWedgeScanReady(o) {
+  o = o || {};
+  if (String(o.mode || "") !== "pack") return false;
+  if (String(o.pkView || "") !== "box") return false;
+  if (!o.hasCurBox) return false;
+  if (o.sheetOpen || o.modalOpen) return false;
+  return true;
+}
+
+/**
+ * Shared document capture-phase USB wedge state machine (Stock Count & Packing).
+ * @param {object} buf
+ * @param {{key?:string,ctrlKey?:boolean,metaKey?:boolean,altKey?:boolean,isComposing?:boolean,keyCode?:number,nowMs?:number}} ev
+ * @param {{target?:string,editableFocused?:boolean}} ctx
+ */
+export function scDocWedgeHandleEvent(buf, ev, ctx) {
+  buf = buf || scWedgeBurstInitial();
+  ev = ev || {};
+  ctx = ctx || {};
+  var target = String(ctx.target || "");
+  if (!target) return { action: "ignore" };
+  if (ctx.editableFocused) return { action: "ignore" };
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return { action: "ignore" };
+  if (ev.isComposing || ev.keyCode === 229) return { action: "ignore" };
+  var key = String(ev.key || "");
+  var now = ev.nowMs != null ? Number(ev.nowMs) : Date.now();
+  if (key === "Enter" || key === "Tab") {
+    var term = scWedgeTerminatorCommit(buf, key, now);
+    if (term.commit && term.text) {
+      scWedgeBurstReset(buf);
+      return {
+        action: "commit",
+        target: target,
+        text: term.text,
+        preventDefault: true,
+        stopPropagation: true,
+      };
+    }
+    if (key === "Enter" || !term.slowTab) scWedgeBurstReset(buf);
+    return { action: "noop" };
+  }
+  var hk = scWedgeBurstHandleKey(buf, key, now);
+  if (hk.action === "append") return { action: "buffer" };
+  if (hk.action === "ignore") {
+    if (key === " ") {
+      return { action: "buffer", preventDefault: true, stopPropagation: true };
+    }
+    return { action: "buffer" };
+  }
+  if (hk.action === "reset") {
+    scWedgeBurstReset(buf);
+    return { action: "reset" };
+  }
+  if (key.length === 1) {
+    scWedgeBurstReset(buf);
+    return { action: "reset" };
+  }
+  return { action: "noop" };
+}
+
 var ScScanWedge = {
   VERSION: VERSION,
   SC_WEDGE_BURST_GAP_MS: SC_WEDGE_BURST_GAP_MS,
@@ -582,6 +646,8 @@ var ScScanWedge = {
   batchPickerEvaluateKey: batchPickerEvaluateKey,
   batchPickerHumanPickAfterGap: batchPickerHumanPickAfterGap,
   scCountSheetShouldBlockScan: scCountSheetShouldBlockScan,
+  pkPackWedgeScanReady: pkPackWedgeScanReady,
+  scDocWedgeHandleEvent: scDocWedgeHandleEvent,
   scEnterLockHandleEnter: scEnterLockHandleEnter,
   SC_QTY_BURST_HUMAN_GAP_MS: SC_QTY_BURST_HUMAN_GAP_MS,
   scQtyBurstSessionInitial: scQtyBurstSessionInitial,
