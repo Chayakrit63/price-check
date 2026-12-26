@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261226a";
+export var VERSION = "20261226b";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -8085,6 +8085,182 @@ export function formatSohChip(asOf, skuCount) {
   return "SOH ณ " + (short || "—") + " · " + n + " SKU";
 }
 
+/* ---------- Packing Laptop Scan Focus Stage (in-memory only) ---------- */
+
+export var PACKING_SCAN_STAGE_MAX_HISTORY = 5;
+export var PACKING_SCAN_DUP_WINDOW_MS = 3000;
+
+export function packingScanStageCreate(boxId) {
+  return {
+    boxId: String(boxId || ""),
+    seq: 0,
+    history: [],
+    flashSeq: 0,
+  };
+}
+
+export function packingScanStageFormatGapSec(ms) {
+  var n = Number(ms);
+  if (!isFinite(n) || n < 0) return "";
+  if (n === 0) return "0.0";
+  return Math.max(0.1, Math.round(n / 100) / 10).toFixed(1);
+}
+
+export function packingScanStageRecord(stage, entry, opts) {
+  opts = opts || {};
+  var maxHistory =
+    opts.maxHistory > 0
+      ? Math.floor(opts.maxHistory)
+      : PACKING_SCAN_STAGE_MAX_HISTORY;
+  var dupWindowMs =
+    opts.dupWindowMs != null && Number(opts.dupWindowMs) >= 0
+      ? Number(opts.dupWindowMs)
+      : PACKING_SCAN_DUP_WINDOW_MS;
+  entry = entry || {};
+  var boxId = String(
+    entry.boxId != null ? entry.boxId : (stage && stage.boxId) || ""
+  );
+  var base =
+    stage && String(stage.boxId || "") === boxId
+      ? stage
+      : packingScanStageCreate(boxId);
+  var hist = Array.isArray(base.history) ? base.history.slice() : [];
+  var lastActive = null;
+  for (var i = 0; i < hist.length; i++) {
+    if (hist[i] && !hist[i].undone) {
+      lastActive = hist[i];
+      break;
+    }
+  }
+  var key = String(entry.key || "")
+    .trim()
+    .toUpperCase();
+  var boxSeq = Math.max(1, Math.round(Number(entry.boxSeq) || 1));
+  var scannedAt =
+    entry.scannedAt != null && isFinite(Number(entry.scannedAt))
+      ? Number(entry.scannedAt)
+      : Date.now();
+  var isDup = false;
+  var dupCount = 1;
+  var dupGapMs = null;
+  if (
+    lastActive &&
+    lastActive.key === key &&
+    Number(lastActive.boxSeq) === boxSeq
+  ) {
+    var gap = scannedAt - Number(lastActive.scannedAt || 0);
+    if (gap >= 0 && gap <= dupWindowMs) {
+      isDup = true;
+      dupCount = (Number(lastActive.dupCount) || 1) + 1;
+      dupGapMs = gap;
+    }
+  }
+  var nextSeq = (Number(base.seq) || 0) + 1;
+  var prevQty = Math.max(0, Number(entry.prevQty) || 0);
+  var delta = Math.max(1, Math.round(Number(entry.delta) || 1));
+  var newQty =
+    entry.newQty != null && isFinite(Number(entry.newQty))
+      ? Math.max(0, Number(entry.newQty))
+      : prevQty + delta;
+  var rec = {
+    seq: nextSeq,
+    scannedAt: scannedAt,
+    key: key,
+    sku: String(entry.sku || "").trim(),
+    ean: String(entry.ean || "").trim(),
+    brand: String(entry.brand || "").trim(),
+    desc: String(entry.desc || "").trim(),
+    group: String(entry.group || "").trim(),
+    prevQty: prevQty,
+    delta: delta,
+    newQty: newQty,
+    boxSeq: boxSeq,
+    isDup: isDup,
+    dupCount: dupCount,
+    dupGapMs: dupGapMs,
+    notInMaster: !!entry.notInMaster,
+    undone: false,
+  };
+  hist.unshift(rec);
+  if (hist.length > maxHistory) hist = hist.slice(0, maxHistory);
+  return {
+    stage: {
+      boxId: boxId,
+      seq: nextSeq,
+      history: hist,
+      flashSeq: (Number(base.flashSeq) || 0) + 1,
+    },
+    entry: rec,
+  };
+}
+
+export function packingScanStageMarkUndone(stage, target) {
+  if (!stage || !Array.isArray(stage.history)) return stage || null;
+  target = target || {};
+  var targetSeq = Number(target.seq) || 0;
+  var targetKey = String(target.key || "")
+    .trim()
+    .toUpperCase();
+  var hasBoxSeq = target.boxSeq != null && target.boxSeq !== "";
+  var targetBoxSeq = hasBoxSeq ? Number(target.boxSeq) : null;
+  var marked = false;
+  var hist = stage.history.map(function (h) {
+    if (marked || !h || h.undone) return h;
+    var match = false;
+    if (targetSeq > 0) {
+      match = Number(h.seq) === targetSeq;
+    } else if (targetKey) {
+      match =
+        h.key === targetKey &&
+        (targetBoxSeq == null || Number(h.boxSeq) === targetBoxSeq);
+    }
+    if (match) {
+      marked = true;
+      return Object.assign({}, h, { undone: true });
+    }
+    return h;
+  });
+  if (!marked) return stage;
+  return {
+    boxId: String(stage.boxId || ""),
+    seq: Number(stage.seq) || 0,
+    history: hist,
+    flashSeq: Number(stage.flashSeq) || 0,
+  };
+}
+
+export function packingScanStageActivePair(stage) {
+  var hist = stage && Array.isArray(stage.history) ? stage.history : [];
+  var active = [];
+  for (var i = 0; i < hist.length && active.length < 2; i++) {
+    if (hist[i] && !hist[i].undone) active.push(hist[i]);
+  }
+  return {
+    latest: active[0] || null,
+    previous: active[1] || null,
+  };
+}
+
+export function packingScanStageShiftBoxSeqAfterDelete(stage, deletedSeq) {
+  var del = Math.round(Number(deletedSeq) || 0);
+  if (!stage || !Array.isArray(stage.history) || del < 1) return stage || null;
+  var changed = false;
+  var hist = stage.history.map(function (h) {
+    if (h && Number(h.boxSeq) > del) {
+      changed = true;
+      return Object.assign({}, h, { boxSeq: Number(h.boxSeq) - 1 });
+    }
+    return h;
+  });
+  if (!changed) return stage;
+  return {
+    boxId: String(stage.boxId || ""),
+    seq: Number(stage.seq) || 0,
+    history: hist,
+    flashSeq: Number(stage.flashSeq) || 0,
+  };
+}
+
 if (typeof window !== "undefined") {
   window.CatalogCore = {
     VERSION: VERSION,
@@ -8368,5 +8544,14 @@ if (typeof window !== "undefined") {
     normalizeBarcode: normalizeBarcode,
     barcodeConsensusPush: barcodeConsensusPush,
     barcodeFormatsForMode: barcodeFormatsForMode,
+    PACKING_SCAN_STAGE_MAX_HISTORY: PACKING_SCAN_STAGE_MAX_HISTORY,
+    PACKING_SCAN_DUP_WINDOW_MS: PACKING_SCAN_DUP_WINDOW_MS,
+    packingScanStageCreate: packingScanStageCreate,
+    packingScanStageFormatGapSec: packingScanStageFormatGapSec,
+    packingScanStageRecord: packingScanStageRecord,
+    packingScanStageMarkUndone: packingScanStageMarkUndone,
+    packingScanStageActivePair: packingScanStageActivePair,
+    packingScanStageShiftBoxSeqAfterDelete:
+      packingScanStageShiftBoxSeqAfterDelete,
   };
 }
