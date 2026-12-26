@@ -8,7 +8,7 @@ import {
   packingCounterCheckShortName,
 } from "./catalog-core.mjs";
 
-export var VERSION = "20261225e";
+export var VERSION = "20261226a";
 
 var GRF_COL_HEADERS = [
   "GRF No.",
@@ -36,6 +36,8 @@ var GRF_COL_HEADERS = [
   "DIFF  AC-GIN",
   "REMARK",
 ];
+
+var GRF_HIDDEN_COL_INDICES = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
 
 var PACKING_LIST_HEADERS = [
   "BoxNo",
@@ -537,8 +539,17 @@ export function buildGrfProductGroupSheet(meta, rows) {
   }
 
   var merges = [
-    { s: { r: 5, c: 7 }, e: { r: 5, c: 14 } },
-    { s: { r: 5, c: 15 }, e: { r: 5, c: 22 } },
+    { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } }, // A1:G1 ("GRF Report", stays inside visible cols A:G)
+    { s: { r: 2, c: 0 }, e: { r: 2, c: 1 } }, // A3:B3 ("Doc Date : ")
+    { s: { r: 2, c: 2 }, e: { r: 2, c: 4 } }, // C3:E3 (docDate)
+    { s: { r: 3, c: 0 }, e: { r: 3, c: 1 } }, // A4:B4 ("Pull Back FROM :  ")
+    { s: { r: 3, c: 2 }, e: { r: 3, c: 4 } }, // C4:E4 (pullFrom)
+    { s: { r: 4, c: 0 }, e: { r: 4, c: 1 } }, // A5:B5 ("Pull Back By :  ")
+    { s: { r: 4, c: 2 }, e: { r: 4, c: 4 } }, // C5:E5 (pullBy)
+    { s: { r: 5, c: 0 }, e: { r: 5, c: 1 } }, // A6:B6 ("Remarks  :")
+    { s: { r: 5, c: 2 }, e: { r: 5, c: 4 } }, // C6:E6 (remarks)
+    { s: { r: 5, c: 7 }, e: { r: 5, c: 14 } }, // H6:O6 ("Receipt Gin Advice")
+    { s: { r: 5, c: 15 }, e: { r: 5, c: 22 } }, // P6:W6 ("ACC.")
   ];
 
   return {
@@ -548,6 +559,7 @@ export function buildGrfProductGroupSheet(meta, rows) {
     formulas: formulas,
     textCells: textCells,
     cols: [10, 15, 15, 24, 54, 16, 13, 7, 7, 7, 7, 8, 7, 11, 9, 7, 7, 7, 7, 8, 11, 11, 13, 24],
+    hiddenCols: GRF_HIDDEN_COL_INDICES.slice(),
     sheetKind: "grfProductGroup",
   };
 }
@@ -780,7 +792,12 @@ function rangeStyle(ws, r0, c0, r1, c1, parts) {
 function setRowHeights(ws, lastRow0, headerRow0) {
   var rows = [];
   for (var r = 0; r <= lastRow0; r++) {
-    rows[r] = { hpt: r === headerRow0 ? 22 : 18 };
+    var hpt = 18;
+    if (r === 0) hpt = 24;
+    else if (r >= 2 && r <= 5) hpt = 22;
+    else if (r === 6) hpt = 20;
+    else if (r === headerRow0) hpt = 32;
+    rows[r] = { hpt: hpt };
   }
   ws["!rows"] = rows;
 }
@@ -794,8 +811,17 @@ export function applyGrfProductGroupSheetStyles(ws, sheet) {
   var lastData0 = lastRow0;
 
   if (sheet.cols && sheet.cols.length) {
-    ws["!cols"] = sheet.cols.map(function (w) {
-      return w ? { wch: w } : { wch: 10 };
+    var hiddenSet = {};
+    var hiddenList = Array.isArray(sheet.hiddenCols)
+      ? sheet.hiddenCols
+      : GRF_HIDDEN_COL_INDICES;
+    hiddenList.forEach(function (ci) {
+      hiddenSet[ci] = true;
+    });
+    ws["!cols"] = sheet.cols.map(function (w, ci) {
+      var col = w ? { wch: w } : { wch: 10 };
+      if (hiddenSet[ci]) col.hidden = true;
+      return col;
     });
   }
   setRowHeights(ws, lastRow0, 7);

@@ -2238,23 +2238,23 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261225e"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261225e"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261225e"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261225e"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261225e"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261225e"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261225e"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261225e"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261225e"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261225e"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261225e"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261225e"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261225e"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261225e"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261225e"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261226a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261226a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261226a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261226a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261226a"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261226a"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261226a"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261226a"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261226a"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261226a"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261226a"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261226a"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261226a"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261226a"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261226a"></script>
 <script>
-var APP_VER="20261225e";
+var APP_VER="20261226a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -6971,7 +6971,9 @@ function pkApplyGrfSheet(ws, sheet){
   }
   if(window.GrfExport&&GrfExport.applyGrfSheetStyles) GrfExport.applyGrfSheetStyles(ws, sheet);
   else if(sheet.cols&&sheet.cols.length){
-    ws["!cols"]=sheet.cols.map(function(w){return w?{wch:w}:{wch:10};});
+    var hiddenSet={};
+    (Array.isArray(sheet.hiddenCols)?sheet.hiddenCols:[]).forEach(function(ci){hiddenSet[ci]=true;});
+    ws["!cols"]=sheet.cols.map(function(w,ci){var col=w?{wch:w}:{wch:10}; if(hiddenSet[ci]) col.hidden=true; return col;});
   }
 }
 function pkExportGrfXlsx(opts){

@@ -15,8 +15,8 @@ import { stockCountLineKeyWithBatch } from "../lib/sc-batch.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const HTML = readFileSync(join(ROOT, "index.html"), "utf8");
 
-test("sc-spotlight: CatalogCore VERSION lockstep 20261225e", () => {
-  assert.equal(VERSION, "20261225e");
+test("sc-spotlight: CatalogCore VERSION lockstep 20261226a", () => {
+  assert.equal(VERSION, "20261226a");
 });
 
 test("sc-spotlight: first scan (+1) and first key-in (+N)", () => {

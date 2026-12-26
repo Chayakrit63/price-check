@@ -131,8 +131,8 @@ function fillRgb(cell) {
   return cell && cell.s && cell.s.fill && cell.s.fill.fgColor && cell.s.fill.fgColor.rgb;
 }
 
-test("VERSION lockstep 20261225e", () => {
-  assert.equal(VERSION, "20261225e");
+test("VERSION lockstep 20261226a", () => {
+  assert.equal(VERSION, "20261226a");
 });
 
 test("formatGrfDocDateBangkok DD-MMM-YYYY uppercase", () => {
@@ -219,10 +219,38 @@ test("GRF sheet rows 1-8, merges, and formulas", () => {
   assert.equal(sheet.aoa[8][6], 10);
 
   assert.deepEqual(sheet.merges, [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } },
+    { s: { r: 2, c: 0 }, e: { r: 2, c: 1 } },
+    { s: { r: 2, c: 2 }, e: { r: 2, c: 4 } },
+    { s: { r: 3, c: 0 }, e: { r: 3, c: 1 } },
+    { s: { r: 3, c: 2 }, e: { r: 3, c: 4 } },
+    { s: { r: 4, c: 0 }, e: { r: 4, c: 1 } },
+    { s: { r: 4, c: 2 }, e: { r: 4, c: 4 } },
+    { s: { r: 5, c: 0 }, e: { r: 5, c: 1 } },
+    { s: { r: 5, c: 2 }, e: { r: 5, c: 4 } },
     { s: { r: 5, c: 7 }, e: { r: 5, c: 14 } },
     { s: { r: 5, c: 15 }, e: { r: 5, c: 22 } },
   ]);
-  assert.deepEqual(findOverlappingMergeRefs(["H6:O6", "P6:W6"]), []);
+  assert.deepEqual(
+    findOverlappingMergeRefs([
+      "A1:G1",
+      "A3:B3",
+      "C3:E3",
+      "A4:B4",
+      "C4:E4",
+      "A5:B5",
+      "C5:E5",
+      "A6:B6",
+      "C6:E6",
+      "H6:O6",
+      "P6:W6",
+    ]),
+    []
+  );
+  assert.deepEqual(
+    sheet.hiddenCols,
+    [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+  );
 
   var sumG7 = sheet.formulas.find((f) => f.r === 6 && f.c === 6);
   assert.ok(sumG7);
@@ -283,9 +311,19 @@ test("GRF Product Group sheet xlsx-js-style .s template", () => {
   assert.equal(ws.X9.s.font.color.rgb, "FF0000");
   assert.equal(ws.G9.z, "#,##0");
 
-  assert.equal(ws["!rows"][7].hpt, 22);
+  assert.equal(ws["!rows"][0].hpt, 24);
+  assert.equal(ws["!rows"][3].hpt, 22);
+  assert.equal(ws["!rows"][6].hpt, 20);
+  assert.equal(ws["!rows"][7].hpt, 32);
   assert.equal(ws["!rows"][8].hpt, 18);
   assert.equal(ws["!cols"][4].wch, 54);
+  for (var c = 0; c <= 6; c++) {
+    assert.equal(ws["!cols"][c].hidden, undefined, "col " + c + " (A:G) must stay visible");
+  }
+  for (var hc = 7; hc <= 22; hc++) {
+    assert.equal(ws["!cols"][hc].hidden, true, "col " + hc + " (H:W) must be hidden");
+  }
+  assert.equal(ws["!cols"][23].hidden, undefined, "col 23 (X) must stay visible");
 });
 
 test("Packing list sheet styles peach Qty + summary grand total", () => {
@@ -865,4 +903,83 @@ test("NOT IN MASTER: merges case-insensitive EANs, backfills master SKU/EAN1, an
   var descOnly = grouped.STOCK.find(function (r) { return r.desc === "Desc Only Mystery"; });
   assert.ok(descOnly);
   assert.equal(descOnly.qty, 3);
+});
+
+test("GRF header merges prevent clipping and auto-hide columns H:W only on Product Group sheets", () => {
+  var data = buildGrfExcelData({
+    boxes: [
+      {
+        boxNo: "PK-1",
+        from: "GAYSORN - DR. VRANJES",
+        status: "Closed",
+        items: [
+          { sku: "S1", ean: "8055596189310", desc: "Stock Item", brand: "DR VRANJES", qty: 5, group: "STOCK" },
+          { sku: "T1", ean: "8055596189327", desc: "Tester Item", brand: "DR VRANJES", qty: 3, group: "TESTER" },
+        ],
+      },
+    ],
+    grfNo: "17769",
+    pullBackFrom: "GAYSORN - DR. VRANJES",
+    pullBackBy: "Logistics",
+    docDate: "26-DEC-2026",
+    remarks: "PULL BACK ALL REMAINING STOCK AND TESTER FROM COUNTER",
+  });
+
+  var groupSheets = data.sheets.filter(function (s) {
+    return s.sheetKind === "grfProductGroup";
+  });
+  assert.equal(groupSheets.length, 2);
+
+  groupSheets.forEach(function (sheet) {
+    var mergeRefs = (sheet.merges || []).map(function (m) {
+      return encodeCell(m.s.r, m.s.c) + ":" + encodeCell(m.e.r, m.e.c);
+    });
+    assert.deepEqual(mergeRefs, [
+      "A1:G1",
+      "A3:B3",
+      "C3:E3",
+      "A4:B4",
+      "C4:E4",
+      "A5:B5",
+      "C5:E5",
+      "A6:B6",
+      "C6:E6",
+      "H6:O6",
+      "P6:W6",
+    ]);
+    assert.deepEqual(findOverlappingMergeRefs(mergeRefs), []);
+    assert.equal(sheet.aoa[0][0], "GRF Report");
+    assert.equal(sheet.aoa[3][0], "Pull Back FROM :  ");
+    assert.equal(sheet.aoa[3][2], "GAYSORN - DR. VRANJES");
+    assert.equal(sheet.aoa[4][0], "Pull Back By :  ");
+    assert.equal(sheet.aoa[5][0], "Remarks  :");
+    assert.equal(sheet.aoa[5][2], "PULL BACK ALL REMAINING STOCK AND TESTER FROM COUNTER");
+
+    var ws = buildStyledGrfWorksheet(sheet);
+    for (var c = 0; c <= 6; c++) {
+      assert.equal(ws["!cols"][c].hidden, undefined, sheet.name + " col " + c + " must stay visible");
+    }
+    for (var hc = 7; hc <= 22; hc++) {
+      assert.equal(ws["!cols"][hc].hidden, true, sheet.name + " col " + hc + " (H:W) must be hidden");
+    }
+    assert.equal(ws["!cols"][23].hidden, undefined, sheet.name + " col 23 (X) must stay visible");
+    assert.equal(ws["!rows"][0].hpt, 24);
+    assert.equal(ws["!rows"][2].hpt, 22);
+    assert.equal(ws["!rows"][3].hpt, 22);
+    assert.equal(ws["!rows"][4].hpt, 22);
+    assert.equal(ws["!rows"][5].hpt, 22);
+    assert.equal(ws["!rows"][6].hpt, 20);
+    assert.equal(ws["!rows"][7].hpt, 32);
+  });
+
+  var plSheet = data.sheets.find(function (s) {
+    return s.name === "Packing list";
+  });
+  assert.ok(plSheet);
+  assert.equal(plSheet.hiddenCols, undefined);
+  var wsPl = buildStyledGrfWorksheet(plSheet);
+  assert.ok(
+    (wsPl["!cols"] || []).every(function (col) { return !col || !col.hidden; }),
+    "Packing list must not hide any columns"
+  );
 });
