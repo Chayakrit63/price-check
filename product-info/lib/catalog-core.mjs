@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261226d";
+export var VERSION = "20261226e";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -6720,11 +6720,13 @@ export function buildCounterCheckExcelData(opts) {
  */
 export function packingLineKey(line) {
   if (!line) return "";
-  if (line.k) return String(line.k);
-  var sku = String(line.sku || "")
-    .trim()
-    .toUpperCase();
-  if (sku) return "S:" + sku;
+  if (line.k && String(line.k).trim().toUpperCase() !== "S:-") return String(line.k);
+  if (!packingLineIsNotInMaster(line)) {
+    var sku = String(line.sku || "")
+      .trim()
+      .toUpperCase();
+    if (sku) return "S:" + sku;
+  }
   var raw = norm(line.ean || line.barcode || line.desc || "").toUpperCase();
   return raw ? "N:" + raw : "";
 }
@@ -6751,14 +6753,22 @@ export function packingShouldApplyServerBox(serverBox, localRev) {
 }
 
 /**
- * Skip external get_box/realtime apply while this box's append_pack_ops flush is in-flight.
- * Flush response itself may still apply (source === "flush").
- * @param {{flushing?:boolean, flushingBoxNo?: string, boxNo?: string, source?: string}} opts
+ * Skip external get_box/realtime apply while this box's append_pack_ops flush is in-flight,
+ * unconfirmed sent ops remain queued, a save is running, or a modal/sheet is open.
+ * - source === "save" always applies (e.g. STALE_VERSION inside trySave).
+ * - source === "flush" may apply during saving (when sheet is closed) and with sent ops.
+ * - source === "edit" may apply when opening an existing draft from view/edit.
+ * @param {{flushing?:boolean, flushingBoxNo?: string, boxNo?: string, source?: string, saving?:boolean, sheetOpen?:boolean, hasUnconfirmedSentOps?:boolean}} opts
  */
 export function packingShouldDeferServerBoxApply(opts) {
   opts = opts || {};
+  var src = String(opts.source || "");
+  if (src === "save") return false;
+  if (opts.sheetOpen && src !== "edit") return true;
+  if (opts.saving && src !== "flush") return true;
+  if (opts.hasUnconfirmedSentOps && src !== "flush") return true;
   if (!opts.flushing) return false;
-  if (String(opts.source || "") === "flush") return false;
+  if (src === "flush") return false;
   var a = String(opts.flushingBoxNo || "")
     .trim()
     .toUpperCase();
@@ -7016,7 +7026,7 @@ export function buildPackingDeltaOp( partial ) {
   var flag = String(partial.flag || "").trim();
   var lineKey =
     String(partial.lineKey || "").trim() ||
-    packingLineKey({ sku: sku, ean: ean, desc: desc, k: partial.k });
+    packingLineKey({ sku: sku, ean: ean, desc: desc, flag: flag, k: partial.k });
   if (!lineKey) return null;
   return {
     opId: opId,
@@ -7057,18 +7067,30 @@ export function applyPackingOps(baseLines, ops, opts) {
     var key = packingLineMapKey(l);
     if (!key || key.charAt(0) === "|") return;
     var boxSeq = Math.round(Number(l.boxSeq != null ? l.boxSeq : l.box) || 1) || 1;
-    map[key] = {
-      k: packingLineKey(l),
-      sku: String(l.sku || ""),
-      ean: String(l.ean || l.barcode || ""),
-      desc: String(l.desc || ""),
-      brand: String(l.brand || ""),
-      flag: String(l.flag || ""),
-      boxSeq: boxSeq,
-      qty: qty,
-      lastDeviceId: l.lastDeviceId || "",
-      lastOpAt: l.lastOpAt || "",
-    };
+    var prev = map[key];
+    if (prev) {
+      prev.qty = (Number(prev.qty) || 0) + qty;
+      if (!prev.sku && l.sku) prev.sku = String(l.sku);
+      if (!prev.ean && (l.ean || l.barcode)) prev.ean = String(l.ean || l.barcode);
+      if (!prev.desc && l.desc) prev.desc = String(l.desc);
+      if (!prev.brand && l.brand) prev.brand = String(l.brand);
+      if (!prev.flag && l.flag) prev.flag = String(l.flag);
+      if (!prev.lastDeviceId && l.lastDeviceId) prev.lastDeviceId = l.lastDeviceId;
+      if (!prev.lastOpAt && l.lastOpAt) prev.lastOpAt = l.lastOpAt;
+    } else {
+      map[key] = {
+        k: packingLineKey(l),
+        sku: String(l.sku || ""),
+        ean: String(l.ean || l.barcode || ""),
+        desc: String(l.desc || ""),
+        brand: String(l.brand || ""),
+        flag: String(l.flag || ""),
+        boxSeq: boxSeq,
+        qty: qty,
+        lastDeviceId: l.lastDeviceId || "",
+        lastOpAt: l.lastOpAt || "",
+      };
+    }
   });
 
   var applied = [];
@@ -7091,6 +7113,7 @@ export function applyPackingOps(baseLines, ops, opts) {
         sku: op.sku,
         ean: op.ean,
         desc: op.desc,
+        flag: op.flag,
         k: op.k,
       });
     if (!lineKey) return;
@@ -7279,25 +7302,45 @@ export function packingSaveLinesMatch(localLines, serverLines) {
   return true;
 }
 
-/** Compare saved box header fields that matter for “same save” (from / shipTo). */
+function packingEffectiveBoxCount(box) {
+  var maxSeq = 1;
+  var rawLines = (box && (box.lines || box.items)) || [];
+  for (var i = 0; i < rawLines.length; i++) {
+    var ln = rawLines[i];
+    if (!ln) continue;
+    if (!(Number(ln.qty) > 0)) continue;
+    var seq = Math.round(Number(ln.boxSeq != null ? ln.boxSeq : ln.box) || 1) || 1;
+    if (seq > maxSeq) maxSeq = seq;
+  }
+  return Math.max(1, Math.round(Number(box && box.boxCount) || 1), maxSeq);
+}
+
+/** Compare saved box header fields that matter for “same save” (from / shipTo / refNo / packedBy / note / boxCount). */
 export function packingSaveMetaMatch(localBox, serverBox) {
-  function norm(v) {
+  function normLow(v) {
     return String(v == null ? "" : v)
       .trim()
       .toLowerCase();
   }
+  function normTrim(v) {
+    return String(v == null ? "" : v).trim();
+  }
   if (!localBox || !serverBox) return false;
-  if (norm(localBox.from) !== norm(serverBox.from)) return false;
-  if (norm(localBox.shipTo) !== norm(serverBox.shipTo)) return false;
+  if (normLow(localBox.from) !== normLow(serverBox.from)) return false;
+  if (normLow(localBox.shipTo) !== normLow(serverBox.shipTo)) return false;
+  if (normTrim(localBox.refNo) !== normTrim(serverBox.refNo)) return false;
+  if (normTrim(localBox.packedBy) !== normTrim(serverBox.packedBy)) return false;
+  if (normTrim(localBox.note) !== normTrim(serverBox.note)) return false;
+  if (packingEffectiveBoxCount(localBox) !== packingEffectiveBoxCount(serverBox)) return false;
   return true;
 }
 
 /**
  * After a savebox timeout, decide if a subsequent GET already shows THIS save landed.
- * Never trust status=closed alone (re-edit of a previously closed box keeps Closed until
- * the new save commits). Always require line qty multiset (+ from/shipTo) to match.
- * With rev: srv > expected is allowed only when lines/meta also match (another device
- * could have bumped rev with different content).
+ * Never trust status=open or status=closed alone. Always require a closed status
+ * (closed/edited/saved/done/complete), matching line qty multiset, and matching header/boxCount.
+ * When localBox.reopened is true, also require server rev > local expected rev so header/boxCount-only
+ * edits on an already-closed box are not dropped as false-positive recoveries.
  */
 export function packingSaveAlreadyApplied(localBox, serverBox) {
   if (!localBox || !serverBox) return false;
@@ -7311,29 +7354,37 @@ export function packingSaveAlreadyApplied(localBox, serverBox) {
   var st = String(serverBox.status || "")
     .trim()
     .toLowerCase();
-  if (st === "cancelled" || st === "deleted") return false;
+  if (
+    st !== "closed" &&
+    st !== "edited" &&
+    st !== "saved" &&
+    st !== "done" &&
+    st !== "complete"
+  ) {
+    return false;
+  }
 
   var localLines = localBox.lines || localBox.items || [];
   var serverLines = serverBox.lines || serverBox.items || [];
   if (!packingSaveLinesMatch(localLines, serverLines)) return false;
   if (!packingSaveMetaMatch(localBox, serverBox)) return false;
 
-  if (st === "closed" || st === "saved" || st === "done" || st === "complete") return true;
-
-  var expected = localBox.rev;
-  var srv = serverBox.rev;
-  if (
-    expected != null &&
-    expected !== "" &&
-    srv != null &&
-    srv !== "" &&
-    isFinite(Number(expected)) &&
-    isFinite(Number(srv)) &&
-    Number(srv) > Number(expected)
-  ) {
-    return true;
+  if (localBox.reopened) {
+    var expected = localBox.rev;
+    var srv = serverBox.rev;
+    if (
+      expected == null ||
+      expected === "" ||
+      srv == null ||
+      srv === "" ||
+      !isFinite(Number(expected)) ||
+      !isFinite(Number(srv)) ||
+      !(Number(srv) > Number(expected))
+    ) {
+      return false;
+    }
   }
-  return false;
+  return true;
 }
 
 /** Worst-case wall clock for savebox attempts: attempts × timeout + backoff between them. */
@@ -7831,6 +7882,7 @@ export function packingBoxIsOpenStatus(status) {
   if (!st) return true;
   if (
     st === "closed" ||
+    st === "edited" ||
     st === "saved" ||
     st === "done" ||
     st === "complete" ||

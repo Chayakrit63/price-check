@@ -274,7 +274,7 @@ const SAMPLE_ROWS = [
 ];
 
 test("itemTypeBucket classifier", () => {
-  assert.equal(VERSION, "20261226d");
+  assert.equal(VERSION, "20261226e");
   assert.equal(itemTypeBucket("EXT0029", "", "STOCK", ""), "STOCK");
   assert.equal(itemTypeBucket("T-EXT0029", "TESTER 100ML", "TESTER", ""), "TESTER");
   assert.equal(itemTypeBucket("1800103", "GIFT BAG POSM", "OTH", ""), "OTH"); // master OTH wins
@@ -2785,7 +2785,7 @@ test("parseItemSize + detectCounterCheckSwaps (sample barcode pair)", () => {
 });
 
 test("counter-check chip stats: packed/remaining + overlapping issue views", () => {
-  assert.equal(VERSION, "20261226d");
+  assert.equal(VERSION, "20261226e");
   assert.ok(COUNTER_CHECK_ISSUE_DEFS.some((d) => d.key === "nearDone"));
   assert.equal(normalizeCounterCheckIssueCat("ยังไม่เริ่ม"), "notStarted");
   assert.equal(normalizeCounterCheckIssueCat("ใกล้ครบ"), "nearDone");
@@ -3160,7 +3160,7 @@ test("packing save retry/idempotency: transient errors, backoff, saveId, recover
     ),
     false
   );
-  // Rev bumped + matching lines → applied
+  // H5: Open box must NEVER recover as save-applied even when rev bumped and lines match
   assert.equal(
     packingSaveAlreadyApplied(
       {
@@ -3173,6 +3173,28 @@ test("packing save retry/idempotency: transient errors, backoff, saveId, recover
       {
         boxNo: "PK-1",
         status: "Open",
+        rev: 5,
+        from: "POS 3044",
+        shipTo: "WH",
+        lines: lines7,
+      }
+    ),
+    false
+  );
+  // Edited + rev bumped + matching lines/meta → applied
+  assert.equal(
+    packingSaveAlreadyApplied(
+      {
+        boxNo: "PK-1",
+        rev: 2,
+        reopened: true,
+        from: "POS 3044",
+        shipTo: "WH",
+        lines: lines7,
+      },
+      {
+        boxNo: "PK-1",
+        status: "Edited",
         rev: 5,
         from: "POS 3044",
         shipTo: "WH",
@@ -3251,6 +3273,7 @@ test("packing poll/presence throttle helpers", () => {
   assert.equal(packingBoxIsOpenStatus("Draft"), true);
   assert.equal(packingBoxIsOpenStatus(""), true);
   assert.equal(packingBoxIsOpenStatus("Closed"), false);
+  assert.equal(packingBoxIsOpenStatus("Edited"), false);
   assert.equal(packingBoxIsOpenStatus("Cancelled"), false);
 
   var base = {
@@ -3630,7 +3653,7 @@ test("stripBrandFromPackDesc + clipPackQrDesc", () => {
 });
 
 test("buildPackQrText: tiny keeps desc; 63 lines → SKU-only; 400 → +N more", () => {
-  assert.equal(VERSION, "20261226d");
+  assert.equal(VERSION, "20261226e");
   var meta = {
     boxNo: "PK-261127-001",
     boxSeq: 1,
