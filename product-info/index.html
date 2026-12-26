@@ -1700,6 +1700,293 @@ html[data-theme="dark"] .chip.st-edited{background:var(--status-edited-bg);color
 html[data-theme="dark"] .bx.st-open{border-left-color:var(--stripe-open)!important}
 html[data-theme="dark"] .bx.st-closed{border-left-color:var(--stripe-closed)!important}
 html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important}
+
+/* ===== Packing Laptop 2-Column Scan Focus Stage (>=900px only; mobile untouched) ===== */
+.pk-cam-tog-btn{display:none}
+.pk-scan-stage{display:none}
+@keyframes pkHeroFlashOk{
+  0%{box-shadow:0 0 0 5px rgba(139,15,20,.28),0 14px 32px rgba(139,15,20,.18)}
+  100%{box-shadow:0 8px 24px rgba(42,26,23,.08)}
+}
+@keyframes pkHeroFlashDup{
+  0%{box-shadow:0 0 0 6px rgba(217,138,26,.42),0 14px 32px rgba(217,138,26,.22)}
+  100%{box-shadow:0 8px 24px rgba(217,138,26,.28)}
+}
+@keyframes pkLiveDotPulse{
+  0%,100%{opacity:1;transform:scale(1)}
+  50%{opacity:.55;transform:scale(.85)}
+}
+@media (min-width:900px){
+  body.mode-pack.pk-box-open .pk-cam-tog-btn{
+    display:inline-flex;align-items:center;gap:5px;
+    border:1px solid #d4bfa8;background:var(--bg);color:var(--chip-text);
+    font-weight:500;
+  }
+  body.mode-pack.pk-box-open .pk-cam-tog-btn:hover{border-color:var(--primary);color:var(--primary)}
+  body.mode-pack.pk-box-open.pk-cam-open .pk-cam-tog-btn{background:var(--primary);border-color:var(--primary);color:#fff}
+  body.mode-pack.pk-box-open:not(.pk-cam-open) #cam,
+  body.mode-pack.pk-box-open:not(.pk-cam-open) #under-cam{display:none!important}
+  body.mode-pack.pk-box-open #pk-soh-last{display:none!important}
+  body.mode-pack.pk-box-open #inwrap{margin:8px 18px 0}
+  body.mode-pack.pk-box-open #pk-scan-stage{
+    display:grid;
+    grid-template-columns:minmax(0,1.75fr) minmax(300px,1fr);
+    gap:12px;
+    align-items:stretch;
+    margin:12px 18px 8px;
+  }
+  body.mode-pack.pk-box-open #pk-scan-stage *{box-sizing:border-box;font-variant-numeric:lining-nums tabular-nums}
+  .pk-hero{
+    position:relative;overflow:hidden;
+    background:linear-gradient(135deg,#fff6ea,#fdeee4);
+    border:2px solid var(--primary);
+    border-radius:18px;
+    padding:14px 18px 12px 24px;
+    display:flex;flex-direction:column;justify-content:space-between;gap:10px;
+    box-shadow:0 8px 24px rgba(42,26,23,.08);
+    min-width:0;
+    transition:border-color .18s,background .18s;
+  }
+  .pk-hero::before{content:"";position:absolute;left:0;top:0;bottom:0;width:8px;background:var(--primary)}
+  .pk-hero.is-dup{
+    border-color:#e6a227;
+    background:linear-gradient(135deg,#fff4d8,#fffdf9);
+    box-shadow:0 8px 24px rgba(217,138,26,.28);
+  }
+  .pk-hero.is-dup::before{background:#e6a227}
+  .pk-hero.is-nim{
+    border-color:#fdba74;
+    background:linear-gradient(135deg,#ffedd5,#fffdf9);
+  }
+  .pk-hero.is-nim::before{background:#ea580c}
+  .pk-hero.is-empty{
+    border-style:dashed;border-color:#d4bfa8;
+    background:var(--surface);box-shadow:none;
+    justify-content:center;align-items:center;text-align:center;
+    min-height:190px;
+  }
+  .pk-hero.is-empty::before{background:#d4bfa8;width:5px}
+  .pk-hero.flash-ok{animation:pkHeroFlashOk .6s ease-out}
+  .pk-hero.flash-dup{animation:pkHeroFlashDup .7s ease-out}
+  .pk-hero-empty-icon{
+    width:46px;height:46px;border-radius:14px;background:var(--soft);
+    color:var(--primary);display:flex;align-items:center;justify-content:center;
+    font-size:20px;margin:0 auto 8px;
+  }
+  .pk-hero-empty-t{font-size:19px;font-weight:600;color:var(--text)}
+  .pk-hero-empty-s{font-size:13px;color:var(--muted);margin-top:4px;max-width:460px;line-height:1.45}
+  .pk-hero-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center}
+  .pk-hero-main{min-width:0;display:flex;flex-direction:column;gap:5px}
+  .pk-hero-meta{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+  .pk-pill-live{
+    display:inline-flex;align-items:center;gap:6px;
+    background:var(--primary);color:#fff;
+    font-size:12px;font-weight:600;padding:3px 11px;border-radius:999px;white-space:nowrap;
+  }
+  .pk-hero.is-dup .pk-pill-live{background:#b45309}
+  .pk-live-dot{width:8px;height:8px;border-radius:50%;background:#ffd27a;box-shadow:0 0 0 3px rgba(255,210,122,.35);animation:pkLiveDotPulse 1.6s infinite}
+  .pk-meta-time{font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace;font-size:12.5px;color:var(--muted);white-space:nowrap}
+  .pk-pill-box{
+    display:inline-flex;align-items:center;gap:4px;
+    padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;
+    background:var(--surface);border:1px solid var(--border);color:var(--chip-text);white-space:nowrap;
+  }
+  .pk-pill-dup{
+    display:inline-flex;align-items:center;gap:5px;
+    padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;
+    background:#d97706;color:#fff;white-space:nowrap;
+  }
+  .pk-hero-codes{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:1px}
+  .pk-sku-mono{font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace;font-size:14px;font-weight:700;color:var(--primary);letter-spacing:.02em}
+  .pk-ean-mono{font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace;font-size:12.5px;color:var(--muted)}
+  .pk-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:var(--soft);color:var(--chip-text);white-space:nowrap}
+  .pk-tag.nim{background:#ffedd5;color:#7c2d12;border:1px solid #fdba74}
+  .pk-hero-desc{
+    font-size:clamp(22px,2.1vw,27px);font-weight:700;line-height:1.18;
+    color:var(--text);margin:2px 0;word-break:break-word;
+  }
+  .pk-hero.is-nim .pk-hero-desc{color:#7c2d12}
+  .pk-hero-right{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:none}
+  .pk-hero-trail{
+    display:flex;align-items:center;gap:10px;
+    background:var(--surface);border:1.5px solid var(--border);
+    border-radius:14px;padding:8px 14px;
+  }
+  .pk-hero.is-dup .pk-hero-trail{border-color:#e6a227}
+  .pk-t-col{display:flex;flex-direction:column;align-items:center;gap:1px}
+  .pk-t-lbl{font-size:11px;color:var(--muted);white-space:nowrap}
+  .pk-t-prev{font-size:28px;font-weight:700;line-height:1.05;color:var(--muted)}
+  .pk-t-delta{font-size:28px;font-weight:700;line-height:1.05;color:#0f7a33}
+  .pk-hero.is-dup .pk-t-delta{color:#9a5b00}
+  .pk-t-arrow{font-size:22px;color:#d4bfa8;font-weight:600;line-height:1;padding:0 1px}
+  .pk-t-new{font-size:48px;font-weight:800;line-height:1;color:var(--primary)}
+  .pk-hero.is-dup .pk-t-new{color:#b45309}
+  .pk-hero-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}
+  .pk-hero-foot-l{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+  .pk-hero-soh{
+    display:inline-flex;align-items:center;gap:5px;
+    padding:4px 11px;border-radius:999px;font-size:12.5px;font-weight:600;
+    background:var(--surface);border:1px solid var(--border);color:var(--text);white-space:nowrap;
+  }
+  .pk-hero-soh.done{background:#e5f5ec;border-color:#b6dfc2;color:#0f7a33}
+  .pk-hero-soh.over{background:#fde8e8;border-color:#f0b8b8;color:#a3161c}
+  .pk-hero-soh.miss{background:#fff4d8;border-color:#e6a227;color:#9a5b00}
+  .pk-hero-soh.ok{background:var(--soft);border-color:var(--border);color:var(--chip-text)}
+  .pk-hero-live-chip{
+    display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:3px 10px;
+    font-size:12px;font-weight:600;background:#fff4d8;border:1px solid #e6a227;color:#9a5b00;white-space:nowrap;
+  }
+  .pk-hero-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
+  .pk-btn-undo{
+    border:1.5px solid #d4bfa8;background:var(--surface);color:var(--primary);
+    border-radius:10px;padding:6px 12px;font:600 12.5px Prompt,sans-serif;cursor:pointer;
+    display:inline-flex;align-items:center;gap:5px;white-space:nowrap;min-height:36px;
+  }
+  .pk-btn-undo:hover{background:var(--primary);color:#fff;border-color:var(--primary)}
+  .pk-hero.is-dup .pk-btn-undo{background:#b45309;color:#fff;border-color:#b45309}
+  .pk-hero.is-dup .pk-btn-undo:hover{background:#92400e;border-color:#92400e}
+  .pk-btn-adj{
+    border:1px solid var(--border);background:var(--surface);color:var(--text);
+    border-radius:10px;padding:6px 11px;font:600 12.5px Prompt,sans-serif;cursor:pointer;min-width:44px;min-height:36px;
+  }
+  .pk-btn-adj:hover:not(:disabled){border-color:var(--primary);color:var(--primary)}
+  .pk-btn-adj:disabled{opacity:.45;cursor:default}
+  .pk-prev-strip{
+    border:0;border-top:1px dashed #d4bfa8;background:transparent;width:100%;text-align:left;
+    padding:8px 0 0;margin-top:2px;font:400 12.5px Prompt,sans-serif;color:var(--muted);
+    display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;
+  }
+  .pk-prev-strip.clickable{cursor:pointer}
+  .pk-prev-strip.clickable:hover .pk-prev-name{color:var(--primary);text-decoration:underline}
+  .pk-prev-strip-l{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+  .pk-prev-tag{
+    flex:none;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;
+    background:var(--surface);border:1px solid var(--border);color:var(--muted);white-space:nowrap;
+  }
+  .pk-prev-name{font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .pk-prev-sku{font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace;font-size:11.5px;color:var(--muted);white-space:nowrap;flex:none}
+  .pk-prev-qty{font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace;font-weight:700;color:var(--text);white-space:nowrap;flex:none}
+  .pk-rail{
+    background:var(--surface);border:1px solid var(--border);border-radius:18px;
+    padding:11px 12px;display:flex;flex-direction:column;gap:6px;min-width:0;
+  }
+  .pk-rail-hd{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding-bottom:6px;border-bottom:1px solid var(--soft);
+  }
+  .pk-rail-title{font-size:13px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:6px}
+  .pk-rail-count{font-size:11px;font-weight:600;color:var(--muted);background:var(--soft);padding:1px 8px;border-radius:999px;white-space:nowrap}
+  .pk-rail-list{display:flex;flex-direction:column;gap:5px;flex:1}
+  .pk-rail-empty{
+    flex:1;display:flex;align-items:center;justify-content:center;text-align:center;
+    font-size:12.5px;color:var(--muted);padding:16px 8px;line-height:1.45;
+  }
+  .pk-rail-row{
+    display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:7px;align-items:center;
+    width:100%;text-align:left;
+    border:1px solid var(--border);border-radius:11px;
+    background:var(--bg);color:var(--text);
+    padding:6px 9px;cursor:pointer;font:inherit;
+    transition:border-color .12s,background .12s;
+  }
+  .pk-rail-row:hover{border-color:var(--primary);background:rgba(139,15,20,.06)}
+  .pk-rail-row.is-latest{
+    border-color:var(--primary);background:#fff6ea;
+    box-shadow:inset 3px 0 0 var(--primary);
+  }
+  .pk-rail-row.is-dup{
+    border-color:#e6a227;background:#fff4d8;
+    box-shadow:inset 3px 0 0 #e6a227;
+  }
+  .pk-rail-row.is-undone{opacity:.55;text-decoration:line-through}
+  .pk-r-dot{width:8px;height:8px;border-radius:50%;background:#d4bfa8;justify-self:center}
+  .pk-rail-row.is-latest .pk-r-dot{background:var(--primary);box-shadow:0 0 0 3px rgba(139,15,20,.14)}
+  .pk-rail-row.is-dup .pk-r-dot{background:#d97706}
+  .pk-r-mid{min-width:0;display:flex;flex-direction:column;gap:1px}
+  .pk-r-top{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);min-width:0}
+  .pk-r-seq{font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace;font-weight:700;color:var(--text);flex:none}
+  .pk-r-time{font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace;flex:none}
+  .pk-r-dup-tag{
+    font-size:10px;font-weight:700;color:#fff;background:#d97706;
+    padding:0 5px;border-radius:999px;flex:none;line-height:1.45;white-space:nowrap;
+  }
+  .pk-r-undone-tag{
+    font-size:10px;font-weight:600;color:var(--muted);background:var(--soft);
+    padding:0 5px;border-radius:999px;flex:none;line-height:1.45;white-space:nowrap;
+  }
+  .pk-r-name{font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pk-r-right{display:flex;flex-direction:column;align-items:flex-end;gap:1px;flex:none}
+  .pk-r-qty{font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace;font-size:12px;font-weight:700;color:#0f7a33;white-space:nowrap}
+  .pk-rail-row.is-dup .pk-r-qty{color:#9a5b00}
+  .pk-r-box{font-size:10px;color:var(--muted);white-space:nowrap}
+}
+@media (min-width:900px) and (max-width:1080px){
+  body.mode-pack.pk-box-open #pk-scan-stage{grid-template-columns:minmax(0,1.55fr) minmax(270px,1fr)}
+  .pk-hero-trail{padding:7px 10px;gap:8px}
+  .pk-t-prev,.pk-t-delta{font-size:24px}
+  .pk-t-new{font-size:42px}
+}
+@media (prefers-reduced-motion: reduce){
+  .pk-hero.flash-ok,.pk-hero.flash-dup,.pk-live-dot{animation:none!important}
+}
+html[data-theme="dark"] .pk-cam-tog-btn{background:#2a2320;border-color:#6a574c;color:#f0a8a8}
+html[data-theme="dark"] .pk-cam-tog-btn:hover{border-color:#f0a8a8;color:#f3ebe4}
+html[data-theme="dark"] body.mode-pack.pk-box-open.pk-cam-open .pk-cam-tog-btn{background:#a3161c;border-color:#a3161c;color:#fff}
+html[data-theme="dark"] .pk-hero{
+  background:linear-gradient(135deg,#2d221c,#241c18);
+  border-color:#a3161c;
+  box-shadow:0 8px 24px rgba(0,0,0,.35);
+}
+html[data-theme="dark"] .pk-hero.is-dup{
+  border-color:#f59e0b;
+  background:linear-gradient(135deg,rgba(245,158,11,.2),#2a2320);
+  box-shadow:0 8px 24px rgba(245,158,11,.22);
+}
+html[data-theme="dark"] .pk-hero.is-dup::before{background:#f59e0b}
+html[data-theme="dark"] .pk-hero.is-nim{
+  border-color:rgba(253,186,116,.55);
+  background:linear-gradient(135deg,rgba(251,146,60,.2),#2a2320);
+}
+html[data-theme="dark"] .pk-hero.is-nim .pk-hero-desc{color:#fdba74}
+html[data-theme="dark"] .pk-hero.is-empty{background:#2a2320;border-color:#6a574c;box-shadow:none}
+html[data-theme="dark"] .pk-hero.is-empty::before{background:#6a574c}
+html[data-theme="dark"] .pk-hero-empty-icon{background:#3d342f;color:#f0a8a8}
+html[data-theme="dark"] .pk-sku-mono{color:#f4b4b4}
+html[data-theme="dark"] .pk-pill-box{background:#2a2320;border-color:#5a4c44;color:#f0a8a8}
+html[data-theme="dark"] .pk-tag{background:#3d342f;color:#f0a8a8}
+html[data-theme="dark"] .pk-tag.nim{background:rgba(251,146,60,.22);color:#fdba74;border-color:rgba(253,186,116,.45)}
+html[data-theme="dark"] .pk-hero-trail{background:#221c19;border-color:#5a4c44}
+html[data-theme="dark"] .pk-hero.is-dup .pk-hero-trail{border-color:#f59e0b}
+html[data-theme="dark"] .pk-t-arrow{color:#8a776a}
+html[data-theme="dark"] .pk-t-delta{color:#6ee7a8}
+html[data-theme="dark"] .pk-hero.is-dup .pk-t-delta{color:#fbbf24}
+html[data-theme="dark"] .pk-t-new{color:#f4b4b4}
+html[data-theme="dark"] .pk-hero.is-dup .pk-t-new{color:#fbbf24}
+html[data-theme="dark"] .pk-hero-soh{background:#221c19;border-color:#5a4c44;color:#f3ebe4}
+html[data-theme="dark"] .pk-hero-soh.done{background:rgba(63,185,120,.2);border-color:rgba(110,231,168,.4);color:#6ee7a8}
+html[data-theme="dark"] .pk-hero-soh.over{background:rgba(239,68,68,.22);border-color:rgba(252,165,165,.45);color:#fca5a5}
+html[data-theme="dark"] .pk-hero-soh.miss{background:rgba(245,158,11,.2);border-color:#f59e0b;color:#fbbf24}
+html[data-theme="dark"] .pk-hero-live-chip{background:rgba(245,158,11,.2);border-color:#f59e0b;color:#fbbf24}
+html[data-theme="dark"] .pk-btn-undo{background:#221c19;border-color:#6a574c;color:#f4b4b4}
+html[data-theme="dark"] .pk-btn-undo:hover{background:#a3161c;border-color:#a3161c;color:#fff}
+html[data-theme="dark"] .pk-hero.is-dup .pk-btn-undo{background:#d97706;border-color:#d97706;color:#fff}
+html[data-theme="dark"] .pk-btn-adj{background:#221c19;border-color:#5a4c44;color:#f3ebe4}
+html[data-theme="dark"] .pk-btn-adj:hover:not(:disabled){border-color:#f0a8a8;color:#f0a8a8}
+html[data-theme="dark"] .pk-prev-strip{border-top-color:#5a4c44;color:#cbb9a8}
+html[data-theme="dark"] .pk-prev-strip.clickable:hover .pk-prev-name{color:#f4b4b4}
+html[data-theme="dark"] .pk-prev-tag{background:#221c19;border-color:#5a4c44;color:#cbb9a8}
+html[data-theme="dark"] .pk-prev-name,html[data-theme="dark"] .pk-prev-qty{color:#f3ebe4}
+html[data-theme="dark"] .pk-rail{background:#2a2320;border-color:#4a3f38}
+html[data-theme="dark"] .pk-rail-hd{border-bottom-color:#3d342f}
+html[data-theme="dark"] .pk-rail-count{background:#3d342f;color:#cbb9a8}
+html[data-theme="dark"] .pk-rail-row{background:#221c19;border-color:#4a3f38;color:#f3ebe4}
+html[data-theme="dark"] .pk-rail-row:hover{border-color:#f0a8a8;background:rgba(240,168,168,.1)}
+html[data-theme="dark"] .pk-rail-row.is-latest{border-color:#f0a8a8;background:#32241f;box-shadow:inset 3px 0 0 #f0a8a8}
+html[data-theme="dark"] .pk-rail-row.is-dup{border-color:#f59e0b;background:rgba(245,158,11,.18);box-shadow:inset 3px 0 0 #f59e0b}
+html[data-theme="dark"] .pk-rail-row.is-latest .pk-r-dot{background:#f0a8a8;box-shadow:0 0 0 3px rgba(240,168,168,.2)}
+html[data-theme="dark"] .pk-r-undone-tag{background:#3d342f;color:#cbb9a8}
+html[data-theme="dark"] .pk-r-qty{color:#6ee7a8}
+html[data-theme="dark"] .pk-rail-row.is-dup .pk-r-qty{color:#fbbf24}
 </style>
 </head>
 <body>
@@ -1716,6 +2003,7 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
   <button type="button" class="pk-back" id="h-back" aria-label="Back to packing list">← กลับหน้าหลัก · Back</button>
   <div class="row1">
     <div class="pk-no" id="h-no"></div>
+    <button type="button" class="pk-ib pk-cam-tog-btn" id="h-cam-tog" aria-pressed="false" aria-label="Toggle camera on laptop">📷 เปิดกล้อง</button>
     <button type="button" class="pk-ib" id="h-edit" aria-label="Edit box info">✎ แก้ไข</button>
     <button type="button" class="pk-ib" id="h-list" aria-label="All boxes">☰ กล่อง</button>
   </div>
@@ -1760,6 +2048,7 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
   </div>
   <input id="file" type="file" accept="image/*" capture="environment" tabindex="-1" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
   <div id="file-reader" aria-hidden="true"></div>
+  <section id="pk-scan-stage" class="pk-scan-stage" aria-label="Scan Focus Stage" aria-live="polite"></section>
 <div id="pk-box-banner" class="pk-box-banner" aria-live="polite"></div>
 <div id="pk-peer" class="pk-peer" aria-live="polite"></div>
 <div id="search-type-wrap" class="pk-type-filt hidden">
@@ -2238,23 +2527,23 @@ html[data-theme="dark"] .bx.draft{border-left-color:var(--stripe-open)!important
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261226a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261226a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261226a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261226a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261226a"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261226a"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261226a"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261226a"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261226a"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261226a"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261226a"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261226a"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261226a"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261226a"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261226a"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261226b"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261226b"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261226b"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261226b"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261226b"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261226b"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261226b"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261226b"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261226b"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261226b"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261226b"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261226b"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261226b"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261226b"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261226b"></script>
 <script>
-var APP_VER="20261226a";
+var APP_VER="20261226b";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -3046,7 +3335,7 @@ function setCamUserOn(on){
   try{localStorage.setItem(CAMONKEY,camUserOn?"1":"0");}catch(e){}
   syncCamToggle();
   if(camUserOn){
-    if(!$("scan").classList.contains("hidden")&&!pkSheetOpen) startCam();
+    if(!$("scan").classList.contains("hidden")&&!pkSheetOpen&&!pkLaptopCamHidden()) startCam();
   }else{
     stopCam().then(function(){showCamOffUi();});
   }
@@ -4047,7 +4336,7 @@ function onCat(data){
   }
   if(onCat.started) return;
   onCat.started=true;
-  if(MODE==="info"||PKVIEW==="box"||(MODE==="count"&&SC.view==="work"&&SC.work==="count")){ if(camUserOn) startCam(); else showCamOffUi(); }
+  if(MODE==="info"||(PKVIEW==="box"&&!pkLaptopCamHidden())||(MODE==="count"&&SC.view==="work"&&SC.work==="count")){ if(camUserOn) startCam(); else showCamOffUi(); }
 }
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
 function onCatFail(err){
@@ -4229,7 +4518,7 @@ setInterval(function(){if(catLoaded) reloadCatalog();},10*60*1000);
 document.addEventListener("visibilitychange",function(){
   if(document.visibilityState!=="visible") return;
   if(lastLoadedAt&&Date.now()-lastLoadedAt>5*60*1000) reloadCatalog();
-  if(camUserOn&&!$("scan").classList.contains("hidden")&&camOk&&!scanning&&!starting&&!decoding&&!pkSheetOpen&&$("out").classList.contains("hidden")) resumeCam();
+  if(camUserOn&&!$("scan").classList.contains("hidden")&&camOk&&!scanning&&!starting&&!decoding&&!pkSheetOpen&&$("out").classList.contains("hidden")&&!pkLaptopCamHidden()) resumeCam();
 });
 setTimeout(function(){ if(window.CamScan&&CamScan.warmUp) CamScan.warmUp(); }, 0);
 /* ===================== Packing ===================== */
@@ -4243,6 +4532,78 @@ var pkCountersFromSupabase=false;
 var pkCountersLoadInflight=null;
 var PK_BIG_QTY=(window.CatalogCore&&CatalogCore.PK_BIG_QTY)||20;
 var pkUndo=null, pkLastAddSku="", pkLastAddAt=0, pkSaveFail=false;
+/* Laptop Packing Scan Focus Stage state (in-memory only — never persisted or synced). */
+var pkLaptopCamOpen=false;
+var PK_SCAN_STAGE=null;
+var pkScanStageFlashedSeq=0;
+function pkIsLaptopViewport(){
+  try{ return !!(window.matchMedia&&window.matchMedia("(min-width:900px)").matches); }
+  catch(e){ return false; }
+}
+function pkLaptopCamHidden(){
+  return MODE==="pack"&&PKVIEW==="box"&&pkIsLaptopViewport()&&!pkLaptopCamOpen;
+}
+function pkSyncLaptopCamBtn(){
+  var btn=$("h-cam-tog"); if(!btn) return;
+  btn.textContent=pkLaptopCamOpen?"📷 ซ่อนกล้อง":"📷 เปิดกล้อง";
+  btn.setAttribute("aria-pressed",pkLaptopCamOpen?"true":"false");
+  btn.classList.toggle("is-open",!!pkLaptopCamOpen);
+}
+function pkSyncLaptopBodyClasses(){
+  var boxOpen=MODE==="pack"&&PKVIEW==="box";
+  document.body.classList.toggle("pk-box-open",boxOpen);
+  document.body.classList.toggle("pk-cam-open",boxOpen&&pkLaptopCamOpen);
+  pkSyncLaptopCamBtn();
+}
+function pkToggleLaptopCam(openOpt){
+  pkLaptopCamOpen=openOpt==null?!pkLaptopCamOpen:!!openOpt;
+  pkSyncLaptopBodyClasses();
+  if(pkLaptopCamOpen){
+    if(!camUserOn) setCamUserOn(true);
+    else camWanted();
+  }else{
+    try{ stopCam(); }catch(e){}
+  }
+}
+function pkEnsureScanStage(b){
+  if(!b) return null;
+  var id=String(b.id||"");
+  if(!PK_SCAN_STAGE||PK_SCAN_STAGE.boxId!==id){
+    PK_SCAN_STAGE=window.CatalogCore&&CatalogCore.packingScanStageCreate
+      ?CatalogCore.packingScanStageCreate(id)
+      :{boxId:id, seq:0, history:[], flashSeq:0};
+    pkScanStageFlashedSeq=0;
+  }
+  return PK_SCAN_STAGE;
+}
+function pkResetScanStage(){
+  PK_SCAN_STAGE=null;
+  pkScanStageFlashedSeq=0;
+  var el=$("pk-scan-stage"); if(el) el.innerHTML="";
+}
+function pkRecordScanStage(b, entry){
+  if(!b) return null;
+  var st=pkEnsureScanStage(b);
+  if(window.CatalogCore&&CatalogCore.packingScanStageRecord){
+    var res=CatalogCore.packingScanStageRecord(st, Object.assign({boxId:b.id}, entry));
+    PK_SCAN_STAGE=res.stage;
+    return res;
+  }
+  var nextSeq=(Number(st.seq)||0)+1;
+  var rec=Object.assign({
+    seq:nextSeq, scannedAt:Date.now(), isDup:false, dupCount:1, dupGapMs:null, undone:false
+  }, entry||{});
+  var hist=(st.history||[]).slice();
+  hist.unshift(rec);
+  if(hist.length>5) hist=hist.slice(0,5);
+  PK_SCAN_STAGE={boxId:String(b.id||""), seq:nextSeq, history:hist, flashSeq:(Number(st.flashSeq)||0)+1};
+  return {stage:PK_SCAN_STAGE, entry:rec};
+}
+function pkFormatStageTime(ms){
+  var d=new Date(Number(ms)||Date.now());
+  function p(n){ return n<10?"0"+n:String(n); }
+  return p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());
+}
 var SHIP_PRESETS=["Pullback to Warehouse","Pullback to Office"];
 /** Offline fallback: pinned Packing From names (used when Supabase columns missing). */
 var PK_PINNED_FROM=[
@@ -4379,11 +4740,21 @@ function pkOfferRestoreDraft(b){
   pkPersist();
   toast("กู้คืนร่างแล้ว · Draft restored","ok");
 }
-function pkHideSnackbar(){
+function pkHideSnackbarUi(){
   var el=$("pk-snack"); if(!el) return;
   el.classList.remove("show","dup");
   clearTimeout(pkHideSnackbar.t);
+}
+function pkHideSnackbar(){
+  pkHideSnackbarUi();
   pkUndo=null;
+}
+function pkClearUndoIfMatching(boxId, lineKey, boxSeq){
+  if(!pkUndo) return;
+  if(pkUndo.boxId!==boxId) return;
+  if(pkUndo.lineKey!==lineKey) return;
+  if(boxSeq!=null&&(pkUndo.boxSeq||1)!==Number(boxSeq)) return;
+  pkHideSnackbar();
 }
 function pkShowSnackbar(msg, opts){
   opts=opts||{};
@@ -4393,7 +4764,7 @@ function pkShowSnackbar(msg, opts){
   el.classList.toggle("dup",!!opts.dup);
   el.classList.add("show");
   clearTimeout(pkHideSnackbar.t);
-  pkHideSnackbar.t=setTimeout(pkHideSnackbar,5000);
+  pkHideSnackbar.t=setTimeout(pkHideSnackbarUi,5000);
 }
 function pkShortDesc(s){
   s=String(s||"").trim();
@@ -4427,11 +4798,16 @@ function pkUndoLastAdd(){
     line.touched=u.prevTouched||0;
   }
   if(u.prevTouchSeq!=null) b.touchSeq=u.prevTouchSeq;
+  if(PK_SCAN_STAGE&&PK_SCAN_STAGE.boxId===String(b.id||"")&&window.CatalogCore&&CatalogCore.packingScanStageMarkUndone){
+    PK_SCAN_STAGE=CatalogCore.packingScanStageMarkUndone(PK_SCAN_STAGE,{
+      seq:u.stageSeq||0, key:u.lineKey, boxSeq:u.boxSeq||activeBoxOf(b)
+    });
+  }
   b.dirty=true; pkTouched=""; pkPersist();
   pkEnqueueDelta(b, {k:u.lineKey, sku:u.sku, desc:u.desc, boxSeq:u.boxSeq||activeBoxOf(b), ean:(line&&line.ean)||"", brand:(line&&line.brand)||"", flag:(line&&line.flag)||""}, -(Number(u.addedQty)||1));
   if(u.sku) pkSetSohLast(u.sku, u.desc||"");
-  pkRenderBox();
   pkHideSnackbar();
+  pkRenderBox();
   toast("ย้อนกลับแล้ว · Undone","ok");
 }
 function pkUpdateBoxBanner(){
@@ -8091,6 +8467,7 @@ function pkRenderSohUi(){
   pkRenderSohChip(pkSohForFrom(curBox()&&curBox().from));
   pkRenderSohLast();
   pkRenderSohSummary();
+  if(typeof pkRenderScanStage==="function") pkRenderScanStage();
 }
 function fillSohCtrList(){
   pkEnsureSohCtrCombo();
@@ -8462,6 +8839,8 @@ function setTab(t,noShow){
   if($("tab-count")) $("tab-count").classList.toggle("on",MODE==="count");
   document.body.classList.toggle("mode-pack",MODE==="pack");
   document.body.classList.toggle("mode-count",MODE==="count");
+  if(MODE!=="pack") pkLaptopCamOpen=false;
+  pkSyncLaptopBodyClasses();
   if(MODE==="pack"||MODE==="count") pkEnsureCountersLoaded();
   hideSug();
   closeSheet(false);
@@ -8486,10 +8865,12 @@ function setTab(t,noShow){
   }catch(eTab){
     try{ if(MODE==="pack"){ show($("out"),false); pkShow(curBox()?"box":"home"); } }catch(e2){}
   }
+  pkSyncLaptopBodyClasses();
   // Hide a list-refresh thin bar when leaving Count (owners may still be held)
   if(typeof scRenderThinBar==="function") scRenderThinBar(null);
 }
 function camWanted(){
+  if(pkLaptopCamHidden()){try{stopCam();}catch(e){}return;}
   if(!camUserOn){if(!$("scan").classList.contains("hidden")) showCamOffUi();return;}
   if(!catLoaded||pkSheetOpen) return;
   if(scanning||starting) return;
@@ -8518,6 +8899,8 @@ function pkEnterBoxHist(){
 }
 function pkShow(v){
   PKVIEW=v;
+  if(v!=="box") pkLaptopCamOpen=false;
+  pkSyncLaptopBodyClasses();
   pkHideAll();
   show($("out"),false);
   if(v!=="box"){show($("search-type-wrap"),false);}
@@ -9232,6 +9615,224 @@ function pkReserve(b){
 }
 
 /* ---------- open box (packing) ---------- */
+function pkCanUndoLatest(b, latest){
+  return !!(pkUndo&&b&&latest&&pkUndo.boxId===b.id&&pkUndo.lineKey===latest.key&&(pkUndo.boxSeq||1)===latest.boxSeq&&(!pkUndo.stageSeq||pkUndo.stageSeq===latest.seq)&&Number(pkUndo.addedQty)===Number(latest.delta)&&!!findLine(b, latest.key, latest.boxSeq));
+}
+function pkHeroSohPillHtml(b, latest){
+  if(!b||!latest||!latest.sku) return "";
+  var soh=pkSohForFrom(b.from);
+  if(!soh||!soh.map) return "";
+  var maps=pkPackedMapsForBox(b);
+  var skuKey=String(latest.sku).toUpperCase();
+  var info=packingSohLineInfoDetailedFn(latest.sku, maps.allMap[skuKey]||0, maps.counterWide?(maps.thisMap[skuKey]||0):null, soh.map);
+  var st=formatPackingSohLastStatusFn(info);
+  if(!st) return "";
+  var cls=String(st.className||"").replace(/[^a-z0-9_-]/gi,"");
+  return '<span class="pk-hero-soh '+esc(cls)+'">'+esc(st.text)+"</span>";
+}
+function pkRenderScanStage(){
+  var host=$("pk-scan-stage"); if(!host) return;
+  if(!pkPackBoxActive()) return;
+  var b=curBox();
+  if(!b){ host.innerHTML=""; return; }
+  var stage=pkEnsureScanStage(b);
+  if(!stage){ host.innerHTML=""; return; }
+  var pair=(window.CatalogCore&&CatalogCore.packingScanStageActivePair)
+    ?CatalogCore.packingScanStageActivePair(stage)
+    :(function(){
+      var act=(stage.history||[]).filter(function(h){return h&&!h.undone;});
+      return {latest:act[0]||null, previous:act[1]||null};
+    })();
+  var latest=pair.latest, prev=pair.previous;
+  var n=boxCountOf(b), k=activeBoxOf(b);
+  var shouldFlash=Number(stage.flashSeq||0)>pkScanStageFlashedSeq;
+  if(shouldFlash) pkScanStageFlashedSeq=Number(stage.flashSeq||0);
+  var fmtGap=window.CatalogCore&&CatalogCore.packingScanStageFormatGapSec
+    ?CatalogCore.packingScanStageFormatGapSec
+    :function(ms){ var v=Number(ms); if(!isFinite(v)||v<0) return ""; if(v===0) return "0.0"; return Math.max(0.1,Math.round(v/100)/10).toFixed(1); };
+
+  var heroHtml="";
+  if(!latest){
+    heroHtml='<div class="pk-hero is-empty"><div>'+
+      '<div class="pk-hero-empty-icon" aria-hidden="true">▌▌▌</div>'+
+      '<div class="pk-hero-empty-t">พร้อมสแกนด้วย USB Scanner</div>'+
+      '<div class="pk-hero-empty-s">ยิงบาร์โค้ดใส่กล่อง '+k+" / "+n+' ได้เลย — กล้องถูกซ่อนไว้เพื่อโฟกัสพื้นที่ทำงาน (กด "เปิดกล้อง" ด้านบนหากต้องใช้)</div>'+
+    "</div></div>";
+  }else{
+    var isDup=!!latest.isDup||Number(latest.dupCount||1)>=2;
+    var isNim=!!latest.notInMaster;
+    var liveLine=findLine(b, latest.key, latest.boxSeq);
+    var liveQty=liveLine?(Number(liveLine.qty)||0):0;
+    var heroCls="pk-hero"+(isNim?" is-nim":(isDup?" is-dup":""))+(shouldFlash?(isDup?" flash-dup":" flash-ok"):"");
+    var gapSec=isDup&&latest.dupGapMs!=null?fmtGap(latest.dupGapMs):"";
+    var dupPill=isDup
+      ?('<span class="pk-pill-dup">⚠ ยิงซ้ำติดกัน ×'+Number(latest.dupCount||2)+(gapSec?(" · "+esc(gapSec)+" วิ"):"")+"</span>")
+      :"";
+    var sohHtml=pkHeroSohPillHtml(b, latest);
+    var mismatchHtml="";
+    if(liveQty!==latest.newQty){
+      mismatchHtml=liveLine
+        ?(' <span class="pk-hero-live-chip">ยอดจริงตอนนี้ '+liveQty+" ชิ้น</span>")
+        :' <span class="pk-hero-live-chip">ลบออกจากกล่องแล้ว</span>';
+    }
+    var canUndo=pkCanUndoLatest(b, latest);
+    var undoBtn=canUndo
+      ?('<button type="button" class="pk-btn-undo" id="pk-hero-undo">↶ ย้อนกลับ (−'+Number(latest.delta||1)+")</button>")
+      :"";
+    var prevHtml="";
+    if(prev){
+      prevHtml='<button type="button" class="pk-prev-strip clickable" data-pk-jump-key="'+esc(prev.key)+'" data-pk-jump-boxseq="'+Number(prev.boxSeq||1)+'">'+
+        '<span class="pk-prev-strip-l">'+
+          '<span class="pk-prev-tag">ก่อนหน้า #'+Number(prev.seq||0)+" · "+esc(pkFormatStageTime(prev.scannedAt))+"</span>"+
+          '<span class="pk-prev-name">'+esc(prev.desc||prev.sku||prev.ean||"—")+"</span>"+
+          '<span class="pk-prev-sku">'+esc(prev.sku||prev.ean||"")+"</span>"+
+        "</span>"+
+        '<span class="pk-prev-qty">+'+Number(prev.delta||1)+" → "+Number(prev.newQty||0)+"</span>"+
+      "</button>";
+    }else{
+      prevHtml='<div class="pk-prev-strip"><span class="pk-prev-tag">ก่อนหน้า</span><span>ยังไม่มีรายการก่อนหน้าในรอบสแกนนี้</span></div>';
+    }
+    heroHtml='<div class="'+heroCls+'">'+
+      '<div class="pk-hero-top">'+
+        '<div class="pk-hero-main">'+
+          '<div class="pk-hero-meta">'+
+            '<span class="pk-pill-live"><span class="pk-live-dot"></span>สแกนล่าสุด #'+Number(latest.seq||0)+"</span>"+
+            '<span class="pk-meta-time">'+esc(pkFormatStageTime(latest.scannedAt))+"</span>"+
+            '<span class="pk-pill-box">กล่อง '+Number(latest.boxSeq||1)+" / "+n+"</span>"+
+            dupPill+
+          "</div>"+
+          '<div class="pk-hero-codes">'+
+            '<span class="pk-sku-mono">'+esc(latest.sku||"—")+"</span>"+
+            (latest.ean?('<span class="pk-ean-mono">'+esc(latest.ean)+"</span>"):"")+
+            (latest.group?('<span class="pk-tag'+(isNim?" nim":"")+'">'+esc(latest.group)+"</span>"):"")+
+            (latest.brand?('<span class="pk-ean-mono">· '+esc(latest.brand)+"</span>"):"")+
+          "</div>"+
+          '<div class="pk-hero-desc">'+esc(latest.desc||latest.sku||latest.ean||"—")+"</div>"+
+        "</div>"+
+        '<div class="pk-hero-right">'+
+          '<div class="pk-hero-trail">'+
+            '<div class="pk-t-col"><span class="pk-t-lbl">เดิม</span><span class="pk-t-prev">'+Number(latest.prevQty||0)+"</span></div>"+
+            '<div class="pk-t-col"><span class="pk-t-lbl">เพิ่มครั้งนี้</span><span class="pk-t-delta">+'+Number(latest.delta||1)+"</span></div>"+
+            '<span class="pk-t-arrow" aria-hidden="true">→</span>'+
+            '<div class="pk-t-col"><span class="pk-t-lbl">ในกล่อง</span><span class="pk-t-new">'+Number(latest.newQty||0)+"</span></div>"+
+          "</div>"+
+        "</div>"+
+      "</div>"+
+      '<div class="pk-hero-foot">'+
+        '<div class="pk-hero-foot-l">'+sohHtml+mismatchHtml+"</div>"+
+        '<div class="pk-hero-acts">'+
+          undoBtn+
+          '<button type="button" class="pk-btn-adj" id="pk-hero-dec"'+(liveLine?"":" disabled")+' aria-label="Decrease latest item qty">−1</button>'+
+          '<button type="button" class="pk-btn-adj" id="pk-hero-inc"'+(liveLine?"":" disabled")+' aria-label="Increase latest item qty">+1</button>'+
+        "</div>"+
+      "</div>"+
+      prevHtml+
+    "</div>";
+  }
+
+  var hist=Array.isArray(stage.history)?stage.history:[];
+  var maxHist=(window.CatalogCore&&CatalogCore.PACKING_SCAN_STAGE_MAX_HISTORY)||5;
+  var railListHtml="";
+  if(!hist.length){
+    railListHtml='<div class="pk-rail-empty">ยังไม่มีประวัติสแกน<br>เมื่อยิงบาร์โค้ด จะแสดง '+maxHist+" ครั้งล่าสุดที่นี่</div>";
+  }else{
+    railListHtml=hist.map(function(h){
+      var isLat=!!(latest&&h.seq===latest.seq&&!h.undone);
+      var rDup=!!h.isDup||Number(h.dupCount||1)>=2;
+      var cls="pk-rail-row"+(h.undone?" is-undone":(rDup?" is-dup":(isLat?" is-latest":"")));
+      var tagHtml=h.undone
+        ?'<span class="pk-r-undone-tag">ย้อนแล้ว</span>'
+        :(rDup?('<span class="pk-r-dup-tag">⚠ ซ้ำ ×'+Number(h.dupCount||2)+"</span>"):"");
+      return '<button type="button" class="'+cls+'" data-pk-jump-key="'+esc(h.key)+'" data-pk-jump-boxseq="'+Number(h.boxSeq||1)+'">'+
+        '<span class="pk-r-dot" aria-hidden="true"></span>'+
+        '<span class="pk-r-mid">'+
+          '<span class="pk-r-top">'+
+            '<span class="pk-r-seq">#'+Number(h.seq||0)+"</span>"+
+            '<span class="pk-r-time">'+esc(pkFormatStageTime(h.scannedAt))+"</span>"+
+            tagHtml+
+          "</span>"+
+          '<span class="pk-r-name">'+esc(h.desc||h.sku||h.ean||"—")+"</span>"+
+        "</span>"+
+        '<span class="pk-r-right">'+
+          '<span class="pk-r-qty">+'+Number(h.delta||1)+" → "+Number(h.newQty||0)+"</span>"+
+          '<span class="pk-r-box">กล่อง '+Number(h.boxSeq||1)+"</span>"+
+        "</span>"+
+      "</button>";
+    }).join("");
+  }
+  var railHtml='<aside class="pk-rail" aria-label="Recent 5 scans">'+
+    '<div class="pk-rail-hd">'+
+      '<span class="pk-rail-title">ประวัติสแกนล่าสุด</span>'+
+      '<span class="pk-rail-count">'+hist.length+" / "+maxHist+" ครั้ง</span>"+
+    "</div>"+
+    '<div class="pk-rail-list">'+railListHtml+"</div>"+
+  "</aside>";
+
+  host.innerHTML=heroHtml+railHtml;
+}
+function pkHeroAdjust(diff){
+  var b=curBox(); if(!b||!PK_SCAN_STAGE||PK_SCAN_STAGE.boxId!==String(b.id||"")) return;
+  var pair=(window.CatalogCore&&CatalogCore.packingScanStageActivePair)
+    ?CatalogCore.packingScanStageActivePair(PK_SCAN_STAGE)
+    :{latest:(PK_SCAN_STAGE.history||[]).find(function(h){return h&&!h.undone;})||null};
+  var latest=pair&&pair.latest; if(!latest) return;
+  var l=findLine(b, latest.key, latest.boxSeq); if(!l) return;
+  var beforeQty=Number(l.qty)||0;
+  var snap={k:l.k, sku:l.sku, ean:l.ean, desc:l.desc, brand:l.brand, flag:l.flag, boxSeq:boxSeqOf(l)};
+  if(diff>0){
+    l.qty=beforeQty+1;
+    if(l.sku) pkAfterSohWarn(b, l.sku);
+  }else if(diff<0){
+    if(beforeQty<=1){
+      if(!confirm("ลบรายการนี้? · Delete line?\n"+(l.desc||l.sku||l.ean||""))) return;
+      b.lines.splice(b.lines.indexOf(l),1);
+    }else{
+      l.qty=beforeQty-1;
+    }
+  }else return;
+  var afterQty=b.lines.indexOf(l)>=0?(Number(l.qty)||0):0;
+  var delta=afterQty-beforeQty;
+  if(delta){
+    pkEnqueueDelta(b, snap, delta);
+    pkClearUndoIfMatching(b.id, snap.k, snap.boxSeq);
+  }
+  b.dirty=true; pkTouched=""; pkPersist();
+  if(l.sku&&b.lines.indexOf(l)>=0) pkSetSohLast(l.sku, l.desc||"");
+  pkRenderBox();
+}
+function pkJumpToStageLine(key, boxSeq){
+  var b=curBox(); if(!b||!key) return;
+  var wantSeq=Math.max(1, Number(boxSeq)||activeBoxOf(b));
+  var hit=findLine(b, key, wantSeq)||findLine(b, key);
+  if(!hit){toast("รายการนี้ถูกลบออกจากกล่องแล้ว · Line removed","warn");return;}
+  if(boxSeqOf(hit)!==activeBoxOf(b)){
+    b.activeBox=boxSeqOf(hit);
+    pkPersist();
+  }
+  if(PK_SOH.lineFilter&&hit.sku&&!pkSohLineMatchesFilter(b, hit.sku, PK_SOH.lineFilter)){
+    PK_SOH.lineFilter=null;
+  }
+  pkTouched=hit.k;
+  pkRenderBox();
+  setTimeout(function(){
+    var box=$("pk-lines"); if(!box) return;
+    var row=null, nodes=box.querySelectorAll(".ln");
+    for(var i=0;i<nodes.length;i++) if(nodes[i].getAttribute("data-k")===hit.k){row=nodes[i];break;}
+    if(row){try{row.scrollIntoView({block:"center",behavior:"smooth"});}catch(e){try{row.scrollIntoView(true);}catch(e2){}}}
+  },60);
+}
+function pkScanStageClick(ev){
+  var btn=ev.target&&ev.target.closest?ev.target.closest("button"):null;
+  if(!btn) return;
+  if(btn.id==="pk-hero-undo"){ ev.preventDefault(); pkUndoLastAdd(); refocusPackScanInput(); return; }
+  if(btn.id==="pk-hero-dec"){ ev.preventDefault(); pkHeroAdjust(-1); refocusPackScanInput(); return; }
+  if(btn.id==="pk-hero-inc"){ ev.preventDefault(); pkHeroAdjust(1); refocusPackScanInput(); return; }
+  var jKey=btn.getAttribute("data-pk-jump-key");
+  if(jKey){
+    ev.preventDefault();
+    pkJumpToStageLine(jKey, btn.getAttribute("data-pk-jump-boxseq"));
+  }
+}
 function pkRenderBox(){pkRenderHead();pkRenderBoxTabs();pkRenderSohUi();pkRenderLines();pkUpdateBoxBanner();}
 function pkRenderHead(){
   var b=curBox(); if(!b) return;
@@ -9293,6 +9894,9 @@ function pkDeleteEmptyBox(){
   if(pkTotals(b,k).lines){toast("ลบรายการออกก่อน จึงจะลบกล่องได้ · Empty the box first","err");return;}
   if(!confirm("ลบกล่อง "+k+" / "+n+" แล้วเลขกล่องจะเรียงใหม่ · Delete empty box and renumber?")) return;
   (b.lines||[]).forEach(function(l){ if(boxSeqOf(l)>k) l.boxSeq=boxSeqOf(l)-1; });
+  if(PK_SCAN_STAGE&&PK_SCAN_STAGE.boxId===String(b.id||"")&&window.CatalogCore&&CatalogCore.packingScanStageShiftBoxSeqAfterDelete){
+    PK_SCAN_STAGE=CatalogCore.packingScanStageShiftBoxSeqAfterDelete(PK_SCAN_STAGE, k);
+  }
   b.boxCount=n-1;
   if(b.activeBox>b.boxCount) b.activeBox=b.boxCount;
   b.dirty=true; pkPersist(); pkRenderBox();
@@ -9311,6 +9915,7 @@ function pkMoveLine(l, to){
     pkEnqueueDelta(b, snap, -qty);
     pkEnqueueDelta(b, Object.assign({}, snap, {boxSeq:to}), qty);
   }
+  pkClearUndoIfMatching(b.id, snap.k, from);
   b.dirty=true; pkTouched=""; pkPersist(); pkRenderBox();
   toast("ย้ายไปกล่อง "+to+" / "+n,"ok");
 }
@@ -9393,7 +9998,10 @@ function pkLineEvent(ev){
   }else return;
   var afterQty=b.lines.indexOf(l)>=0?(Number(l.qty)||0):0;
   var delta=afterQty-beforeQty;
-  if(delta) pkEnqueueDelta(b, snap, delta);
+  if(delta){
+    pkEnqueueDelta(b, snap, delta);
+    pkClearUndoIfMatching(b.id, snap.k, snap.boxSeq);
+  }
   b.dirty=true; pkTouched=""; pkPersist();
   if(l&&l.sku&&b.lines.indexOf(l)>=0) pkSetSohLast(l.sku, l.desc||"");
   else if(PK_SOH.last&&PK_SOH.last.sku&&!(packItemList(b)||[]).some(function(x){return String(x.sku||"").toUpperCase()===String(PK_SOH.last.sku).toUpperCase();})){
@@ -9433,6 +10041,7 @@ function pkAdd(row,scanned,qty,opts){
   var k="S:"+String(row.sku).toUpperCase();
   var l=findLine(b,k);
   var created=!l;
+  var prevQty=l?(Number(l.qty)||0):0;
   var prevTouched=l?l.touched:0;
   var prevTouchSeq=Number(b.touchSeq)||0;
   if(l) l.qty=(Number(l.qty)||0)+qty;
@@ -9441,12 +10050,20 @@ function pkAdd(row,scanned,qty,opts){
   var now=Date.now();
   var camDup=!opts.typed&&!opts.fromPick&&pkLastAddSku===k&&(now-pkLastAddAt)<4000;
   pkLastAddSku=k; pkLastAddAt=now;
-  pkUndo={boxId:b.id,lineKey:k,boxSeq:boxSeqOf(l),addedQty:qty,created:created,prevTouched:prevTouched,prevTouchSeq:prevTouchSeq,desc:l.desc,sku:l.sku};
+  var recStage=pkRecordScanStage(b,{
+    scannedAt:now, key:k, sku:row.sku||"", ean:l.ean||"",
+    brand:l.brand||"", desc:l.desc||"",
+    group:pkTypeLabel(catalogRowBucket(row)),
+    prevQty:prevQty, delta:qty, newQty:Number(l.qty)||qty,
+    boxSeq:boxSeqOf(l), notInMaster:false
+  });
+  var stageDup=!!(recStage&&recStage.entry&&recStage.entry.isDup);
+  pkUndo={boxId:b.id,lineKey:k,boxSeq:boxSeqOf(l),addedQty:qty,created:created,prevTouched:prevTouched,prevTouchSeq:prevTouchSeq,desc:l.desc,sku:l.sku,stageSeq:(recStage&&recStage.entry&&recStage.entry.seq)||0};
   b.dirty=true; pkTouched=k; pkPersist();
   pkEnqueueDelta(b, l, qty);
   pkSetSohLast(row.sku, l.desc||row.desc||"");
   pkRenderBox();
-  pkAfterAddFeedback(b,l,qty,{dup:camDup});
+  pkAfterAddFeedback(b,l,qty,{dup:camDup||stageDup});
   pkAfterSohWarn(b, row.sku);
   logScan(scanned||row.sku,row.sku);
   return true;
@@ -9458,16 +10075,24 @@ function pkAddUnknown(code,desc,qty){
   var k="N:"+(norm(code)||norm(desc)).toUpperCase();
   var l=findLine(b,k);
   var created=!l;
+  var prevQty=l?(Number(l.qty)||0):0;
   var prevTouched=l?l.touched:0;
   var prevTouchSeq=Number(b.touchSeq)||0;
   if(l){l.qty=(Number(l.qty)||0)+qty;if(desc) l.desc=desc;}
   else{l={k:k,sku:"",ean:String(code||"").trim().slice(0,60),desc:desc,brand:"",qty:qty,flag:"NOT IN MASTER",boxSeq:activeBoxOf(b)};b.lines.push(l);}
   pkMarkTouched(b,l);
-  pkUndo={boxId:b.id,lineKey:k,boxSeq:boxSeqOf(l),addedQty:qty,created:created,prevTouched:prevTouched,prevTouchSeq:prevTouchSeq,desc:l.desc,sku:""};
+  var recStage=pkRecordScanStage(b,{
+    scannedAt:Date.now(), key:k, sku:"", ean:l.ean||"",
+    brand:"", desc:l.desc||"", group:"NOT IN MASTER",
+    prevQty:prevQty, delta:qty, newQty:Number(l.qty)||qty,
+    boxSeq:boxSeqOf(l), notInMaster:true
+  });
+  var stageDup=!!(recStage&&recStage.entry&&recStage.entry.isDup);
+  pkUndo={boxId:b.id,lineKey:k,boxSeq:boxSeqOf(l),addedQty:qty,created:created,prevTouched:prevTouched,prevTouchSeq:prevTouchSeq,desc:l.desc,sku:"",stageSeq:(recStage&&recStage.entry&&recStage.entry.seq)||0};
   b.dirty=true; pkTouched=k; pkPersist();
   pkEnqueueDelta(b, l, qty);
   pkRenderBox();
-  pkAfterAddFeedback(b,l,qty,{});
+  pkAfterAddFeedback(b,l,qty,{dup:stageDup});
   logScan(code,"");
   return true;
 }
@@ -9493,13 +10118,21 @@ function pkScan(text,typed){
   var nl=findLine(b,"N:"+norm(code).toUpperCase());
   if(nl){
     if(!pkConfirmBigQty(qty)){ if(!typed) refocusPackScanInput(); return; }
+    var prevQty=Number(nl.qty)||0;
     var prevTouched=nl.touched, prevTouchSeq=Number(b.touchSeq)||0;
     nl.qty=(Number(nl.qty)||0)+qty;pkMarkTouched(b,nl);
-    pkUndo={boxId:b.id,lineKey:nl.k,boxSeq:boxSeqOf(nl),addedQty:qty,created:false,prevTouched:prevTouched,prevTouchSeq:prevTouchSeq,desc:nl.desc,sku:""};
+    var recStageNl=pkRecordScanStage(b,{
+      scannedAt:Date.now(), key:nl.k, sku:"", ean:nl.ean||"",
+      brand:"", desc:nl.desc||"", group:"NOT IN MASTER",
+      prevQty:prevQty, delta:qty, newQty:Number(nl.qty)||qty,
+      boxSeq:boxSeqOf(nl), notInMaster:true
+    });
+    var stageDupNl=!!(recStageNl&&recStageNl.entry&&recStageNl.entry.isDup);
+    pkUndo={boxId:b.id,lineKey:nl.k,boxSeq:boxSeqOf(nl),addedQty:qty,created:false,prevTouched:prevTouched,prevTouchSeq:prevTouchSeq,desc:nl.desc,sku:"",stageSeq:(recStageNl&&recStageNl.entry&&recStageNl.entry.seq)||0};
     b.dirty=true;pkTouched=nl.k;pkPersist();
     pkEnqueueDelta(b, nl, qty);
     pkRenderBox();
-    pkAfterAddFeedback(b,nl,qty,{});
+    pkAfterAddFeedback(b,nl,qty,{dup:stageDupNl});
     pkAfter();
     if(!typed) refocusPackScanInput();
     return;
@@ -9518,6 +10151,7 @@ function pkAfter(){
   clearTimeout(pkAfter.t);
   pkAfter.t=setTimeout(function(){
     if(MODE!=="pack"||PKVIEW!=="box"||pkSheetOpen||scanning||starting||!camOk) return;
+    if(pkLaptopCamHidden()) return;
     if(document.activeElement===$("q")) return;
     pkResumeAt=Date.now();
     resumeCam();
@@ -9693,6 +10327,7 @@ function pkDoSaveBox(){
     delete b.saveId;
     pkAbortBoxSync(b);
     delete PK.drafts[b.id]; if(PK.cur===b.id) PK.cur="";
+    pkResetScanStage();
     pkPersist();
     rememberBox(res.box);
     pkHideSnackbar();
@@ -9769,12 +10404,12 @@ function pkDiscard(){
   if(b.reopened){
     if(!confirm("ยกเลิกการแก้ไข? ข้อมูลเดิมในชีตไม่เปลี่ยน · Discard changes?")) return;
     pkAbortBoxSync(b);
-    delete PK.drafts[b.id]; PK.cur=""; pkPersist(); pkShow("home"); return;
+    delete PK.drafts[b.id]; PK.cur=""; pkResetScanStage(); pkHideSnackbar(); pkPersist(); pkShow("home"); return;
   }
   if(!confirm("ยกเลิกกล่องนี้? รายการที่สแกนจะถูกลบ · Cancel this box?"+(b.boxNo?"\n"+b.boxNo+" จะเป็น Cancelled":""))) return;
   if(b.boxNo) apiPost({action:"cancelbox",boxNo:b.boxNo}).catch(function(){});
   pkAbortBoxSync(b);
-  delete PK.drafts[b.id]; PK.cur=""; pkPersist(); pkShow("home");
+  delete PK.drafts[b.id]; PK.cur=""; pkResetScanStage(); pkHideSnackbar(); pkPersist(); pkShow("home");
 }
 
 /* ---------- view a saved box ---------- */
@@ -14695,6 +15330,8 @@ function pkInit(){
   $("f-ok").onclick=pkFormSubmit;
   $("f-cancel").onclick=function(){pkShow(pkFormEdit&&curBox()?"box":"home");};
   $("h-edit").onclick=function(){pkNewForm(true);};
+  if($("h-cam-tog")) $("h-cam-tog").onclick=function(e){e.preventDefault();pkToggleLaptopCam();};
+  if($("pk-scan-stage")) $("pk-scan-stage").addEventListener("click",pkScanStageClick);
   if($("h-back")) $("h-back").onclick=function(){pkBackToMain();};
   $("h-list").onclick=function(){pkBackToMain();};
   window.addEventListener("popstate",function(){
@@ -14717,7 +15354,14 @@ function pkInit(){
   $("l-a4").onclick=function(){setPageSize("A4");};
   $("l-por").onclick=function(){setPageSize(PAGE.size,"portrait");};
   $("l-land").onclick=function(){setPageSize(PAGE.size,"landscape");};
-  window.addEventListener("resize",function(){if(PKVIEW==="label") fitLabel();});
+  window.addEventListener("resize",function(){
+    if(PKVIEW==="label") fitLabel();
+    pkSyncLaptopBodyClasses();
+    if(MODE==="pack"&&PKVIEW==="box"){
+      if(pkLaptopCamHidden()){ try{ stopCam(); }catch(e){} }
+      else if(camUserOn&&!scanning&&!starting&&!pkSheetOpen){ try{ camWanted(); }catch(e){} }
+    }
+  });
   if($("l-print-all")) $("l-print-all").onclick=function(){if(pkLabelBox) pkShowLabel(pkLabelBox,{mode:"all"});};
   if($("l-summary")) $("l-summary").onclick=function(){if(pkLabelBox) pkShowLabel(pkLabelBox,{mode:"summary"});};
   $("l-new").onclick=function(){pkNewForm(false);};
@@ -14741,7 +15385,7 @@ function pkInit(){
   });
 }
 
-window.__pk={PK:function(){return PK;},state:function(){return {MODE:MODE,PKVIEW:PKVIEW,SCVIEW:SC.view,SCWORK:SC.work,scanning:scanning,camOk:camOk,camUserOn:camUserOn,sheet:pkSheetOpen,cur:curBox(),sc:scCur()};},setTab:setTab,pkShow:pkShow,pkBackToMain:pkBackToMain,pkScan:pkScan,pkAdd:pkAdd,openBoxNo:openBoxNo,pkShowLabel:pkShowLabel,boxNoOf:boxNoOf,parsePackScan:parsePackScan,packQrText:packQrText,makePackQr:makePackQr,displayBoxOf:displayBoxOf,boxCountOf:boxCountOf,activeBoxOf:activeBoxOf,pkAddBox:pkAddBox,labelBoxView:labelBoxView,setCamUserOn:setCamUserOn,camOn:function(){return camUserOn;},apiGet:apiGet,apiPost:apiPost,onScan:onScan,applyDecoded:applyDecoded,fillPlaceLists:fillPlaceLists,pkEffectivePinned:pkEffectivePinned,pkEffectiveHidden:pkEffectiveHidden,pkExtractPinStatus:pkExtractPinStatus,pkFilterHiddenCounters:pkFilterHiddenCounters,filteredBoxes:filteredBoxes,pkComboBind:pkComboBind,counters:function(){return pkCounters;},parsePosSoh:parsePosSoh,parsePosInventoryAoa:parsePosInventoryAoaFn,pkSohForFrom:pkSohForFrom,parseScScan:parseScScan,scScanCode:scScanCode,scResolve:scResolve,scIsDup:scIsDup,scMarkAccepted:scMarkAccepted,scOpen:scOpen,scScan:scScan,scShow:scShow,scExport:scExport,scReconcile:scReconcile,scBucket:scBucket,catalogRowBucket:catalogRowBucket,parsePkSearchQty:parsePkSearchQty,scCur:scCur,SC:function(){return SC;}};
+window.__pk={PK:function(){return PK;},state:function(){return {MODE:MODE,PKVIEW:PKVIEW,SCVIEW:SC.view,SCWORK:SC.work,scanning:scanning,camOk:camOk,camUserOn:camUserOn,sheet:pkSheetOpen,cur:curBox(),sc:scCur()};},setTab:setTab,pkShow:pkShow,pkBackToMain:pkBackToMain,pkScan:pkScan,pkAdd:pkAdd,openBoxNo:openBoxNo,pkShowLabel:pkShowLabel,boxNoOf:boxNoOf,parsePackScan:parsePackScan,packQrText:packQrText,makePackQr:makePackQr,displayBoxOf:displayBoxOf,boxCountOf:boxCountOf,activeBoxOf:activeBoxOf,pkAddBox:pkAddBox,labelBoxView:labelBoxView,setCamUserOn:setCamUserOn,camOn:function(){return camUserOn;},apiGet:apiGet,apiPost:apiPost,onScan:onScan,applyDecoded:applyDecoded,fillPlaceLists:fillPlaceLists,pkEffectivePinned:pkEffectivePinned,pkEffectiveHidden:pkEffectiveHidden,pkExtractPinStatus:pkExtractPinStatus,pkFilterHiddenCounters:pkFilterHiddenCounters,filteredBoxes:filteredBoxes,pkComboBind:pkComboBind,counters:function(){return pkCounters;},parsePosSoh:parsePosSoh,parsePosInventoryAoa:parsePosInventoryAoaFn,pkSohForFrom:pkSohForFrom,parseScScan:parseScScan,scScanCode:scScanCode,scResolve:scResolve,scIsDup:scIsDup,scMarkAccepted:scMarkAccepted,scOpen:scOpen,scScan:scScan,scShow:scShow,scExport:scExport,scReconcile:scReconcile,scBucket:scBucket,catalogRowBucket:catalogRowBucket,parsePkSearchQty:parsePkSearchQty,scCur:scCur,SC:function(){return SC;},scanStage:function(){return PK_SCAN_STAGE;},toggleLaptopCam:pkToggleLaptopCam};
 window.__pc={lookup:lookup,showHits:showHits,candidates:candidates,findExact:findExact,buildIndex:buildIndex,CAT:function(){return CATALOG;},showResult:showResult,showNotFound:showNotFound,startCam:startCam,reloadCatalog:reloadCatalog,decodeImage:decodeImage,openCapture:openCapture,showPhotoUi:showPhotoUi,suggest:suggest,runSuggest:runSuggest,hideSug:hideSug,onCat:onCat};
 pkInit();
 loadCatalog();
