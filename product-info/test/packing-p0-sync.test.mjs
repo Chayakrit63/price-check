@@ -85,7 +85,7 @@ test("packing P0: mid-flight follow-up flush after pkClearFlushState", () => {
 test("packing P0: per-box debounce timers + reopened skips background flush", () => {
   assert.match(HTML, /if\(!b\.reopened\)\{[\s\S]*?pkEnqueueDelta\.timers\[key\]/);
   assert.match(HTML, /if\(!openB\.reopened\) pkFlushPackOps\(openB\.boxNo\)/);
-  assert.match(HTML, /localDraftByNo\(boxNo\)[\s\S]*?draft\.reopened&&!opts\.force/);
+  assert.match(HTML, /localDraftByNo\(boxNo\)[\s\S]*?if\(draft&&draft\.reopened\) return Promise\.resolve\(null\)/);
   assert.match(HTML, /function pkScheduleFlushBackoff[\s\S]*?localDraftByNo\(boxNo\)[\s\S]*?d\.reopened\) return/);
   assert.match(HTML, /function localDraftByNo\(no\)\{[\s\S]*?pkSameBoxNo\(PK\.drafts\[ids\[i\]\]\.boxNo,\s*no\)/);
   assert.match(HTML, /function pkEnsurePackConnectivityHooks[\s\S]*?if\(pkSaving\) return/);

@@ -4,7 +4,16 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261226d`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+Client version string: **`20261226e`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+
+### Packing Core Sync / Flush / Reopen Safety — Phase 2 (`20261226e`)
+
+- **C4 + H1 (Flush error / timeout & `STALE_VERSION` order):** Marks ops `_sent = true` in `localStorage` before POSTing stripped `wireOps` to `append_pack_ops`, skips `pkFlushSupabaseSyncDirty()` on flush error/`.catch()` when pending ops remain, and defers non-`flush`/non-`save` server applies while unconfirmed `_sent` ops exist. On `STALE_VERSION`, clears `_sent` and calls `pkClearFlushState()` **before** `pkApplyServerBox(..., "flush")` so rejected ops stay overlaid in `b.lines`.
+- **C5 (Reopen atomic save):** `pkEnqueueDelta` and `pkFlushPackOps` refuse `reopened` boxes (even with `{force:true}`), `pkDoSaveBox` skips `pkFlushPackOpsWithRetry` and commits reopened drafts atomically via `save_box(expectedRev)`, poll/realtime warns without overwriting reopened `lines`/`rev`, and `packingBoxIsOpenStatus("Edited")` returns `false`.
+- **H2 (`applyPackingOps` & `packingLineKey`):** Accumulates duplicate `baseLines` keys instead of overwriting, ignores legacy `"S:-"` / skips `sku` when `packingLineIsNotInMaster(line)` (falling back to `"N:" + norm(ean || barcode || desc)`), passes `flag` into `packingLineKey` in delta builders/appliers, and trims `sku` in `pkAdd` / `pkPick`.
+- **H3 (Review modal / `flushP` / `boxCount`):** `packingShouldDeferServerBoxApply` defers while `sheetOpen` (except `edit`/`save`) or `saving` (except `flush`/`save`). `pkDoSaveBox` recomputes `boxCountOf(b)` inside `trySave()`, passes `"save"` on `STALE_VERSION`, and compares `preFlushLines` vs `b.lines` after `flushP` to re-open `pkConfirmSummary` if peer lines changed. `closeSheet(true)` drains deferred peer sync.
+- **H4 (Peer status/header sync & `pkOpenView`):** `pkApplyServerBox` aborts/drops `Deleted`/`Cancelled` boxes and transitions Open → Closed/Edited (`reopened = true`, preserving local pending ops before dropping queue, syncing `boxCount` and non-dirty headers); `pkEditBox` `else` syncs `status`/`reopened`/`boxCount`/non-dirty headers; `pkOpenView` normalizes responses via `pkNormalizeServerBox(res) || res.box`.
+- **H5 (`packingSaveAlreadyApplied` & >60-char NIM):** Requires closed status (`closed`/`edited`/`saved`/`done`/`complete`), expands `packingSaveMetaMatch` to check `refNo`/`packedBy`/`note`/`boxCount`, requires `srvRev > expectedRev` when `localBox.reopened`, and slices NIM codes to 60 chars before deriving `"N:"` keys in `pkAddUnknown` and `pkScan`.
 
 ### Packing Sync/Save Safety Guards — Phase 1 (`20261226d`)
 
