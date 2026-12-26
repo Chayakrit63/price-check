@@ -2528,23 +2528,23 @@ html[data-theme="dark"] .pk-rail-row.is-dup .pk-r-qty{color:#fbbf24}
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261226e"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261226e"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261226e"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261226e"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261226e"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261226e"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261226e"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261226e"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261226e"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261226e"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261226e"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261226e"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261226e"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261226e"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261226e"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261226f"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261226f"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261226f"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261226f"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261226f"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261226f"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261226f"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261226f"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261226f"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261226f"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261226f"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261226f"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261226f"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261226f"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261226f"></script>
 <script>
-var APP_VER="20261226e";
+var APP_VER="20261226f";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -2864,6 +2864,17 @@ function pkEnsureSupabase(){
           pkSbPeers=peers||[];
           var b=curBox();
           if(b&&b.boxNo){ b.peers=pkSbPeers.slice(); pkUpdatePeerBanner(); }
+        },
+        onChannelError:function(){
+          pkSbSyncDirty=true;
+          if(pkSbRealtime&&pkSbRealtime._reconnT) clearTimeout(pkSbRealtime._reconnT);
+          if(pkSbRealtime) pkSbRealtime._reconnT=setTimeout(function(){
+            if(pkSbRealtime) pkSbRealtime._reconnT=null;
+            if(pkPackBoxActive()){
+              pkSyncSupabaseRealtime();
+              pkFlushSupabaseSyncDirty();
+            }
+          }, 2500);
         }
       });
       return client;
@@ -3699,6 +3710,7 @@ function keepScanFocusPreferred(){
 }
 var skipSugOnFocus=false;
 var pkEnterLockUntil=0;
+var pkEnterLockQueue=[];
 var scEnterLockUntil=0;
 var scEnterLockQueue=[];
 var scWedgeBuf=null;
@@ -3819,6 +3831,23 @@ function scDrainEnterLockQueue(){
     if(qel) qel.value="";
     scScan(code,true);
   });
+}
+function pkDrainEnterLockQueue(){
+  if(!pkEnterLockQueue.length) return;
+  var now=Date.now();
+  if(now<pkEnterLockUntil){
+    setTimeout(function(){ pkDrainEnterLockQueue(); }, Math.max(5, pkEnterLockUntil-now+5));
+    return;
+  }
+  var pending=pkEnterLockQueue.slice();
+  pkEnterLockQueue=[];
+  pending.forEach(function(code){
+    if(!code) return;
+    if(!pkPackBoxActive()||pkSheetOpen||pkAnyModalOpen()||pkSaving) return;
+    hideSug();
+    pkScan(code, true);
+  });
+  if(pkPackBoxActive()&&keepScanFocusPreferred()&&!pkAnyModalOpen()&&!pkSaving) refocusPackScanInput();
 }
 function scOnDocKeydownWedge(e){
   if(scBatchPickerSheetIsActive()){
@@ -4520,11 +4549,18 @@ $("q").addEventListener("keydown",function(e){
         hideSug();
         var rawQ=String($("q").value||"").trim()||tabP.text;
         $("q").value="";
-        if(nowt>=pkEnterLockUntil){
-          pkEnterLockUntil=nowt+(Wt.SC_ENTER_LOCK_MS?Wt.SC_ENTER_LOCK_MS:120);
-          pkScan(rawQ, true);
-          if(keepScanFocusPreferred()&&!pkAnyModalOpen()) refocusPackScanInput();
+        var pkTabLock=Wt&&Wt.scEnterLockHandleEnter
+          ? Wt.scEnterLockHandleEnter(nowt, pkEnterLockUntil, rawQ)
+          : {proceed:nowt>=pkEnterLockUntil, enqueue:rawQ||null, nextLockUntil:nowt+(Wt.SC_ENTER_LOCK_MS?Wt.SC_ENTER_LOCK_MS:120)};
+        if(!pkTabLock.proceed){
+          if(pkTabLock.enqueue) pkEnterLockQueue.push(pkTabLock.enqueue);
+          setTimeout(function(){ pkDrainEnterLockQueue(); }, Math.max(0, pkEnterLockUntil-nowt)+5);
+          return;
         }
+        pkEnterLockUntil=pkTabLock.nextLockUntil;
+        pkScan(rawQ, true);
+        if(keepScanFocusPreferred()&&!pkAnyModalOpen()) refocusPackScanInput();
+        pkDrainEnterLockQueue();
         return;
       }else if(!tabP.slowTab){
         scWedgeBufReset();
@@ -4549,8 +4585,18 @@ $("q").addEventListener("keydown",function(e){
     }
     if(wedgeCount||wedgePack) scWedgeBufReset();
     if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
-    if(pkPackBoxActive()&&now<pkEnterLockUntil) return;
-    if(pkPackBoxActive()) pkEnterLockUntil=now+(W&&W.SC_ENTER_LOCK_MS?W.SC_ENTER_LOCK_MS:120);
+    if(pkPackBoxActive()){
+      var pkLock=W&&W.scEnterLockHandleEnter
+        ? W.scEnterLockHandleEnter(now, pkEnterLockUntil, $("q").value)
+        : {proceed:now>=pkEnterLockUntil, enqueue:String($("q").value||"").trim()||null, nextLockUntil:now+120};
+      if(!pkLock.proceed){
+        if(pkLock.enqueue) pkEnterLockQueue.push(pkLock.enqueue);
+        if($("q")) $("q").value="";
+        setTimeout(function(){ pkDrainEnterLockQueue(); }, Math.max(0, pkEnterLockUntil-now)+5);
+        return;
+      }
+      pkEnterLockUntil=pkLock.nextLockUntil;
+    }
     if(wedgeCount){
       var lock=W&&W.scEnterLockHandleEnter?W.scEnterLockHandleEnter(now, scEnterLockUntil, $("q").value):{proceed:now>=scEnterLockUntil,enqueue:null,nextLockUntil:now+120};
       if(!lock.proceed){
@@ -4563,6 +4609,7 @@ $("q").addEventListener("keydown",function(e){
     }
     searchManual();
     scDrainEnterLockQueue();
+    pkDrainEnterLockQueue();
   }
 });
 document.addEventListener("mousedown",function(e){
@@ -4721,10 +4768,10 @@ function pkExtractPinStatus(counters){
 var PKSOHMAP="productInfo.posSoh.reportMap", PKSOHLOCAL="productInfo.posSoh.local";
 var PK_SOH={backendOk:null, list:[], cache:{}, local:{}, imp:null, loading:false, last:null, lineFilter:null};
 /** Counter-wide packed qty (other PKs), refreshed via api=packtotals. */
-var PK_CTR_PACK={backendOk:null, counter:"", exclude:"", map:{}, pkCount:0, fetchedAt:0, loading:false};
+var PK_CTR_PACK={backendOk:null, counter:"", exclude:"", map:{}, pkCount:0, fetchedAt:0, loading:false, loadingKey:"", reqSeq:0};
 var PK_DEVICE_KEY="productInfo.pack.deviceId";
 var PK_OPS_KEY="productInfo.pack.ops.v1";
-var PK_DELTA={ok:null, flushing:false, flushingBoxNo:"", flushingOpIds:null, pollTimer:null, presenceTimer:null, pollInFlight:false, pollIntervalMs:20000, lastPresenceMs:0, flushPromise:null, flushRetryAttempt:0, flushRetryTimer:null, lastErr:null, queue:[]}; // queue: [{boxNo, ops:[]}]
+var PK_DELTA={ok:null, flushing:false, flushingBoxNo:"", flushingOpIds:null, pollTimer:null, presenceTimer:null, pollInFlight:false, pollSeq:0, pollIntervalMs:20000, lastPresenceMs:0, flushPromise:null, flushRetryAttempt:0, flushRetryTimer:null, lastErr:null, lastErrByBox:{}, storageDirty:false, ackedOpIds:{}, queue:[]}; // queue: [{boxNo, ops:[]}]
 pkEnqueueDelta.timers={};
 var pkLastUserActMs=Date.now();
 function pkNoteUserAct(){ pkLastUserActMs=Date.now(); }
@@ -4757,7 +4804,7 @@ function pkLoad(){
   try{var tc=localStorage.getItem(PKTYPEKEY);if(tc) PK.typeCat=tc;}catch(e){}
   INFO.typeCat="ALL";
   try{var ic=localStorage.getItem(INFOTYPEKEY);if(ic) INFO.typeCat=ic;}catch(e){}
-  Object.keys(PK.drafts).forEach(function(k){var b=PK.drafts[k];if(!b||!b.lines){delete PK.drafts[k];return;}b.reserving=false;normalizeDoc(b);});
+  Object.keys(PK.drafts).forEach(function(k){var b=PK.drafts[k];if(!b||!b.lines){delete PK.drafts[k];return;}b.reserving=false;delete b._reservePromise;normalizeDoc(b);});
   if(PK.cur&&!PK.drafts[PK.cur]) PK.cur="";
   try{pkBoxes=JSON.parse(localStorage.getItem(PKLIST)||"[]")||[];}catch(e){pkBoxes=[];}
   pkLoadOpsQueue();
@@ -4816,6 +4863,9 @@ function pkOfferRestoreDraft(b){
   var restored=best.data.box;
   restored.id=b.id;
   restored._restoreAsked=true;
+  restored.reserving=false;
+  delete restored._reservePromise;
+  if(restored.boxNo&&!pkPendingOpsCount(restored.boxNo)) restored.deltaSeeded=false;
   PK.drafts[b.id]=restored;
   PK.cur=b.id;
   pkPersist();
@@ -4966,13 +5016,42 @@ function scTrySetStorage(key, val){
   }
   try{localStorage.setItem(key, val); return true;}catch(e){return false;}
 }
+function pkMarkAckedOpIds(opIds){
+  if(!PK_DELTA.ackedOpIds) PK_DELTA.ackedOpIds={};
+  var now=Date.now();
+  (opIds||[]).forEach(function(id){ if(id) PK_DELTA.ackedOpIds[String(id)]=now; });
+  var keys=Object.keys(PK_DELTA.ackedOpIds);
+  if(keys.length>500){
+    keys.sort(function(a,b){return (PK_DELTA.ackedOpIds[a]||0)-(PK_DELTA.ackedOpIds[b]||0);});
+    keys.slice(0, keys.length-500).forEach(function(k){ delete PK_DELTA.ackedOpIds[k]; });
+  }
+}
 function pkLoadOpsQueue(){
-  try{PK_DELTA.queue=JSON.parse(localStorage.getItem(PK_OPS_KEY)||"[]")||[];}catch(e){PK_DELTA.queue=[];}
-  if(!Array.isArray(PK_DELTA.queue)) PK_DELTA.queue=[];
+  var ram=Array.isArray(PK_DELTA.queue)?PK_DELTA.queue:[];
+  var ack=PK_DELTA.ackedOpIds||{};
+  if(PK_DELTA.storageDirty){
+    PK_DELTA.queue=(window.CatalogCore&&CatalogCore.packingMergeOpsQueues)
+      ? CatalogCore.packingMergeOpsQueues(ram, [], ack)
+      : ram;
+    return;
+  }
+  var stored=[];
+  try{stored=JSON.parse(localStorage.getItem(PK_OPS_KEY)||"[]")||[];}catch(e){stored=[];}
+  if(!Array.isArray(stored)) stored=[];
+  PK_DELTA.queue=(window.CatalogCore&&CatalogCore.packingMergeOpsQueues)
+    ? CatalogCore.packingMergeOpsQueues(ram, stored, ack)
+    : stored;
 }
 function pkSaveOpsQueue(){
-  if(!pkTrySetStorage(PK_OPS_KEY, JSON.stringify(PK_DELTA.queue||[])))
-    toast("บันทึกในเครื่องไม่ได้ · Storage full","err");
+  if(!(PK_DELTA.queue&&PK_DELTA.queue.length)){
+    try{localStorage.removeItem(PK_OPS_KEY);}catch(e){}
+    PK_DELTA.storageDirty=false;
+    return true;
+  }
+  var ok=pkTrySetStorage(PK_OPS_KEY, JSON.stringify(PK_DELTA.queue));
+  PK_DELTA.storageDirty=!ok;
+  if(!ok) toast("บันทึกในเครื่องไม่ได้ · Storage full","err");
+  return ok;
 }
 function pkPendingOpsFor(boxNo){
   boxNo=String(boxNo||"").trim().toUpperCase();
@@ -5002,16 +5081,38 @@ function pkCancelFlushTimer(boxNo){
   var key=String(boxNo||"").toUpperCase();
   if(pkEnqueueDelta.timers[key]){clearTimeout(pkEnqueueDelta.timers[key]); delete pkEnqueueDelta.timers[key];}
 }
+function pkSetFlushErr(boxNo, err){
+  PK_DELTA.lastErr=err||null;
+  var key=String(boxNo||"").trim().toUpperCase();
+  if(!key) return;
+  if(!PK_DELTA.lastErrByBox) PK_DELTA.lastErrByBox={};
+  if(err) PK_DELTA.lastErrByBox[key]=err;
+  else delete PK_DELTA.lastErrByBox[key];
+}
+function pkGetFlushErr(boxNo){
+  var key=String(boxNo||"").trim().toUpperCase();
+  return (key&&PK_DELTA.lastErrByBox&&PK_DELTA.lastErrByBox[key])||null;
+}
 function pkAbortBoxSync(b){
   if(!b) return;
   if(b.boxNo){
     pkCancelFlushTimer(b.boxNo);
     if(PK_DELTA.flushRetryTimer){clearTimeout(PK_DELTA.flushRetryTimer); PK_DELTA.flushRetryTimer=null;}
     PK_DELTA.flushRetryAttempt=0;
-    PK_DELTA.lastErr=null;
+    pkSetFlushErr(b.boxNo, null);
     pkDropOpsForBox(b.boxNo);
   }
   pkClearMirrorDraft(b);
+}
+function pkScheduleOtherPendingBoxFlush(excludeBoxNo){
+  var ex=String(excludeBoxNo||"").trim().toUpperCase();
+  var next=(PK_DELTA.queue||[]).filter(function(q){
+    if(!q||!q.boxNo||!(q.ops&&q.ops.length)) return false;
+    if(ex&&String(q.boxNo).trim().toUpperCase()===ex) return false;
+    var d=localDraftByNo(q.boxNo);
+    return !(d&&d.reopened);
+  })[0];
+  if(next&&next.boxNo) pkScheduleFlushFollowUp(next.boxNo);
 }
 function pkPackAppendIsUnknown(res){
   return window.CatalogCore&&CatalogCore.packingAppendOpsIsUnknownApi
@@ -5047,25 +5148,60 @@ function pkScheduleFlushBackoff(boxNo){
     pkFlushPackOps(boxNo);
   }, delay);
 }
+function pkFlushAllPendingBuckets(){
+  if(pkSaving) return;
+  pkLoadOpsQueue();
+  var target=(PK_DELTA.queue||[]).filter(function(q){
+    if(!q||!q.boxNo||!(q.ops&&q.ops.length)) return false;
+    var d=localDraftByNo(q.boxNo);
+    return !(d&&d.reopened);
+  })[0];
+  if(target&&target.boxNo) pkFlushPackOps(target.boxNo);
+}
+function pkHasUnsavedWork(){
+  if(pkSaving||PK_DELTA.flushing) return true;
+  var anyPending=(PK_DELTA.queue||[]).some(function(q){ return q&&q.ops&&q.ops.length>0; });
+  if(anyPending) return true;
+  var ids=Object.keys((PK&&PK.drafts)||{});
+  for(var i=0;i<ids.length;i++){
+    var d=PK.drafts[ids[i]];
+    if(d&&d.dirty) return true;
+  }
+  return false;
+}
 function pkEnsurePackConnectivityHooks(){
   if(pkEnsurePackConnectivityHooks.done) return;
   pkEnsurePackConnectivityHooks.done=true;
   function wake(){
     if(pkSaving) return;
+    pkFlushAllPendingBuckets();
     if(!pkPackBoxActive()) return;
+    pkEnsureSupabaseRealtime();
     var b=curBox(); if(!b||!b.boxNo) return;
-    var pending=pkPendingOpsCount(b.boxNo);
-    if(pending&&!b.reopened) pkFlushPackOps(b.boxNo);
-    else pkPullBoxSync(true);
+    if(!pkPendingOpsCount(b.boxNo)) pkPullBoxSync(true);
+  }
+  function flushOnHide(){
+    if(pkSaving) return;
+    try{ pkPersist(); }catch(e){}
+    pkFlushAllPendingBuckets();
   }
   window.addEventListener("online", wake);
   document.addEventListener("visibilitychange", function(){
-    if(document.visibilityState==="visible") wake();
+    if(document.visibilityState==="hidden") flushOnHide();
+    else if(document.visibilityState==="visible") wake();
   });
+  window.addEventListener("pagehide", flushOnHide);
 }
 function pkDropOpsForBox(boxNo){
   pkLoadOpsQueue();
   var key=String(boxNo||"").trim().toUpperCase();
+  var droppedIds=[];
+  (PK_DELTA.queue||[]).forEach(function(q){
+    if(String(q.boxNo||"").toUpperCase()===key){
+      (q.ops||[]).forEach(function(o){ if(o&&o.opId) droppedIds.push(String(o.opId)); });
+    }
+  });
+  if(droppedIds.length) pkMarkAckedOpIds(droppedIds);
   PK_DELTA.queue=(PK_DELTA.queue||[]).filter(function(q){return String(q.boxNo||"").toUpperCase()!==key;});
   pkSaveOpsQueue();
 }
@@ -5109,7 +5245,7 @@ function pkSeedLocalDeltas(b, serverBox){
   if(!b||!b.boxNo||b.deltaSeeded) return 0;
   var serverLines=(serverBox&&(serverBox.items||serverBox.lines))||[];
   var partials=window.CatalogCore&&CatalogCore.packingSeedDeltaPartials
-    ? CatalogCore.packingSeedDeltaPartials(b.lines||[], serverLines)
+    ? CatalogCore.packingSeedDeltaPartials(b.lines||[], serverLines, pkPendingOpsFor(b.boxNo))
     : [];
   var n=0;
   (partials||[]).forEach(function(p){
@@ -5134,10 +5270,15 @@ function pkFlushPackOps(boxNo, opts){
         boxNo: boxNo,
         pendingCount: pendingCount,
         flushing: !!PK_DELTA.flushing,
+        flushingBoxNo: PK_DELTA.flushingBoxNo||"",
         disabled: !!unknownDisabled
       })
-    : (!boxNo ? "empty" : unknownDisabled ? "disabled" : PK_DELTA.flushing ? "reuse" : pendingCount ? "start" : "empty");
+    : (!boxNo ? "empty" : unknownDisabled ? "disabled" : PK_DELTA.flushing ? ((PK_DELTA.flushingBoxNo&&!pkSameBoxNo(PK_DELTA.flushingBoxNo, boxNo)) ? "wait" : "reuse") : pendingCount ? "start" : "empty");
   if(action==="empty"||action==="disabled") return Promise.resolve(null);
+  if(action==="wait"){
+    var waitP=PK_DELTA.flushPromise||Promise.resolve(null);
+    return waitP.then(function(){ return pkFlushPackOps(boxNo, opts); }, function(){ return pkFlushPackOps(boxNo, opts); });
+  }
   if(action==="reuse") return PK_DELTA.flushPromise||Promise.resolve(null);
   var ops=bucket.ops.slice();
   var wireOps=ops.map(function(o){
@@ -5167,6 +5308,10 @@ function pkFlushPackOps(boxNo, opts){
   }
   function pkClearSentFlags(){
     ops.forEach(function(o){ if(o) delete o._sent; });
+    var curBkt=(PK_DELTA.queue||[]).filter(function(q){return String(q.boxNo||"").toUpperCase()===boxNo.toUpperCase();})[0];
+    if(curBkt&&curBkt.ops){
+      curBkt.ops.forEach(function(o){ if(o&&o.opId&&flushIds[String(o.opId)]) delete o._sent; });
+    }
     pkSaveOpsQueue();
   }
   PK_DELTA.flushPromise=apiPost({action:"appendpackops", boxNo:boxNo, deviceId:pkDeviceId(), ops:wireOps, label:packedByName()}, postOpts).then(function(res){
@@ -5174,19 +5319,19 @@ function pkFlushPackOps(boxNo, opts){
       pkClearSentFlags();
       pkClearFlushState();
       PK_DELTA.ok=false;
-      PK_DELTA.lastErr={unknownApi:true, message:String((res&&res.error)||"unknown api")};
+      pkSetFlushErr(boxNo, {unknownApi:true, message:String((res&&res.error)||"unknown api")});
       toast("ซิงก์แพ็คไม่พร้อม · Packing sync unavailable ("+PK_DELTA.lastErr.message+")","err");
       pkUpdatePeerBanner(); pkFlushSupabaseSyncDirty(); return null;
     }
     if(!res||!res.ok){
       if(res&&(res.error==="LOCK_BUSY"||res.retryable)){
-        PK_DELTA.lastErr=new Error(res.error||"LOCK_BUSY");
+        pkSetFlushErr(boxNo, new Error(res.error||"LOCK_BUSY"));
         pkClearFlushState();
         throw PK_DELTA.lastErr;
       }
       if(res&&res.error==="STALE_VERSION"){
         pkClearSentFlags();
-        PK_DELTA.lastErr=new Error((res&&res.error)||"flush fail");
+        pkSetFlushErr(boxNo, new Error((res&&res.error)||"flush fail"));
         pkClearFlushState();
         if(curBox()&&pkSameBoxNo(curBox().boxNo, boxNo)){
           var staleBox=pkNormalizeServerBox(res);
@@ -5200,11 +5345,12 @@ function pkFlushPackOps(boxNo, opts){
         pkDropOpsForBox(boxNo);
         pkClearFlushState();
         toast("กล่องถูกลบหรือยกเลิก ยกเลิกการซิงก์ · Box deleted/cancelled, sync dropped","err");
+        pkScheduleOtherPendingBoxFlush(boxNo);
         pkUpdatePeerBanner();
         pkFlushSupabaseSyncDirty();
         return null;
       }
-      PK_DELTA.lastErr=new Error((res&&res.error)||"flush fail");
+      pkSetFlushErr(boxNo, new Error((res&&res.error)||"flush fail"));
       pkClearFlushState();
       toast("ซิงก์ไม่สำเร็จ รายการยังค้างในเครื่อง · Sync failed, scans kept queued ("+PK_DELTA.lastErr.message+")","err");
       pkScheduleFlushBackoff(boxNo);
@@ -5213,13 +5359,23 @@ function pkFlushPackOps(boxNo, opts){
       return null;
     }
     PK_DELTA.ok=true;
-    PK_DELTA.lastErr=null;
+    pkSetFlushErr(boxNo, null);
     PK_DELTA.flushRetryAttempt=0;
     if(PK_DELTA.flushRetryTimer){clearTimeout(PK_DELTA.flushRetryTimer); PK_DELTA.flushRetryTimer=null;}
-    var sent={}; ops.forEach(function(o){if(o.opId) sent[o.opId]=1;});
+    var sent={};
+    var sentIds=[];
+    ops.forEach(function(o){
+      if(o&&o.opId){
+        var oid=String(o.opId);
+        sent[oid]=1;
+        sentIds.push(oid);
+      }
+    });
+    pkMarkAckedOpIds(sentIds);
+    pkLoadOpsQueue();
     PK_DELTA.queue=(PK_DELTA.queue||[]).map(function(q){
       if(String(q.boxNo||"").toUpperCase()!==boxNo.toUpperCase()) return q;
-      q.ops=(q.ops||[]).filter(function(o){return !o.opId||!sent[o.opId];});
+      q.ops=(q.ops||[]).filter(function(o){return !o.opId||!sent[String(o.opId)];});
       return q;
     }).filter(function(q){return q.ops&&q.ops.length;});
     pkSaveOpsQueue();
@@ -5229,14 +5385,23 @@ function pkFlushPackOps(boxNo, opts){
         pkApplyServerBox(curBox(), norm, true, "flush");
       else if(res.rev!=null) curBox().rev=res.rev;
       if(res.peers) curBox().peers=res.peers;
+    }else{
+      var otherDraft=localDraftByNo(boxNo);
+      if(otherDraft){
+        var otherNorm=pkNormalizeServerBox(res);
+        if(otherNorm&&(Array.isArray(otherNorm.items)||Array.isArray(otherNorm.lines)))
+          pkApplyServerBox(otherDraft, otherNorm, true, "flush");
+        else if(res.rev!=null) otherDraft.rev=res.rev;
+      }
     }
     pkClearFlushState();
     if(pkPendingOpsCount(boxNo)) pkScheduleFlushFollowUp(boxNo);
+    else pkScheduleOtherPendingBoxFlush(boxNo);
     pkUpdatePeerBanner();
     pkFlushSupabaseSyncDirty();
     return res;
   }).catch(function(err){
-    PK_DELTA.lastErr=err||new Error("network flush");
+    pkSetFlushErr(boxNo, err||new Error("network flush"));
     pkClearFlushState();
     toast("ซิงก์ไม่สำเร็จ จะลองใหม่ · Sync failed, will retry","err");
     pkScheduleFlushBackoff(boxNo);
@@ -5323,19 +5488,29 @@ function pkApplyServerBox(b, serverBox, keepPending, source){
     : /^(closed|edited|saved|done|complete)$/i.test(srvSt)));
   var transitionedToClosed=!b.reopened&&isSrvClosed;
   if(srvStRaw) b.status=srvStRaw;
+  // First contact with a delta-capable server: seed local excess before adopting / marking reopened
+  if(hasLines&&!b.reopened&&b.boxNo&&!b.deltaSeeded) pkSeedLocalDeltas(b, serverBox);
   if(transitionedToClosed) b.reopened=true;
   if(!hasLines){
-    if(serverBox.rev!=null) b.rev=serverBox.rev;
+    if(serverBox.rev!=null&&serverBox.rev!==""){
+      var locRev=b.rev!=null&&b.rev!==""?Number(b.rev):NaN;
+      var srvRev=Number(serverBox.rev);
+      if(isFinite(locRev)&&isFinite(srvRev)&&srvRev>locRev+1){
+        b.rev=locRev+1;
+      }else if(isFinite(srvRev)&&(isFinite(locRev)||srvRev<=1)){
+        b.rev=serverBox.rev;
+      }
+    }
     if(transitionedToClosed&&b.boxNo){
+      b._reopenPeerWarn=serverBox.rev!=null?String(serverBox.rev):"chg";
       pkCancelFlushTimer(b.boxNo);
       pkDropOpsForBox(b.boxNo);
       toast("ใบแพ็คนี้ถูกปิดจากเครื่องอื่นแล้ว · Box was closed on another device","warn");
     }
+    pkSbSyncDirty=true;
     pkPersist();
     return true;
   }
-  // First contact with a delta-capable server: seed local excess before adopting
-  if(!b.reopened&&b.boxNo&&!b.deltaSeeded) pkSeedLocalDeltas(b, serverBox);
   if(serverBox.rev!=null) b.rev=serverBox.rev;
   var serverLines=serverBox.items||serverBox.lines||[];
   var pendingRaw=keepPending?pkPendingOpsFor(b.boxNo):[];
@@ -5461,8 +5636,10 @@ function pkPullBoxSync(force){
   if(!should) return Promise.resolve(null);
   var no=b.boxNo;
   var t0=Date.now();
+  var myPollSeq=++PK_DELTA.pollSeq;
   PK_DELTA.pollInFlight=true;
   var boxP=apiGet({api:"box", no:no}).then(function(res){
+    if(myPollSeq!==PK_DELTA.pollSeq) return {ok:true, stale:true};
     if(!res||!res.ok) return {ok:false};
     if(!(curBox()&&pkSameBoxNo(curBox().boxNo, no))) return {ok:true};
     var box=pkNormalizeServerBox(res)||res.box;
@@ -5475,9 +5652,10 @@ function pkPullBoxSync(force){
     return {ok:true};
   }).catch(function(){return {ok:false, error:true};});
   var totP=b.from
-    ? pkFetchCounterPacked(b.from, b.boxNo||"", true).then(function(){ pkRefreshCounterPackedUi(); return {ok:true}; }).catch(function(){return {ok:false, error:true};})
+    ? pkFetchCounterPacked(b.from, b.boxNo||"", true).then(function(){ if(myPollSeq===PK_DELTA.pollSeq) pkRefreshCounterPackedUi(); return {ok:true}; }).catch(function(){return {ok:false, error:true};})
     : Promise.resolve({ok:true});
   return Promise.all([boxP, totP]).then(function(parts){
+    if(myPollSeq!==PK_DELTA.pollSeq) return null;
     var dur=Date.now()-t0;
     var errored=parts.some(function(p){return p&&p.error;});
     var next;
@@ -5494,6 +5672,7 @@ function pkPullBoxSync(force){
     pkMaybeSendPresence();
     return {durationMs:dur, errored:errored, nextIntervalMs:next};
   }).catch(function(){
+    if(myPollSeq!==PK_DELTA.pollSeq) return null;
     if(pkIsSupabaseBackend()){
       PK_DELTA.pollIntervalMs=window.PackingBackend&&PackingBackend.PACKING_SUPABASE_FALLBACK_POLL_MS
         ? Number(PackingBackend.PACKING_SUPABASE_FALLBACK_POLL_MS)||60000
@@ -5505,8 +5684,10 @@ function pkPullBoxSync(force){
     }
     return null;
   }).finally(function(){
-    PK_DELTA.pollInFlight=false;
-    pkFlushSupabaseSyncDirty();
+    if(myPollSeq===PK_DELTA.pollSeq){
+      PK_DELTA.pollInFlight=false;
+      pkFlushSupabaseSyncDirty();
+    }
   });
 }
 function pkSchedulePackPoll(){
@@ -5543,6 +5724,7 @@ function pkSchedulePresence(){
 }
 function pkStartPackPoll(){
   pkStopPackPoll();
+  pkEnsurePackConnectivityHooks();
   pkNoteUserAct();
   if(pkIsSupabaseBackend()){
     PK_DELTA.pollIntervalMs=window.PackingBackend&&PackingBackend.PACKING_SUPABASE_FALLBACK_POLL_MS
@@ -5568,7 +5750,9 @@ function pkStopPackPoll(){
   if(PK_DELTA.pollTimer){clearTimeout(PK_DELTA.pollTimer);PK_DELTA.pollTimer=null;}
   if(PK_DELTA.presenceTimer){clearTimeout(PK_DELTA.presenceTimer);PK_DELTA.presenceTimer=null;}
   if(PK_DELTA.flushRetryTimer){clearTimeout(PK_DELTA.flushRetryTimer); PK_DELTA.flushRetryTimer=null;}
+  PK_DELTA.pollSeq=(PK_DELTA.pollSeq||0)+1;
   PK_DELTA.pollInFlight=false;
+  if(pkSbRealtime&&pkSbRealtime._reconnT){clearTimeout(pkSbRealtime._reconnT);pkSbRealtime._reconnT=null;}
   if(pkSbRealtime) pkSbRealtime.stopAll();
   pkClearSbPeers();
   pkSbSyncDirty=false;
@@ -6801,8 +6985,11 @@ function pkActiveSohMap(){
 function pkPackedMapsForBox(b){
   var thisMap=packingSkuQtyMapFn(packItemList(b)||{});
   var other=PK_CTR_PACK.map||{};
-  var sameCtr=!!(b&&b.from&&String(b.from).trim().toLowerCase()===String(PK_CTR_PACK.counter||"").trim().toLowerCase());
-  var useCtr=sameCtr&&PK_CTR_PACK.backendOk===true;
+  var useCtr=window.CatalogCore&&CatalogCore.packingShouldUseCounterPacked
+    ? CatalogCore.packingShouldUseCounterPacked(b, PK_CTR_PACK)
+    : !!(b&&b.from&&PK_CTR_PACK.backendOk===true
+      && String(b.from).trim().toLowerCase()===String(PK_CTR_PACK.counter||"").trim().toLowerCase()
+      && String(PK_CTR_PACK.exclude||"").trim().toUpperCase()===String(b.boxNo||"").trim().toUpperCase());
   var all=useCtr?packingMergeCounterPackedFn(other, thisMap):thisMap;
   return {thisMap:thisMap, allMap:all, counterWide:useCtr};
 }
@@ -8736,15 +8923,20 @@ function pkFetchCounterPacked(counter, excludeBoxNo, force){
   counter=String(counter||"").trim();
   if(!counter) return Promise.resolve(null);
   var excl=String(excludeBoxNo||"").trim().toUpperCase();
+  var reqKey=counter.toLowerCase()+"|"+excl;
   var same=String(PK_CTR_PACK.counter||"").toLowerCase()===counter.toLowerCase()
     && String(PK_CTR_PACK.exclude||"").toUpperCase()===excl
     && PK_CTR_PACK.backendOk===true
     && (Date.now()-(PK_CTR_PACK.fetchedAt||0)<4000);
   if(!force&&same) return Promise.resolve(PK_CTR_PACK);
-  if(PK_CTR_PACK.loading&&!force) return Promise.resolve(PK_CTR_PACK);
+  if(PK_CTR_PACK.loading&&!force&&PK_CTR_PACK.loadingKey===reqKey) return Promise.resolve(PK_CTR_PACK);
+  var mySeq=++PK_CTR_PACK.reqSeq;
   PK_CTR_PACK.loading=true;
+  PK_CTR_PACK.loadingKey=reqKey;
   return apiGet({api:"packtotals", counter:counter, q:counter, exclude:excl}).then(function(res){
+    if(mySeq!==PK_CTR_PACK.reqSeq) return null;
     PK_CTR_PACK.loading=false;
+    PK_CTR_PACK.loadingKey="";
     if(pkSohIsUnknownApi(res)){ PK_CTR_PACK.backendOk=false; return null; }
     if(!res||!res.ok){ PK_CTR_PACK.backendOk=false; return null; }
     PK_CTR_PACK.backendOk=true;
@@ -8754,7 +8946,13 @@ function pkFetchCounterPacked(counter, excludeBoxNo, force){
     PK_CTR_PACK.pkCount=res.pkCount||(res.pkNos&&res.pkNos.length)||0;
     PK_CTR_PACK.fetchedAt=Date.now();
     return PK_CTR_PACK;
-  }).catch(function(){ PK_CTR_PACK.loading=false; PK_CTR_PACK.backendOk=false; return null; });
+  }).catch(function(){
+    if(mySeq!==PK_CTR_PACK.reqSeq) return null;
+    PK_CTR_PACK.loading=false;
+    PK_CTR_PACK.loadingKey="";
+    PK_CTR_PACK.backendOk=false;
+    return null;
+  });
 }
 function pkRefreshCounterPackedUi(){
   if(!pkPackBoxActive()) return;
@@ -9044,7 +9242,7 @@ function setTab(t,noShow){
   scWedgeBufReset();
   hideSug();
   closeSheet(false);
-  if(MODE!=="pack"){pkHideSnackbar();pkUpdateBoxBanner();}
+  if(MODE!=="pack"){pkEnterLockQueue=[];pkHideSnackbar();pkUpdateBoxBanner();try{pkStopPackPoll();}catch(ePkPoll){}}
   if(MODE!=="count"){ scParkScan(false); try{scStopDeltaPoll();}catch(eDelta){} }
   // Camera stop/start must never abort tab chrome — render pack/count/info regardless.
   try{
@@ -9101,7 +9299,7 @@ function pkEnterBoxHist(){
 function pkShow(v){
   PKVIEW=v;
   scWedgeBufReset();
-  if(v!=="box") pkLaptopCamOpen=false;
+  if(v!=="box"){ pkEnterLockQueue=[]; pkLaptopCamOpen=false; }
   pkSyncLaptopBodyClasses();
   pkHideAll();
   show($("out"),false);
@@ -9801,13 +9999,18 @@ function pkFormSubmit(){
   pkReserve(b);
 }
 function pkReserve(b){
-  if(!b||b.boxNo||b.reserving) return;
+  if(!b||b.boxNo) return Promise.resolve((b&&b.boxNo)||"");
+  if(b.reserving&&b._reservePromise&&typeof b._reservePromise.then==="function") return b._reservePromise;
   b.reserving=true; pkRenderHead();
-  apiPost({action:"newbox",box:pkHeader(b)}).then(function(res){
+  var p=apiPost({action:"newbox",box:pkHeader(b)}).then(function(res){
     b.reserving=false;
+    if(b._reservePromise===p) delete b._reservePromise;
     if(res&&res.ok&&res.box&&res.box.boxNo&&PK.drafts[b.id]===b&&!b.boxNo){
       b.boxNo=res.box.boxNo; b.status=res.box.status||"Open"; if(res.box.created) b.created=res.box.created;
       if(res.box.rev!=null) b.rev=res.box.rev;
+      pkPersist();
+      if(b.from) pkFetchCounterPacked(b.from, b.boxNo, true).then(function(){ pkRefreshCounterPackedUi(); }).catch(function(){});
+      if(pkSaving){ pkRenderHead(); return b.boxNo; }
       // Lines scanned before boxNo arrived were never enqueued — seed them now
       if((b.lines||[]).length){
         pkSeedLocalDeltas(b, {items:[], lines:[], supportsDelta:true, rev:res.box.rev});
@@ -9821,7 +10024,15 @@ function pkReserve(b){
       pkEnsureSupabaseRealtime();
     }
     pkRenderHead();
-  }).catch(function(){b.reserving=false;pkRenderHead();});
+    return (b&&b.boxNo)||"";
+  }).catch(function(){
+    b.reserving=false;
+    if(b._reservePromise===p) delete b._reservePromise;
+    pkRenderHead();
+    return "";
+  });
+  b._reservePromise=p;
+  return p;
 }
 
 /* ---------- open box (packing) ---------- */
@@ -10440,6 +10651,7 @@ function pkAfter(){
 }
 function openSheet(title,sub,opts){
   scWedgeBufReset();
+  pkEnterLockQueue=[];
   scBatchPickerTeardown();
   if(scanning) pauseCam();
   var tt=$("toast"); if(tt) tt.className="toast";
@@ -10471,7 +10683,8 @@ function closeSheet(resume){
   $("sh-body").innerHTML="";
   if(MODE==="count"&&scScanLock&&!SC.stage) scUnlockScan();
   refocusScScanInput();
-  if(resume){ pkAfter(); pkFlushSupabaseSyncDirty(); }
+  if(resume) pkAfter();
+  if(MODE==="pack") pkFlushSupabaseSyncDirty();
 }
 function pkPick(rows,text,msg,allowUnknown,qty){
   qty=Math.max(1,Math.round(Number(qty)||1));
@@ -10485,7 +10698,7 @@ function pkPick(rows,text,msg,allowUnknown,qty){
   var ordered=window.CatalogCore&&CatalogCore.sortPickRowsInBoxFirst
     ?CatalogCore.sortPickRowsInBoxFirst(rows,inSet)
     :(rows||[]).slice().sort(function(a,c){
-      var ai=inSet[String(a.sku).toUpperCase()]?0:1, ci=inSet[String(c.sku).toUpperCase()]?0:1;
+      var ai=inSet[String(a.sku||"").trim().toUpperCase()]?0:1, ci=inSet[String(c.sku||"").trim().toUpperCase()]?0:1;
       return ai-ci;
     });
   var body=openSheet("เลือกสินค้า · Pick item",msg+" · "+String(text||"").trim());
@@ -10502,7 +10715,7 @@ function pkPick(rows,text,msg,allowUnknown,qty){
     type.textContent=pkTypeLabel(bucket);
     var meta=btn.querySelector(".sug-meta");
     if(meta) meta.appendChild(type); else btn.appendChild(type);
-    var line=b?findLine(b,"S:"+String(row.sku).toUpperCase()):null;
+    var line=b?findLine(b,"S:"+String(row.sku||"").trim().toUpperCase()):null;
     if(line&&Number(line.qty)>0){
       var badge=document.createElement("span");
       badge.className="sug-inbox";
@@ -10542,7 +10755,7 @@ function pkFlushPackOpsWithRetry(boxNo){
       var still=pkPendingOpsCount(boxNo);
       if(!still) return res;
       if(PK_DELTA.ok===false&&(PK_DELTA.lastErr&&PK_DELTA.lastErr.unknownApi)) return res;
-      var err=PK_DELTA.lastErr;
+      var err=pkGetFlushErr(boxNo);
       if(!err&&PK_DELTA.ok!==false) err=new Error("network flush pending");
       else if(!err) err=new Error("flush pending");
       var retry=window.CatalogCore&&CatalogCore.packingSaveShouldRetry
@@ -10555,7 +10768,7 @@ function pkFlushPackOpsWithRetry(boxNo){
       return pkSleep(delay).then(once);
     }, function(){
       var still=pkPendingOpsCount(boxNo);
-      var err=PK_DELTA.lastErr||new Error("network flush");
+      var err=pkGetFlushErr(boxNo)||new Error("network flush");
       var retry=still&&window.CatalogCore&&CatalogCore.packingSaveShouldRetry
         ? CatalogCore.packingSaveShouldRetry(attempt, max, err)
         : still&&attempt<max;
@@ -10673,8 +10886,11 @@ function pkDoSaveBox(){
       throw err;
     });
   }
-  var flushP=(b.boxNo&&!b.reopened)?pkFlushPackOpsWithRetry(b.boxNo):Promise.resolve(null);
-  flushP.then(function(){
+  var reserveP=(b._reservePromise&&typeof b._reservePromise.then==="function"&&!b.boxNo)?b._reservePromise.catch(function(){}):Promise.resolve();
+  reserveP.then(function(){
+    var flushP=(b.boxNo&&!b.reopened)?pkFlushPackOpsWithRetry(b.boxNo):Promise.resolve(null);
+    return flushP;
+  }).then(function(){
     if(!b.reopened){
       var still=pkPendingOpsCount(b.boxNo);
       if(still&&PK_DELTA.ok!==false){
@@ -15604,6 +15820,7 @@ function scExport(kind){
 
 function pkInit(){
   pkLoad(); pkDot();
+  pkEnsurePackConnectivityHooks();
   if($("theme-tog")) $("theme-tog").onclick=function(e){e.preventDefault();piToggleTheme();};
   paintThemeTog();
   $("tab-info").onclick=function(){if(MODE!=="info") setTab("info");};
@@ -15723,8 +15940,7 @@ function pkInit(){
   if(deep){setTab("pack",true);pkOpenView(deep.toUpperCase());}
   else if(t==="pack") setTab("pack");
   window.addEventListener("beforeunload",function(e){
-    var b=curBox();
-    if(MODE==="pack"&&b&&b.dirty){e.preventDefault();e.returnValue="";}
+    if(pkHasUnsavedWork()){e.preventDefault();e.returnValue="";}
   });
 }
 

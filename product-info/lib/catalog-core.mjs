@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261226e";
+export var VERSION = "20261226f";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -6811,6 +6811,8 @@ export function packingPendingOpsForApply(pendingOps, opts) {
 
 /** Regenerable catalog cache keys (Price Check + Item Master share origin quota). */
 export var PACKING_LS_CATALOG_KEY_RE = /^(productInfo\.cat|priceCheck\.cat|pc_cat)/i;
+/** Regenerable recent boxes list cache key — safe to evict on quota full. */
+export var PACKING_LS_LIST_KEY = "productInfo.pack.list";
 /** Mirror draft prefix — stale ones may be evicted; keep active box mirror. */
 export var PACKING_LS_DRAFT_PREFIX = "productInfo.pack.draft.";
 
@@ -6831,9 +6833,9 @@ export function packingIsStorageQuotaError(err) {
 
 /**
  * Ordered localStorage keys safe to remove when quota is full.
- * Catalog caches first, then stale pack.draft.* (never keepKeys / keepMirrorKey).
+ * Catalog caches first, then recent boxes list cache, then stale pack.draft.* (never keepKeys / keepMirrorKey).
  * @param {string[]} allKeys
- * @param {{keepKeys?: string[], keepMirrorKey?: string, catalogKeyRe?: RegExp, draftPrefix?: string}|null} [opts]
+ * @param {{keepKeys?: string[], keepMirrorKey?: string, catalogKeyRe?: RegExp, listKey?: string, draftPrefix?: string}|null} [opts]
  * @returns {string[]}
  */
 export function packingLocalStorageEvictKeys(allKeys, opts) {
@@ -6846,22 +6848,25 @@ export function packingLocalStorageEvictKeys(allKeys, opts) {
   var keepMirror = String(opts.keepMirrorKey || "");
   if (keepMirror) keep[keepMirror] = 1;
   var catalogRe = opts.catalogKeyRe || PACKING_LS_CATALOG_KEY_RE;
+  var listKey = opts.listKey != null ? String(opts.listKey) : PACKING_LS_LIST_KEY;
   var draftPrefix =
     opts.draftPrefix != null ? String(opts.draftPrefix) : PACKING_LS_DRAFT_PREFIX;
   var catalogs = [];
+  var listCaches = [];
   var drafts = [];
   (allKeys || []).forEach(function (k) {
     k = String(k || "");
     if (!k || keep[k]) return;
     if (catalogRe.test(k)) catalogs.push(k);
+    else if (listKey && k === listKey) listCaches.push(k);
     else if (draftPrefix && k.indexOf(draftPrefix) === 0) drafts.push(k);
   });
-  return catalogs.concat(drafts);
+  return catalogs.concat(listCaches, drafts);
 }
 
 /**
  * localStorage.setItem with one quota-eviction retry.
- * Evicts regenerable catalog caches + stale pack.draft.* only.
+ * Evicts regenerable catalog caches + recent boxes list cache + stale pack.draft.* only.
  * @param {{setItem: Function, removeItem?: Function, key?: Function, length?: number}} storage
  * @param {string} key
  * @param {string} value
@@ -6911,11 +6916,58 @@ export function packingTrySetLocalStorage(storage, key, value, opts) {
 }
 
 /**
- * Positive qty diffs (local − server) as seed delta partials (no opId).
+ * H6: Merge RAM + storage delta op queues without losing another tab's ops
+ * and without resurrecting opIds already acknowledged/dropped in this tab.
+ * @param {Array<{boxNo:string, ops:Array}>} ramQueue
+ * @param {Array<{boxNo:string, ops:Array}>} storageQueue
+ * @param {Object<string, any>|null} [ackedOpIds]
+ * @returns {Array<{boxNo:string, ops:Array}>}
+ */
+export function packingMergeOpsQueues(ramQueue, storageQueue, ackedOpIds) {
+  var ack = ackedOpIds || {};
+  var order = [];
+  var buckets = {};
+  function ingest(q) {
+    (Array.isArray(q) ? q : []).forEach(function (b) {
+      if (!b || !b.boxNo) return;
+      var rawNo = String(b.boxNo).trim();
+      var key = rawNo.toUpperCase();
+      if (!key) return;
+      if (!buckets[key]) {
+        buckets[key] = { boxNo: rawNo, ops: [], byId: {} };
+        order.push(key);
+      }
+      var dst = buckets[key];
+      (Array.isArray(b.ops) ? b.ops : []).forEach(function (op) {
+        if (!op) return;
+        var id = op.opId ? String(op.opId) : "";
+        if (id && ack[id]) return;
+        if (id && dst.byId[id]) {
+          if (op._sent) dst.byId[id]._sent = true;
+          return;
+        }
+        var copy = Object.assign({}, op);
+        dst.ops.push(copy);
+        if (id) dst.byId[id] = copy;
+      });
+    });
+  }
+  ingest(ramQueue);
+  ingest(storageQueue);
+  var out = [];
+  order.forEach(function (key) {
+    var b = buckets[key];
+    if (b.ops.length) out.push({ boxNo: b.boxNo, ops: b.ops });
+  });
+  return out;
+}
+
+/**
+ * Positive qty diffs (local − server[+pendingOps]) as seed delta partials (no opId).
  * Used when a boxNo is first assigned or on first contact with a delta-capable server
  * so in-progress draft lines are not wiped by an empty/partial server box.
  */
-export function packingSeedDeltaPartials(localLines, serverLines) {
+export function packingSeedDeltaPartials(localLines, serverLines, pendingOps) {
   function qtyByMapKey(lines) {
     var m = {};
     (lines || []).forEach(function (l) {
@@ -6938,8 +6990,12 @@ export function packingSeedDeltaPartials(localLines, serverLines) {
     });
     return m;
   }
+  var effectiveServer =
+    Array.isArray(pendingOps) && pendingOps.length > 0
+      ? applyPackingOps(serverLines || [], pendingOps).lines
+      : serverLines;
   var localQ = qtyByMapKey(localLines);
-  var serverQ = qtyByMapKey(serverLines);
+  var serverQ = qtyByMapKey(effectiveServer);
   var meta = metaByMapKey(localLines);
   var out = [];
   Object.keys(localQ).forEach(function (mk) {
@@ -7401,15 +7457,34 @@ export function packingSaveMaxWaitMs(maxAttempts, timeoutMs) {
 
 /**
  * pkFlushPackOps start policy.
- * @returns {"start"|"reuse"|"empty"|"disabled"}
+ * @returns {"start"|"reuse"|"wait"|"empty"|"disabled"}
  */
 export function packingFlushStartAction(opts) {
   opts = opts || {};
   if (opts.disabled) return "disabled";
   if (!opts.boxNo) return "empty";
   if (!(opts.pendingCount > 0)) return "empty";
-  if (opts.flushing) return "reuse";
+  if (opts.flushing) {
+    var cur = String(opts.flushingBoxNo || "").trim().toUpperCase();
+    var want = String(opts.boxNo || "").trim().toUpperCase();
+    if (cur && want && cur !== want) return "wait";
+    return "reuse";
+  }
   return "start";
+}
+
+/**
+ * H9: True only when counter-wide packtotals cache belongs to the same counter,
+ * loaded cleanly, AND excluded the exact current boxNo (prevents 2x double-count).
+ */
+export function packingShouldUseCounterPacked(box, ctrPack) {
+  if (!box || !ctrPack || ctrPack.backendOk !== true) return false;
+  var bFrom = String(box.from || "").trim().toLowerCase();
+  var cFrom = String(ctrPack.counter || "").trim().toLowerCase();
+  if (!bFrom || bFrom !== cFrom) return false;
+  var bNo = String(box.boxNo || "").trim().toUpperCase();
+  var cExcl = String(ctrPack.exclude || "").trim().toUpperCase();
+  return bNo === cExcl;
 }
 
 /**
@@ -8645,10 +8720,12 @@ if (typeof window !== "undefined") {
     packingShouldDeferServerBoxApply: packingShouldDeferServerBoxApply,
     packingPendingOpsForApply: packingPendingOpsForApply,
     PACKING_LS_CATALOG_KEY_RE: PACKING_LS_CATALOG_KEY_RE,
+    PACKING_LS_LIST_KEY: PACKING_LS_LIST_KEY,
     PACKING_LS_DRAFT_PREFIX: PACKING_LS_DRAFT_PREFIX,
     packingIsStorageQuotaError: packingIsStorageQuotaError,
     packingLocalStorageEvictKeys: packingLocalStorageEvictKeys,
     packingTrySetLocalStorage: packingTrySetLocalStorage,
+    packingMergeOpsQueues: packingMergeOpsQueues,
     packingSeedDeltaPartials: packingSeedDeltaPartials,
     packingDeleteEmptyBoxDeltas: packingDeleteEmptyBoxDeltas,
     applyPackingOps: applyPackingOps,
@@ -8668,6 +8745,7 @@ if (typeof window !== "undefined") {
     packingSaveAlreadyApplied: packingSaveAlreadyApplied,
     packingSaveMaxWaitMs: packingSaveMaxWaitMs,
     packingFlushStartAction: packingFlushStartAction,
+    packingShouldUseCounterPacked: packingShouldUseCounterPacked,
     packingAppendOpsIsUnknownApi: packingAppendOpsIsUnknownApi,
     packingFlushShouldDropQueuedOps: packingFlushShouldDropQueuedOps,
     packingFlushBackoffMs: packingFlushBackoffMs,
