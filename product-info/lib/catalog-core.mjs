@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261226b";
+export var VERSION = "20261226c";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -8261,6 +8261,23 @@ export function packingScanStageShiftBoxSeqAfterDelete(stage, deletedSeq) {
   };
 }
 
+export function packingScanStageNeedsScroll(rect, viewportHeight, topInset) {
+  if (!rect) return false;
+  var vh = Number(viewportHeight) || 0;
+  var pad = topInset == null ? 8 : Number(topInset);
+  var top = Number(rect.top);
+  var bottom = Number(rect.bottom);
+  var height = Number(rect.height != null ? rect.height : bottom - top);
+  if (!isFinite(top) || !isFinite(bottom) || !vh) return false;
+  // Hidden (display:none) element reports 0x0 rect
+  if (height <= 0 && top === 0 && bottom === 0) return false;
+  // Top clipped above viewport
+  if (top < pad) return true;
+  // Bottom clipped below viewport (skip if already parked near top on short viewports)
+  if (bottom > vh - pad && top > pad + 24) return true;
+  return false;
+}
+
 if (typeof window !== "undefined") {
   window.CatalogCore = {
     VERSION: VERSION,
@@ -8553,5 +8570,6 @@ if (typeof window !== "undefined") {
     packingScanStageActivePair: packingScanStageActivePair,
     packingScanStageShiftBoxSeqAfterDelete:
       packingScanStageShiftBoxSeqAfterDelete,
+    packingScanStageNeedsScroll: packingScanStageNeedsScroll,
   };
 }

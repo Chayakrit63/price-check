@@ -44,8 +44,8 @@ function memStorage(seed) {
   };
 }
 
-test("PackingActiveCounter VERSION lockstep 20261226b", () => {
-  assert.equal(VERSION, "20261226b");
+test("PackingActiveCounter VERSION lockstep 20261226c", () => {
+  assert.equal(VERSION, "20261226c");
   assert.equal(PK_ACTIVE_COUNTER_KEY, "productInfo.pk.activeCounter.v1");
   assert.equal(PK_ACTIVE_COUNTER_ALL, "__ALL__");
 });
@@ -279,9 +279,9 @@ test("pkOpenCounterCheck explicit seedCounter still wins (contract)", () => {
   assert.match(HTML, /pkOpenCounterCheck\(b\.from\)/);
 });
 
-test("index.html wires counter-first Packing UX + APP_VER 20261226b", () => {
-  assert.match(HTML, /APP_VER="20261226b"/);
-  assert.match(HTML, /lib\/packing-active-counter\.mjs\?v=20261226b/);
+test("index.html wires counter-first Packing UX + APP_VER 20261226c", () => {
+  assert.match(HTML, /APP_VER="20261226c"/);
+  assert.match(HTML, /lib\/packing-active-counter\.mjs\?v=20261226c/);
   assert.match(HTML, /resolveCounterCheckSeed/);
   assert.match(HTML, /id="pk-ctr-gate"/);
   assert.match(HTML, /id="pk-ctr-bar"/);
@@ -303,5 +303,5 @@ test("index.html wires counter-first Packing UX + APP_VER 20261226b", () => {
   assert.equal((HTML.match(/id="pk-ctr-pick-all"/g) || []).length, 1);
   assert.match(HTML, /id="pk-ctr-admin-open"/);
   assert.match(HTML, /id="pk-admin-mgr-sheet"/);
-  assert.match(ROOT_HTML, /APP_VER="20261226b"/);
+  assert.match(ROOT_HTML, /APP_VER="20261226c"/);
 });
