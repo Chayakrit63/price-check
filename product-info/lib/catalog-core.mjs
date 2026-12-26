@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261225d";
+export var VERSION = "20261225e";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -5133,6 +5133,7 @@ export function enrichCounterCheck(check, opts) {
  */
 export var COUNTER_CHECK_ISSUE_DEFS = [
   { key: "ALL", label: "All" },
+  { key: "issues", label: "มีปัญหา" },
   { key: "notStarted", label: "ยังไม่เริ่ม" },
   { key: "partial", label: "แพ็คบางส่วน" },
   { key: "nearDone", label: "ใกล้ครบ" },
@@ -5141,6 +5142,7 @@ export var COUNTER_CHECK_ISSUE_DEFS = [
   { key: "missing", label: "No POS" },
   { key: "done", label: "ครบ" },
   { key: "swapped", label: "สลับ" },
+  { key: "notInMaster", label: "No Master" },
   { key: "unsaved", label: "ยังไม่บันทึก" },
 ];
 
@@ -5174,12 +5176,24 @@ export function normalizeCounterCheckIssueCat(issue) {
     .trim()
     .toLowerCase();
   if (!ic || ic === "all") return "ALL";
+  if (ic === "มีปัญหา" || ic === "issues" || ic === "issue" || ic === "discrepancy" || ic === "diff")
+    return "issues";
   if (ic === "ขาด" || ic === "short" || ic === "leftover") return "leftover";
   if (ic === "เกิน" || ic === "over") return "over";
   if (ic === "nopos" || ic === "no_pos" || ic === "no pos" || ic === "missing")
     return "missing";
   if (ic === "ครบ" || ic === "ok" || ic === "done") return "done";
   if (ic === "สลับ" || ic === "swap" || ic === "swapped") return "swapped";
+  if (
+    ic === "notinmaster" ||
+    ic === "not_in_master" ||
+    ic === "not-in-master" ||
+    ic === "not in master" ||
+    ic === "nomaster" ||
+    ic === "no master" ||
+    ic === "nim"
+  )
+    return "notInMaster";
   if (
     ic === "ยังไม่เริ่ม" ||
     ic === "notstarted" ||
@@ -5214,7 +5228,8 @@ export function normalizeCounterCheckIssueCat(issue) {
 /**
  * Whether a row belongs in an issue chip / filter (overlapping views allowed).
  * ขาด = leftover status; ยังไม่เริ่ม / แพ็คบางส่วน partition leftover;
- * ใกล้ครบ = packed>0 and left∈{1,2}; ยังไม่บันทึก = draftPacked>0.
+ * ใกล้ครบ = packed>0 and left∈{1,2}; ยังไม่บันทึก = draftPacked>0;
+ * มีปัญหา = leftover|over|missing; No Master = notInMaster.
  */
 export function counterCheckRowMatchesIssue(r, issueCat) {
   if (!r) return false;
@@ -5223,15 +5238,20 @@ export function counterCheckRowMatchesIssue(r, issueCat) {
   var soh = Number(r.soh) || 0;
   var packed = Number(r.packed) || 0;
   var left = counterCheckRowRemaining(r);
+  var st = String(r.status || "");
+  if (ic === "issues") return st === "leftover" || st === "over" || st === "missing";
   if (ic === "swapped") return !!r.swapped;
+  if (ic === "notInMaster") {
+    return !!(r.notInMaster || String(r.flag || "").toUpperCase() === "NOT IN MASTER");
+  }
   if (ic === "leftover" || ic === "over" || ic === "missing" || ic === "done") {
-    return String(r.status || "") === ic;
+    return st === ic;
   }
   if (ic === "notStarted") return soh > 0 && packed === 0;
   if (ic === "partial") return soh > 0 && packed > 0 && packed < soh;
   if (ic === "nearDone") return packed > 0 && left >= 1 && left <= 2;
   if (ic === "unsaved") return (Number(r.draftPacked) || 0) > 0;
-  return String(r.status || "") === ic;
+  return st === ic;
 }
 
 /**
@@ -5334,6 +5354,7 @@ export function counterCheckTypeCounts(rows) {
 export function counterCheckIssueCounts(rows) {
   var out = {
     ALL: emptyChipStat(),
+    issues: emptyChipStat(),
     notStarted: emptyChipStat(),
     partial: emptyChipStat(),
     nearDone: emptyChipStat(),
@@ -5342,6 +5363,7 @@ export function counterCheckIssueCounts(rows) {
     missing: emptyChipStat(),
     done: emptyChipStat(),
     swapped: emptyChipStat(),
+    notInMaster: emptyChipStat(),
     unsaved: emptyChipStat(),
   };
   (rows || []).forEach(function (r) {
@@ -5534,8 +5556,8 @@ export function counterCheckGroupBars(typeCounts, rows) {
 
 /**
  * Filter counter-check rows by search / brand / typeCat / issueCat.
- * issueCat supports overlapping views (notStarted|partial|nearDone|unsaved)
- * plus leftover|over|missing|done|swapped.
+ * issueCat supports overlapping views (issues|notStarted|partial|nearDone|notInMaster|unsaved)
+ * plus leftover|over|missing|done|swapped. Search also matches PK box numbers.
  */
 export function filterCounterCheckRows(rows, opts) {
   opts = opts || {};
@@ -5567,9 +5589,487 @@ export function filterCounterCheckRows(rows, opts) {
       " " +
       String(r.brand || "") +
       " " +
-      String(r.swapWith || "");
+      String(r.swapWith || "") +
+      " " +
+      (Array.isArray(r.boxNos) ? r.boxNos.join(" ") : "");
     return textMatchesQuery(hay, q);
   });
+}
+
+/** Sort options for Counter check reconciliation table. */
+export var COUNTER_CHECK_SORT_DEFS = [
+  { key: "default", label: "ค่าเริ่มต้น · Default" },
+  { key: "shortDesc", label: "ขาดมากสุด → น้อย" },
+  { key: "overDesc", label: "เกิน / No POS มากสุด" },
+  { key: "absDiffDesc", label: "ส่วนต่างมากสุด |Diff|" },
+  { key: "pctAsc", label: "% ครบต่ำสุด → สูงสุด" },
+  { key: "sohDesc", label: "ยอด POS มากสุด" },
+  { key: "skuAsc", label: "SKU A → Z" },
+  { key: "brandAsc", label: "Brand A → Z" },
+];
+
+/** Signed variance: Packed − POS SOH (negative = short, positive = over / No POS, 0 = exact). */
+export function counterCheckRowDiff(r) {
+  if (!r) return 0;
+  return (Number(r.packed) || 0) - (Number(r.soh) || 0);
+}
+
+/** Row completion % (0–100, 1 decimal). Returns null when POS SOH is 0 (No POS). */
+export function counterCheckRowPct(r) {
+  if (!r) return 0;
+  var soh = Number(r.soh) || 0;
+  if (soh <= 0) return null;
+  return counterCheckPcsCompletionPct(Number(r.packed) || 0, soh);
+}
+
+/** Sort Counter check rows without mutating the input array. */
+export function sortCounterCheckRows(rows, sortKey) {
+  var list = (rows || []).slice();
+  var key = String(sortKey || "default").trim();
+  if (!key || key === "default") return list;
+  function tieId(r) {
+    return String(
+      (r && (r.sku || r.barcode || r.desc)) || ""
+    ).toUpperCase();
+  }
+  function extraOf(r) {
+    if (!r) return 0;
+    if (String(r.status) === "missing") return Number(r.packed) || 0;
+    return Number(r.over) || Math.max(0, counterCheckRowDiff(r));
+  }
+  return list.sort(function (a, b) {
+    var diff = 0;
+    if (key === "shortDesc") {
+      diff = counterCheckRowRemaining(b) - counterCheckRowRemaining(a);
+      if (!diff) diff = (Number(b.soh) || 0) - (Number(a.soh) || 0);
+    } else if (key === "overDesc") {
+      diff = extraOf(b) - extraOf(a);
+      if (!diff) diff = (Number(b.packed) || 0) - (Number(a.packed) || 0);
+    } else if (key === "absDiffDesc") {
+      diff =
+        Math.abs(counterCheckRowDiff(b)) - Math.abs(counterCheckRowDiff(a));
+      if (!diff) diff = counterCheckRowRemaining(b) - counterCheckRowRemaining(a);
+    } else if (key === "pctAsc") {
+      var pa = counterCheckRowPct(a);
+      var pb = counterCheckRowPct(b);
+      var va = pa == null ? 101 : pa;
+      var vb = pb == null ? 101 : pb;
+      diff = va - vb;
+      if (!diff) diff = counterCheckRowRemaining(b) - counterCheckRowRemaining(a);
+    } else if (key === "sohDesc") {
+      diff = (Number(b.soh) || 0) - (Number(a.soh) || 0);
+      if (!diff) diff = counterCheckRowRemaining(b) - counterCheckRowRemaining(a);
+    } else if (key === "skuAsc") {
+      diff = tieId(a).localeCompare(tieId(b));
+    } else if (key === "brandAsc") {
+      diff = String(a.brand || "\uffff").localeCompare(
+        String(b.brand || "\uffff")
+      );
+      if (!diff) diff = counterCheckRowRemaining(b) - counterCheckRowRemaining(a);
+    }
+    if (diff) return diff;
+    return tieId(a).localeCompare(tieId(b));
+  });
+}
+
+/** Executive KPI metrics for Counter check hero cards & Summary sheet. */
+export function counterCheckKpiSummary(check, rows) {
+  var t = (check && check.totals) || {};
+  var list = rows || (check && check.rows) || [];
+  var posPcs = Number(t.sohPcs) || 0;
+  var packedPcs = Number(t.packedPcs) || 0;
+  var credited = Number(t.completionPackedPcs);
+  if (!isFinite(credited)) credited = counterCheckRowsCompletionPacked(list).credited;
+  var pct = counterCheckPcsCompletionPct(credited, posPcs);
+  var notStartedSku = 0;
+  var partialSku = 0;
+  var nimSku = 0;
+  var nimPcs = 0;
+  var issueSku = 0;
+  list.forEach(function (r) {
+    if (!r) return;
+    if (counterCheckRowMatchesIssue(r, "notStarted")) notStartedSku += 1;
+    else if (counterCheckRowMatchesIssue(r, "partial")) partialSku += 1;
+    if (counterCheckRowMatchesIssue(r, "issues")) issueSku += 1;
+    if (counterCheckRowMatchesIssue(r, "notInMaster")) {
+      nimSku += 1;
+      nimPcs += Number(r.packed) || 0;
+    }
+  });
+  var overPcs = Number(t.overPcs) || 0;
+  var missingPcs = Number(t.missingPcs) || 0;
+  return {
+    pct: pct,
+    tone: counterCheckProgressTone(pct),
+    sohSkuCount: Number(t.sohSkuCount) || 0,
+    sohPcs: posPcs,
+    packedPcs: packedPcs,
+    creditedPcs: credited,
+    pkCount: Number(t.pkCount) || 0,
+    netVariance: packedPcs - posPcs,
+    doneSku: Number(t.doneSku) || 0,
+    leftoverSku: Number(t.leftoverSku) || 0,
+    leftoverPcs: Number(t.leftoverPcs) || 0,
+    notStartedSku: notStartedSku,
+    partialSku: partialSku,
+    overSku: Number(t.overSku) || 0,
+    overPcs: overPcs,
+    missingSku: Number(t.missingSku) || 0,
+    missingPcs: missingPcs,
+    extraPcs: overPcs + missingPcs,
+    issueSku: issueSku,
+    swappedSku: Number(t.swappedSku) || 0,
+    swapPairCount: Array.isArray(check && check.swapPairs) ? check.swapPairs.length : 0,
+    notInMasterSku: nimSku,
+    notInMasterPcs: nimPcs,
+  };
+}
+
+/** Brand-level progress & discrepancy summary, ordered by total discrepancy pcs desc. */
+export function counterCheckBrandBreakdown(rows, opts) {
+  opts = opts || {};
+  var limit = Number(opts.limit) || 0;
+  var by = {};
+  (rows || []).forEach(function (r) {
+    if (!r) return;
+    var br = String(r.brand || "").trim() || "—";
+    if (!by[br]) {
+      by[br] = {
+        brand: br,
+        skuCount: 0,
+        issueSku: 0,
+        posPcs: 0,
+        packedPcs: 0,
+        creditedPcs: 0,
+        leftPcs: 0,
+        overPcs: 0,
+        missingPcs: 0,
+      };
+    }
+    var b = by[br];
+    var soh = Number(r.soh) || 0;
+    var packed = Number(r.packed) || 0;
+    b.skuCount += 1;
+    if (counterCheckRowMatchesIssue(r, "issues")) b.issueSku += 1;
+    b.posPcs += soh;
+    b.packedPcs += packed;
+    if (soh > 0) b.creditedPcs += counterCheckCreditedPackedQty(soh, packed);
+    b.leftPcs += counterCheckRowRemaining(r);
+    if (String(r.status) === "over") b.overPcs += Number(r.over) || Math.max(0, packed - soh);
+    if (String(r.status) === "missing") b.missingPcs += packed;
+  });
+  var list = Object.keys(by)
+    .map(function (k) {
+      var b = by[k];
+      b.diffPcs = b.packedPcs - b.posPcs;
+      b.discrepancyPcs = b.leftPcs + b.overPcs + b.missingPcs;
+      b.pct = counterCheckPcsCompletionPct(b.creditedPcs, b.posPcs);
+      b.tone = counterCheckProgressTone(b.pct);
+      return b;
+    })
+    .sort(function (a, b) {
+      return (
+        b.discrepancyPcs - a.discrepancyPcs ||
+        b.posPcs - a.posPcs ||
+        a.brand.localeCompare(b.brand)
+      );
+    });
+  return limit > 0 ? list.slice(0, limit) : list;
+}
+
+/**
+ * Map each counter-check rowKey → sorted per-PK qty breakdown:
+ * `{ [rowKey]: [{ boxNo, qty, boxSeqs }] }`.
+ */
+export function counterCheckBuildRowPkMap(bundles, sohMap) {
+  var sohBcIdx = sohMap ? counterCheckSohBarcodeIndex(sohMap) : null;
+  var acc = {};
+  (bundles || []).forEach(function (b) {
+    if (!b) return;
+    var no = String(b.boxNo || "").trim() || "(เปิดอยู่)";
+    if (no === "__open__") no = "(เปิดอยู่)";
+    (b.lines || []).forEach(function (l) {
+      if (!counterCheckLineCountable(l)) return;
+      var qty = Number(l.qty) || 0;
+      if (qty <= 0) return;
+      var lk = sohMap
+        ? resolveCounterCheckLineKey(l, sohMap, sohBcIdx)
+        : counterCheckLineKey(l);
+      if (!lk) return;
+      if (!acc[lk]) acc[lk] = {};
+      if (!acc[lk][no]) acc[lk][no] = { boxNo: no, qty: 0, boxSeqs: {} };
+      acc[lk][no].qty += qty;
+      var seq = Math.round(Number(l.boxSeq != null ? l.boxSeq : l.box) || 1) || 1;
+      acc[lk][no].boxSeqs[seq] = 1;
+    });
+  });
+  var out = {};
+  Object.keys(acc).forEach(function (lk) {
+    out[lk] = Object.keys(acc[lk])
+      .sort()
+      .map(function (no) {
+        var entry = acc[lk][no];
+        return {
+          boxNo: entry.boxNo,
+          qty: entry.qty,
+          boxSeqs: Object.keys(entry.boxSeqs)
+            .map(Number)
+            .sort(function (a, c) {
+              return a - c;
+            }),
+        };
+      });
+  });
+  return out;
+}
+
+/**
+ * Per-PK box reconciliation overview so staff can inspect each box and spot
+ * which boxes hold over/No-POS/NOT-IN-MASTER/swapped items.
+ */
+export function counterCheckBuildPkOverview(bundles, check, sohMap) {
+  var rows = (check && check.rows) || [];
+  var byKey = {};
+  rows.forEach(function (r) {
+    var k = counterCheckRowKey(r);
+    if (k) byKey[k] = r;
+  });
+  var sohBcIdx = sohMap ? counterCheckSohBarcodeIndex(sohMap) : null;
+  var byBox = {};
+  (bundles || []).forEach(function (b) {
+    if (!b) return;
+    var rawNo = String(b.boxNo || "").trim();
+    var isOpen = !rawNo || rawNo === "__open__" || rawNo === "(เปิดอยู่)";
+    var no = isOpen ? "(เปิดอยู่)" : rawNo;
+    if (!byBox[no]) {
+      byBox[no] = {
+        boxNo: no,
+        isOpen: isOpen,
+        lineCount: 0,
+        totalPcs: 0,
+        issueCount: 0,
+        overCount: 0,
+        missingCount: 0,
+        leftoverCount: 0,
+        nimCount: 0,
+        swappedCount: 0,
+        items: [],
+      };
+    }
+    var box = byBox[no];
+    (b.lines || []).forEach(function (l) {
+      if (!counterCheckLineCountable(l)) return;
+      var qty = Number(l.qty) || 0;
+      if (qty <= 0) return;
+      var lk = sohMap
+        ? resolveCounterCheckLineKey(l, sohMap, sohBcIdx)
+        : counterCheckLineKey(l);
+      var info = byKey[lk] || null;
+      var st = info ? String(info.status || "") : "missing";
+      var soh = info ? Number(info.soh) || 0 : 0;
+      var packed = info ? Number(info.packed) || 0 : qty;
+      var isNim = !!(
+        (info && info.notInMaster) ||
+        packingLineIsNotInMaster(l)
+      );
+      var isSwapped = !!(info && info.swapped);
+      var isBoxAlert = st === "over" || st === "missing" || isNim || isSwapped;
+      box.lineCount += 1;
+      box.totalPcs += qty;
+      if (st === "over") box.overCount += 1;
+      if (st === "missing") box.missingCount += 1;
+      if (st === "leftover") box.leftoverCount += 1;
+      if (isNim) box.nimCount += 1;
+      if (isSwapped) box.swappedCount += 1;
+      if (isBoxAlert) box.issueCount += 1;
+      box.items.push({
+        rowKey: lk,
+        sku: info ? counterCheckDisplaySku(info) : String(l.sku || "").trim(),
+        barcode: String(
+          (info && info.barcode) || l.barcode || l.ean || ""
+        ).trim(),
+        desc: String((info && info.desc) || l.desc || "").trim(),
+        brand: String((info && info.brand) || l.brand || "").trim(),
+        type: info
+          ? String(info.type || rowTypeBucket(info) || "STOCK").toUpperCase()
+          : rowTypeBucket(l),
+        qty: qty,
+        soh: soh,
+        packed: packed,
+        diff: packed - soh,
+        status: st,
+        notInMaster: isNim,
+        swapped: isSwapped,
+        swapNote: info ? String(info.swapNote || "") : "",
+        boxSeq:
+          Math.round(Number(l.boxSeq != null ? l.boxSeq : l.box) || 1) || 1,
+      });
+    });
+  });
+  return Object.keys(byBox)
+    .map(function (k) {
+      return byBox[k];
+    })
+    .sort(function (a, b) {
+      return (
+        b.issueCount - a.issueCount ||
+        (a.isOpen === b.isOpen ? 0 : a.isOpen ? -1 : 1) ||
+        a.boxNo.localeCompare(b.boxNo)
+      );
+    });
+}
+
+/**
+ * Format targeted reconciliation text reports for LINE / team chat.
+ * Modes: "executive" | "shortage" | "overMissing" | "swapped"
+ */
+export function formatCounterCheckCopyReport(mode, opts) {
+  opts = opts || {};
+  var counter = String(opts.counter || "").trim();
+  var asOf = String(opts.asOf || "—").trim();
+  var check = opts.check || { rows: [], totals: {}, swapPairs: [] };
+  var rows = opts.rows || check.rows || [];
+  var kpi = counterCheckKpiSummary(check, rows);
+  var rowPkMap = opts.rowPkMap || {};
+  var includedOpen = !!opts.includedOpen;
+  var m = String(mode || "executive").trim();
+
+  function fmtPkTrail(r) {
+    var k = counterCheckRowKey(r);
+    var pks = (k && rowPkMap[k]) || null;
+    if (pks && pks.length) {
+      return pks
+        .map(function (p) {
+          return p.boxNo + " ×" + p.qty;
+        })
+        .join(", ");
+    }
+    return (r.boxNos || []).join(", ");
+  }
+
+  function skuDisp(r) {
+    var s = counterCheckDisplaySku(r);
+    if (r.notInMaster && r.barcode) return (s === "-" ? r.barcode : s + " / " + r.barcode);
+    return s || r.barcode || "-";
+  }
+
+  var varSign = kpi.netVariance > 0 ? "+" + kpi.netVariance : String(kpi.netVariance);
+  var head = [
+    "Counter check · " + counter,
+    "SOH ณ " + asOf + " · " + kpi.sohSkuCount + " SKU · " + kpi.sohPcs + " ชิ้น",
+    "PK " + kpi.pkCount + (includedOpen ? " (รวมใบที่เปิดอยู่)" : "") +
+      " · แพ็ค " + kpi.packedPcs + " ชิ้น · ครบ " + kpi.pct + "% (ส่วนต่าง " + varSign + ")",
+  ];
+
+  if (m === "shortage") {
+    var shorts = sortCounterCheckRows(
+      rows.filter(function (r) {
+        return counterCheckRowMatchesIssue(r, "leftover");
+      }),
+      "shortDesc"
+    );
+    var lines = head.concat([
+      "--- รายการที่ยังขาด (" + shorts.length + " SKU / ขาด " + kpi.leftoverPcs + " ชิ้น) ---",
+    ]);
+    if (!shorts.length) {
+      lines.push("✓ ไม่มีรายการขาด แพ็คครบตาม POS แล้ว");
+    } else {
+      shorts.slice(0, 100).forEach(function (r) {
+        lines.push(
+          "- [" + (r.type || "STOCK") + "] " + skuDisp(r) +
+            " | ขาด " + r.left + " (POS " + r.soh + " / แพ็ค " + r.packed + ") · " +
+            String(r.desc || "").slice(0, 56)
+        );
+      });
+      if (shorts.length > 100) lines.push("… +" + (shorts.length - 100) + " รายการ");
+    }
+    return lines.join("\n");
+  }
+
+  if (m === "overMissing") {
+    var extras = sortCounterCheckRows(
+      rows.filter(function (r) {
+        var st = String(r.status || "");
+        return st === "over" || st === "missing";
+      }),
+      "overDesc"
+    );
+    var lines2 = head.concat([
+      "--- เกิน + No POS (" + extras.length + " SKU / +" + kpi.extraPcs + " ชิ้น) ---",
+    ]);
+    if (!extras.length) {
+      lines2.push("✓ ไม่มีรายการเกินหรือไม่มีใน POS");
+    } else {
+      extras.slice(0, 100).forEach(function (r) {
+        var tag = r.status === "missing" ? "No POS +" + r.packed : "เกิน +" + r.over + " (POS " + r.soh + "/แพ็ค " + r.packed + ")";
+        var pks = fmtPkTrail(r);
+        lines2.push(
+          "- " + skuDisp(r) + " [" + tag + "]" +
+            (r.notInMaster ? " [NIM]" : "") +
+            " · " + String(r.desc || "").slice(0, 48) +
+            (pks ? " | กล่อง: " + pks : "")
+        );
+      });
+      if (extras.length > 100) lines2.push("… +" + (extras.length - 100) + " รายการ");
+    }
+    return lines2.join("\n");
+  }
+
+  if (m === "swapped") {
+    var pairs = (check && check.swapPairs) || [];
+    var lines3 = head.concat(["--- คู่ที่คาดว่าสแกนสลับ (" + pairs.length + " คู่) ---"]);
+    if (!pairs.length) {
+      lines3.push("✓ ไม่พบคู่ที่คาดว่าสแกนสลับ");
+    } else {
+      pairs.forEach(function (p, idx) {
+        var aIsExtra = p.a && (p.a.status === "over" || p.a.status === "missing");
+        var overRow = aIsExtra ? p.a : p.b;
+        var shortRow = aIsExtra ? p.b : p.a;
+        var oPk = overRow ? fmtPkTrail(overRow) : "";
+        var sPk = shortRow ? fmtPkTrail(shortRow) : "";
+        lines3.push(
+          (idx + 1) + ". (" + (p.size || "—") + " · " + (p.reason === "barcode" ? "บาร์โค้ดเดียวกัน" : "ชื่อคล้ายกัน") + ")"
+        );
+        if (overRow) lines3.push("   ฝั่งเกิน/No POS: " + skuDisp(overRow) + " · POS " + overRow.soh + " / แพ็ค " + overRow.packed + (oPk ? " · กล่อง " + oPk : ""));
+        if (shortRow) lines3.push("   ฝั่งขาด: " + skuDisp(shortRow) + " · POS " + shortRow.soh + " / แพ็ค " + shortRow.packed + (sPk ? " · กล่อง " + sPk : ""));
+      });
+    }
+    return lines3.join("\n");
+  }
+
+  // Default: "executive"
+  var typeCounts = counterCheckTypeCounts(rows);
+  var groups = counterCheckGroupBars(typeCounts, rows);
+  var out = head.concat([
+    "ครบ " + kpi.doneSku + " · ขาด " + kpi.leftoverSku + " SKU (-" + kpi.leftoverPcs + " ชิ้น) · เกิน " +
+      kpi.overSku + " SKU (+" + kpi.overPcs + ") · No POS " + kpi.missingSku + " (+" + kpi.missingPcs + ")" +
+      (kpi.swappedSku ? " · สลับ " + kpi.swappedSku : "") +
+      (kpi.notInMasterSku ? " · NIM " + kpi.notInMasterSku : ""),
+    "",
+    "แยกตามกลุ่ม (By Group):",
+  ]);
+  groups.forEach(function (g) {
+    out.push(
+      "• " + g.label + ": " + g.pct + "% (แพ็ค " + g.packed + " / POS " + g.pos +
+        (g.remaining > 0 ? " · ขาด " + g.remaining + " ชิ้น" : " · ครบ") + ")"
+    );
+  });
+  var topIssues = sortCounterCheckRows(
+    rows.filter(function (r) {
+      return counterCheckRowMatchesIssue(r, "issues");
+    }),
+    "absDiffDesc"
+  ).slice(0, 10);
+  if (topIssues.length) {
+    out.push("");
+    out.push("Top " + topIssues.length + " ส่วนต่างมากสุด:");
+    topIssues.forEach(function (r) {
+      var d = counterCheckRowDiff(r);
+      var ds = d > 0 ? "+" + d : String(d);
+      out.push("- " + skuDisp(r) + " (" + ds + ") POS " + r.soh + " / แพ็ค " + r.packed + " · " + String(r.desc || "").slice(0, 44));
+    });
+  }
+  return out.join("\n");
 }
 
 export function packingCounterCheckIssueLabel(issue) {
@@ -5584,6 +6084,8 @@ export function packingCounterCheckIssueLabel(issue) {
 
 export function packingCounterCheckStatusLabel(status) {
   var ic = normalizeCounterCheckIssueCat(status);
+  if (ic === "issues") return "มีปัญหา";
+  if (ic === "notInMaster") return "NOT IN MASTER";
   if (ic === "leftover") return "ยังไม่แพ็ค";
   if (ic === "notStarted") return "ยังไม่เริ่ม";
   if (ic === "partial") return "แพ็คบางส่วน";
@@ -5668,8 +6170,14 @@ var CTR_CHECK_ALL_HEADERS = [
   "PK nos",
 ];
 
+var CTR_CHECK_ENHANCED_HEADERS = CTR_CHECK_ALL_HEADERS.concat([
+  "Diff (Packed-POS)",
+  "% Done",
+]);
+
 var CTR_CHECK_SKU_TEXT_COLS = [5, 6]; // SKU, Barcode
 var CTR_CHECK_SKU_COLS = [12, 10, 10, 22, 14, 14, 16, 40, 10, 10, 10, 10, 18, 28];
+var CTR_CHECK_ENHANCED_COLS = CTR_CHECK_SKU_COLS.concat([15, 10]);
 
 /** Status sheet order for Excel (full unfiltered lists). */
 var CTR_CHECK_STATUS_SHEETS = [
@@ -5758,23 +6266,12 @@ export function pkExportRowsToLines(res, defaultCols) {
 
 /**
  * Pure workbook payload for Counter check Excel export (no SheetJS).
- * Sheets: Summary, All SKUs (always full), By PK, optional per-status sheets
- * (always full), optional Filtered sheet for the active UI filter.
+ * Default mode preserves legacy sheet order (Summary, All SKUs, By PK, status sheets, Filtered).
+ * Opt-in `enhanced: true` adds Diff / % Done columns, styled totals rows with cached SUM values,
+ * side-by-side By Group & By Brand tables on Summary, optional Action Needed sheet,
+ * and `exportMode: "full" | "issues" | "filtered"`.
  *
  * Totals must reconcile: sum(All SKUs.Packed) == sum(By PK.Qty) == Summary Packed pcs.
- *
- * @param {{
- *   counter: string,
- *   asOf?: string,
- *   check: object,
- *   includedOpen?: boolean,
- *   bundles?: Array<{boxNo?:string, lines?:Array}>,
- *   exportedAt?: Date|string|number,
- *   stamp?: string,
- *   includeStatusSheets?: boolean,
- *   filter?: { query?: string, brand?: string, typeCat?: string, issueCat?: string },
- *   viewRows?: Array,
- * }} opts
  */
 export function buildCounterCheckExcelData(opts) {
   opts = opts || {};
@@ -5786,7 +6283,15 @@ export function buildCounterCheckExcelData(opts) {
   var bundles = opts.bundles || [];
   var stamp = opts.stamp || packingCounterCheckExportStamp(opts.exportedAt);
   var short = packingCounterCheckShortName(counter);
-  var fileName = "CounterCheck_" + short + "_" + stamp + ".xlsx";
+  var exportMode = String(opts.exportMode || "full").trim();
+  var enhanced = !!opts.enhanced || exportMode === "issues" || exportMode === "filtered";
+  var filePrefix =
+    exportMode === "issues"
+      ? "CounterCheck_Issues_"
+      : exportMode === "filtered"
+        ? "CounterCheck_Filtered_"
+        : "CounterCheck_";
+  var fileName = filePrefix + short + "_" + stamp + ".xlsx";
   var t = check.totals;
   var filter = opts.filter || null;
   var allRows = check.rows || [];
@@ -5814,11 +6319,6 @@ export function buildCounterCheckExcelData(opts) {
     });
   });
   var pkNos = Object.keys(pkSet).sort();
-  if (includedOpen && !pkNos.some(function (n) {
-    return n.indexOf("(เปิด") === 0;
-  })) {
-    // open draft may use real boxNo already in list; note separately in summary
-  }
 
   var filterNote = "";
   if (filterActive) {
@@ -5831,6 +6331,10 @@ export function buildCounterCheckExcelData(opts) {
     if (filter.query || filter.q) bits.push("Search=" + (filter.query || filter.q));
     filterNote = bits.length ? bits.join("; ") : "All";
   }
+
+  var kpi = counterCheckKpiSummary(check, allRows);
+  var sohMap = opts.sohMap || null;
+  var rowPkMap = enhanced ? counterCheckBuildRowPkMap(bundles, sohMap) : null;
 
   var summaryAoa = [
     ["Field", "Value"],
@@ -5856,6 +6360,70 @@ export function buildCounterCheckExcelData(opts) {
     ["Filtered SKU rows", filterActive ? viewRows.length : "—"],
   ];
 
+  var summaryMeta = null;
+  if (enhanced) {
+    summaryAoa.push(["Completion %", kpi.pct + "%"]);
+    summaryAoa.push(["Net Variance (Packed - POS)", kpi.netVariance]);
+    summaryAoa.push(["Issues SKU", kpi.issueSku]);
+    summaryAoa.push(["NOT IN MASTER SKU", kpi.notInMasterSku]);
+
+    var ensureSumRow = function (r0) {
+      while (summaryAoa.length <= r0) summaryAoa.push(["", ""]);
+      while (summaryAoa[r0].length < 11) summaryAoa[r0].push("");
+    };
+    var groupBars = counterCheckGroupBars(counterCheckTypeCounts(allRows), allRows);
+    var grpHdrRow = 0;
+    ensureSumRow(grpHdrRow);
+    var grpHeaders = ["By Group", "SKU", "POS", "Packed", "Left", "Over", "Diff", "% Done"];
+    for (var gi = 0; gi < grpHeaders.length; gi++) summaryAoa[grpHdrRow][3 + gi] = grpHeaders[gi];
+    groupBars.forEach(function (g, idx) {
+      var r0 = 1 + idx;
+      ensureSumRow(r0);
+      var grpOver = allRows.reduce(function (n, r) {
+        var rt = String((r && (r.type || rowTypeBucket(r))) || "STOCK").toUpperCase();
+        if (rt === "OTHER") rt = "OTH";
+        if (rt !== g.key) return n;
+        if (String(r.status) === "over") return n + (Number(r.over) || 0);
+        if (String(r.status) === "missing") return n + (Number(r.packed) || 0);
+        return n;
+      }, 0);
+      summaryAoa[r0][3] = g.label;
+      summaryAoa[r0][4] = g.sku;
+      summaryAoa[r0][5] = g.pos;
+      summaryAoa[r0][6] = g.packed;
+      summaryAoa[r0][7] = g.remaining;
+      summaryAoa[r0][8] = grpOver;
+      summaryAoa[r0][9] = g.packed - g.pos;
+      summaryAoa[r0][10] = g.pos > 0 ? g.pct / 100 : 0;
+    });
+
+    var brands = counterCheckBrandBreakdown(allRows, { limit: 25 });
+    var brStartRow = 1 + groupBars.length + 2;
+    ensureSumRow(brStartRow);
+    var brHeaders = ["By Brand", "SKU", "POS", "Packed", "Left", "Over+NoPOS", "Diff", "% Done"];
+    for (var bi = 0; bi < brHeaders.length; bi++) summaryAoa[brStartRow][3 + bi] = brHeaders[bi];
+    brands.forEach(function (b, idx) {
+      var r0 = brStartRow + 1 + idx;
+      ensureSumRow(r0);
+      summaryAoa[r0][3] = b.brand;
+      summaryAoa[r0][4] = b.skuCount;
+      summaryAoa[r0][5] = b.posPcs;
+      summaryAoa[r0][6] = b.packedPcs;
+      summaryAoa[r0][7] = b.leftPcs;
+      summaryAoa[r0][8] = b.overPcs + b.missingPcs;
+      summaryAoa[r0][9] = b.diffPcs;
+      summaryAoa[r0][10] = b.posPcs > 0 ? b.pct / 100 : 0;
+    });
+
+    summaryMeta = {
+      kind: "summary",
+      groupHeaderRow: grpHdrRow,
+      groupEndRow: groupBars.length,
+      brandHeaderRow: brStartRow,
+      brandEndRow: brStartRow + brands.length,
+    };
+  }
+
   function skuRow(r) {
     var group = String(r.type || rowTypeBucket(r) || "").toUpperCase();
     if (group === "OTHER") group = "OTH";
@@ -5863,7 +6431,19 @@ export function buildCounterCheckExcelData(opts) {
     if (r.swapped && String(r.status) !== "done") {
       issue = issue + " · สลับ";
     }
-    return [
+    var pkStr = (r.boxNos || []).join(", ");
+    if (enhanced && rowPkMap) {
+      var rk = counterCheckRowKey(r);
+      var pks = rk && rowPkMap[rk];
+      if (pks && pks.length) {
+        pkStr = pks
+          .map(function (p) {
+            return p.boxNo + " (" + p.qty + ")";
+          })
+          .join(", ");
+      }
+    }
+    var base = [
       packingCounterCheckStatusLabel(r.status),
       group,
       issue,
@@ -5877,12 +6457,89 @@ export function buildCounterCheckExcelData(opts) {
       Number(r.left) || 0,
       Number(r.over) || 0,
       String(r.swapNote || r.swapWith || ""),
-      (r.boxNos || []).join(", "),
+      pkStr,
     ];
+    if (enhanced) {
+      var diffVal = counterCheckRowDiff(r);
+      var pctVal = counterCheckRowPct(r);
+      base.push(diffVal);
+      base.push(pctVal == null ? "" : pctVal / 100);
+    }
+    return base;
   }
 
-  // Always full unfiltered set so Packed totals reconcile with By PK / Summary
-  var allAoa = [CTR_CHECK_ALL_HEADERS.slice()].concat(allRows.map(skuRow));
+  function buildSkuSheet(name, list) {
+    var headers = enhanced
+      ? CTR_CHECK_ENHANCED_HEADERS.slice()
+      : CTR_CHECK_ALL_HEADERS.slice();
+    var rowsAoa = (list || []).map(skuRow);
+    var aoa = [headers].concat(rowsAoa);
+    var formulas = [];
+    var sheetMeta = null;
+    if (enhanced) {
+      var dataCount = rowsAoa.length;
+      var totRow0 = -1;
+      if (dataCount > 0) {
+        var sumSoh = 0;
+        var sumPacked = 0;
+        var sumLeft = 0;
+        var sumOver = 0;
+        var sumDiff = 0;
+        (list || []).forEach(function (r) {
+          sumSoh += Number(r.soh) || 0;
+          sumPacked += Number(r.packed) || 0;
+          sumLeft += Number(r.left) || 0;
+          sumOver += Number(r.over) || 0;
+          sumDiff += counterCheckRowDiff(r);
+        });
+        var comp = counterCheckRowsCompletionPacked(list || []);
+        var totPct = comp.pos > 0 ? counterCheckPcsCompletionPct(comp.credited, comp.pos) / 100 : "";
+        totRow0 = aoa.length;
+        var lastEx = dataCount + 1;
+        aoa.push([
+          "รวม · TOTAL",
+          "",
+          dataCount + " SKU",
+          "",
+          "",
+          "",
+          "",
+          "",
+          sumSoh,
+          sumPacked,
+          sumLeft,
+          sumOver,
+          "",
+          "",
+          sumDiff,
+          totPct,
+        ]);
+        formulas.push({ r: totRow0, c: 8, f: "SUM(I2:I" + lastEx + ")", v: sumSoh });
+        formulas.push({ r: totRow0, c: 9, f: "SUM(J2:J" + lastEx + ")", v: sumPacked });
+        formulas.push({ r: totRow0, c: 10, f: "SUM(K2:K" + lastEx + ")", v: sumLeft });
+        formulas.push({ r: totRow0, c: 11, f: "SUM(L2:L" + lastEx + ")", v: sumOver });
+        formulas.push({ r: totRow0, c: 14, f: "SUM(O2:O" + lastEx + ")", v: sumDiff });
+      }
+      sheetMeta = {
+        kind: "skuTable",
+        statusCol: 0,
+        numCols: [8, 9, 10, 11, 14],
+        diffCol: 14,
+        pctCol: 15,
+        totalsRow: totRow0,
+      };
+    }
+    return {
+      name: name,
+      aoa: aoa,
+      textCols: CTR_CHECK_SKU_TEXT_COLS.slice(),
+      freeze: true,
+      autofilter: true,
+      cols: enhanced ? CTR_CHECK_ENHANCED_COLS.slice() : CTR_CHECK_SKU_COLS.slice(),
+      formulas: formulas,
+      sheetMeta: sheetMeta,
+    };
+  }
 
   // SKU → All SKUs row (same matching key as packingCounterCheck)
   var bySku = {};
@@ -5891,22 +6548,23 @@ export function buildCounterCheckExcelData(opts) {
     if (k) bySku[k] = r;
   });
 
-  var byPkAoa = [
-    [
-      "PK no",
-      "Box",
-      "SKU",
-      "Barcode",
-      "Description",
-      "Brand",
-      "Qty",
-      "POS SOH",
-      "Remaining SOH",
-    ],
+  var byPkHeader = [
+    "PK no",
+    "Box",
+    "SKU",
+    "Barcode",
+    "Description",
+    "Brand",
+    "Qty",
+    "POS SOH",
+    "Remaining SOH",
   ];
-  var sohMap = opts.sohMap || null;
+  if (enhanced) byPkHeader.push("Status", "Diff (Packed-POS)");
+  var byPkAoa = [byPkHeader];
+  var byPkIssuesAoa = [byPkHeader.slice()];
   var sohBcIdx = sohMap ? counterCheckSohBarcodeIndex(sohMap) : null;
   var byPkPacked = 0;
+  var byPkIssuesPacked = 0;
   bundles.forEach(function (b) {
     var no = String((b && b.boxNo) || "").trim() || "(เปิดอยู่)";
     if (no === "__open__") no = "(เปิดอยู่)";
@@ -5929,7 +6587,7 @@ export function buildCounterCheckExcelData(opts) {
       var notInPos = !info || info.status === "missing" || !(posSoh > 0);
       var posCell = notInPos ? "" : posSoh;
       var remCell = notInPos ? remaining + " · not in POS" : remaining;
-      byPkAoa.push([
+      var rowOut = [
         no,
         box,
         skuDisp,
@@ -5939,65 +6597,108 @@ export function buildCounterCheckExcelData(opts) {
         qty,
         posCell,
         remCell,
-      ]);
+      ];
+      if (enhanced) {
+        rowOut.push(info ? packingCounterCheckStatusLabel(info.status) : "ไม่มีใน POS");
+        rowOut.push(packedTotal - posSoh);
+      }
+      byPkAoa.push(rowOut);
+      if (
+        !info ||
+        counterCheckRowMatchesIssue(info, "issues") ||
+        info.notInMaster ||
+        info.swapped
+      ) {
+        byPkIssuesPacked += qty;
+        byPkIssuesAoa.push(rowOut.slice());
+      }
     });
   });
 
-  var sheets = [
-    {
-      name: "Summary",
-      aoa: summaryAoa,
-      textCols: [0, 1],
-      freeze: true,
-      autofilter: false,
-      cols: [22, 60],
-    },
-    {
-      name: "All SKUs",
-      aoa: allAoa,
-      textCols: CTR_CHECK_SKU_TEXT_COLS.slice(),
-      freeze: true,
-      autofilter: true,
-      cols: CTR_CHECK_SKU_COLS.slice(),
-    },
-    {
-      name: "By PK",
-      aoa: byPkAoa,
+  function wrapByPkSheet(name, aoaRows, totalQty) {
+    var formulas = [];
+    var totRow0 = -1;
+    if (enhanced && aoaRows.length > 1) {
+      var lastEx = aoaRows.length;
+      totRow0 = aoaRows.length;
+      var totRow = ["รวม · TOTAL", "", (aoaRows.length - 1) + " lines", "", "", "", totalQty, "", "", "", ""];
+      aoaRows = aoaRows.concat([totRow]);
+      formulas.push({ r: totRow0, c: 6, f: "SUM(G2:G" + lastEx + ")", v: totalQty });
+    }
+    return {
+      name: name,
+      aoa: aoaRows,
       textCols: [2, 3],
       freeze: true,
       autofilter: true,
-      cols: [16, 6, 14, 16, 40, 14, 8, 10, 16],
-    },
-  ];
-
-  if (opts.includeStatusSheets) {
-    CTR_CHECK_STATUS_SHEETS.forEach(function (s) {
-      // Full unfiltered status lists — never apply the UI issue/group filter here
-      var list =
-        check[s.key] ||
-        allRows.filter(function (r) {
-          return counterCheckRowMatchesIssue(r, s.key);
-        });
-      sheets.push({
-        name: s.name,
-        aoa: [CTR_CHECK_ALL_HEADERS.slice()].concat(list.map(skuRow)),
-        textCols: CTR_CHECK_SKU_TEXT_COLS.slice(),
-        freeze: true,
-        autofilter: true,
-        cols: CTR_CHECK_SKU_COLS.slice(),
-      });
-    });
+      cols: enhanced
+        ? [16, 6, 14, 16, 40, 14, 8, 10, 16, 14, 15]
+        : [16, 6, 14, 16, 40, 14, 8, 10, 16],
+      formulas: formulas,
+      sheetMeta: enhanced
+        ? {
+            kind: "byPk",
+            statusCol: 9,
+            numCols: [6, 7, 10],
+            diffCol: 10,
+            totalsRow: totRow0,
+          }
+        : null,
+    };
   }
 
-  if (filterActive) {
-    sheets.push({
-      name: "Filtered",
-      aoa: [CTR_CHECK_ALL_HEADERS.slice()].concat(viewRows.map(skuRow)),
-      textCols: CTR_CHECK_SKU_TEXT_COLS.slice(),
-      freeze: true,
-      autofilter: true,
-      cols: CTR_CHECK_SKU_COLS.slice(),
-    });
+  var summarySheet = {
+    name: "Summary",
+    aoa: summaryAoa,
+    textCols: [0, 1],
+    freeze: true,
+    autofilter: false,
+    cols: enhanced ? [26, 44, 3, 18, 8, 10, 10, 10, 12, 10, 10] : [22, 60],
+    sheetMeta: summaryMeta,
+  };
+
+  var actionRows = sortCounterCheckRows(
+    allRows.filter(function (r) {
+      return counterCheckRowMatchesIssue(r, "issues");
+    }),
+    "absDiffDesc"
+  );
+
+  var sheets;
+  if (exportMode === "issues") {
+    sheets = [
+      summarySheet,
+      buildSkuSheet("Action Needed", actionRows),
+      wrapByPkSheet("By PK (Issues)", byPkIssuesAoa, byPkIssuesPacked),
+    ];
+  } else if (exportMode === "filtered") {
+    sheets = [
+      summarySheet,
+      buildSkuSheet("Filtered", viewRows),
+    ];
+  } else {
+    sheets = [
+      summarySheet,
+      buildSkuSheet("All SKUs", allRows),
+      wrapByPkSheet("By PK", byPkAoa, byPkPacked),
+    ];
+    if (opts.includeActionSheet) {
+      sheets.splice(1, 0, buildSkuSheet("Action Needed", actionRows));
+    }
+    if (opts.includeStatusSheets) {
+      CTR_CHECK_STATUS_SHEETS.forEach(function (s) {
+        // Full unfiltered status lists — never apply the UI issue/group filter here
+        var list =
+          check[s.key] ||
+          allRows.filter(function (r) {
+            return counterCheckRowMatchesIssue(r, s.key);
+          });
+        sheets.push(buildSkuSheet(s.name, list));
+      });
+    }
+    if (filterActive) {
+      sheets.push(buildSkuSheet("Filtered", viewRows));
+    }
   }
 
   return {
@@ -7579,6 +8280,15 @@ if (typeof window !== "undefined") {
     counterCheckDonutArcs: counterCheckDonutArcs,
     counterCheckGroupBars: counterCheckGroupBars,
     filterCounterCheckRows: filterCounterCheckRows,
+    COUNTER_CHECK_SORT_DEFS: COUNTER_CHECK_SORT_DEFS,
+    counterCheckRowDiff: counterCheckRowDiff,
+    counterCheckRowPct: counterCheckRowPct,
+    sortCounterCheckRows: sortCounterCheckRows,
+    counterCheckKpiSummary: counterCheckKpiSummary,
+    counterCheckBrandBreakdown: counterCheckBrandBreakdown,
+    counterCheckBuildRowPkMap: counterCheckBuildRowPkMap,
+    counterCheckBuildPkOverview: counterCheckBuildPkOverview,
+    formatCounterCheckCopyReport: formatCounterCheckCopyReport,
     packingCounterCheckIssueLabel: packingCounterCheckIssueLabel,
     packingCounterCheck: packingCounterCheck,
     packingCounterCheckStatusLabel: packingCounterCheckStatusLabel,
