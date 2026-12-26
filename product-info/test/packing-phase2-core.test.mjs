@@ -23,9 +23,9 @@ function extractFn(name, nextMarker) {
   return m[0];
 }
 
-test("packing-phase2-core: VERSION lockstep 20261226e", () => {
-  assert.equal(CORE_VERSION, "20261226e");
-  assert.match(HTML, /var APP_VER="20261226e";/);
+test("packing-phase2-core: VERSION lockstep 20261226f", () => {
+  assert.equal(CORE_VERSION, "20261226f");
+  assert.match(HTML, /var APP_VER="20261226f";/);
 });
 
 test("C4 + H1: unconfirmed _sent ops defer pulls, error paths skip dirty pull, STALE_VERSION clears flush state first", () => {
@@ -154,7 +154,7 @@ test("H3: defer on saving/sheetOpen, recompute boxCount in trySave, re-review on
   assert.match(doSaveFn, /if\(needReReview\)\{[\s\S]*?pkConfirmSummary\(/);
 
   const closeSheetFn = extractFn("closeSheet", "\\nfunction pkPick");
-  assert.match(closeSheetFn, /if\(resume\)\{\s*pkAfter\(\);\s*pkFlushSupabaseSyncDirty\(\);\s*\}/);
+  assert.match(closeSheetFn, /if\(MODE==="pack"\) pkFlushSupabaseSyncDirty\(\);/);
 });
 
 test("H4: pkApplyServerBox handles deleted/cancelled & open->closed transitions; pkEditBox & pkOpenView sync", () => {

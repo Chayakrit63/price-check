@@ -2,7 +2,7 @@
  * Packing backend adapter: Supabase RPCs + Realtime (locked; Sheet override retired).
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261226e";
+export var VERSION = "20261226f";
 
 /** Packing is always supabase. Kept for API compatibility with older callers. */
 export var PACK_BACKEND_DEFAULT = "supabase";
@@ -34,21 +34,21 @@ export function normalizeCounterKey(s) {
 
 /**
  * Whether a postgres_changes payload on public.boxes belongs to counter.
- * Compares lower/trim of from_counter on new/old row (Realtime filters are case-sensitive).
+ * Compares lower/trim of from_counter on new/old/record row (Realtime filters are case-sensitive).
  */
 export function totalsEventMatchesCounter(payload, counter) {
   var want = normalizeCounterKey(counter);
-  if (!want) return false;
-  var row =
-    (payload && payload.new) ||
-    (payload && payload.old) ||
-    (payload && payload.record) ||
-    null;
-  if (!row) return false;
-  var got = normalizeCounterKey(
-    row.from_counter != null ? row.from_counter : row.fromCounter
-  );
-  return !!got && got === want;
+  if (!want || !payload) return false;
+  var rows = [payload.new, payload.old, payload.record];
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (!row || typeof row !== "object") continue;
+    var got = normalizeCounterKey(
+      row.from_counter != null ? row.from_counter : row.fromCounter
+    );
+    if (got && got === want) return true;
+  }
+  return false;
 }
 
 export var PACKING_GET_APIS = ["counters", "boxes", "box", "packtotals", "export"];
@@ -563,6 +563,10 @@ export function createPackingRealtime(client, hooks) {
     stopPresence();
   }
 
+  function isChannelDeadStatus(status) {
+    return status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED";
+  }
+
   function startBox(boxNo) {
     boxNo = String(boxNo || "").trim();
     if (!client || !boxNo) return null;
@@ -570,22 +574,31 @@ export function createPackingRealtime(client, hooks) {
     stopBox();
     curBoxNo = boxNo;
     var name = "pk-box-" + boxNo;
-    boxChan = client
-      .channel(name)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "boxes",
-          filter: "box_no=eq." + boxNo,
-        },
-        function (payload) {
-          if (typeof hooks.onBoxChange === "function") hooks.onBoxChange(payload);
-        }
-      )
-      .subscribe();
-    return boxChan;
+    var ch = client.channel(name);
+    boxChan = ch;
+    ch.on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "boxes",
+        filter: "box_no=eq." + boxNo,
+      },
+      function (payload) {
+        if (ch !== boxChan) return;
+        if (typeof hooks.onBoxChange === "function") hooks.onBoxChange(payload);
+      }
+    );
+    ch.subscribe(function (status) {
+      if (ch !== boxChan) return;
+      if (isChannelDeadStatus(status)) {
+        safeRemove(ch);
+        boxChan = null;
+        curBoxNo = "";
+        if (typeof hooks.onChannelError === "function") hooks.onChannelError("box", status);
+      }
+    });
+    return ch;
   }
 
   /**
@@ -600,28 +613,38 @@ export function createPackingRealtime(client, hooks) {
     curCounter = counter;
     var counterKey = normalizeCounterKey(counter);
     var name = "pk-boxes-totals";
-    totalsChan = client
-      .channel(name)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "boxes",
-        },
-        function (payload) {
-          if (!totalsEventMatchesCounter(payload, counterKey)) return;
-          clearTotalsDebounce();
-          var run = function () {
-            totalsDebounceTimer = null;
-            if (typeof hooks.onTotalsChange === "function") hooks.onTotalsChange(payload);
-          };
-          if (totalsDebounceMs <= 0) run();
-          else totalsDebounceTimer = setTimeout(run, totalsDebounceMs);
-        }
-      )
-      .subscribe();
-    return totalsChan;
+    var ch = client.channel(name);
+    totalsChan = ch;
+    ch.on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "boxes",
+      },
+      function (payload) {
+        if (ch !== totalsChan) return;
+        if (!totalsEventMatchesCounter(payload, counterKey)) return;
+        clearTotalsDebounce();
+        var run = function () {
+          totalsDebounceTimer = null;
+          if (typeof hooks.onTotalsChange === "function") hooks.onTotalsChange(payload);
+        };
+        if (totalsDebounceMs <= 0) run();
+        else totalsDebounceTimer = setTimeout(run, totalsDebounceMs);
+      }
+    );
+    ch.subscribe(function (status) {
+      if (ch !== totalsChan) return;
+      if (isChannelDeadStatus(status)) {
+        clearTotalsDebounce();
+        safeRemove(ch);
+        totalsChan = null;
+        curCounter = "";
+        if (typeof hooks.onChannelError === "function") hooks.onChannelError("totals", status);
+      }
+    });
+    return ch;
   }
 
   function startPresence(boxNo, meta) {
@@ -632,27 +655,37 @@ export function createPackingRealtime(client, hooks) {
     stopPresence();
     curPresBoxNo = boxNo;
     var channelName = "pk-presence-" + boxNo;
-    presenceChan = client.channel(channelName, {
+    var ch = client.channel(channelName, {
       config: { presence: { key: String(meta.deviceId || "anon") } },
     });
-    presenceChan.on("presence", { event: "sync" }, function () {
+    presenceChan = ch;
+    ch.on("presence", { event: "sync" }, function () {
+      if (ch !== presenceChan) return;
       var state =
-        typeof presenceChan.presenceState === "function"
-          ? presenceChan.presenceState()
+        typeof ch.presenceState === "function"
+          ? ch.presenceState()
           : {};
       var peers = presenceStateToPeers(state);
       if (typeof hooks.onPeers === "function") hooks.onPeers(peers);
     });
-    presenceChan.subscribe(function (status) {
-      if (status === "SUBSCRIBED" && typeof presenceChan.track === "function") {
-        presenceChan.track({
-          deviceId: String(meta.deviceId || ""),
-          label: String(meta.label || ""),
-          lastSeen: Date.now(),
-        });
+    ch.subscribe(function (status) {
+      if (ch !== presenceChan) return;
+      if (status === "SUBSCRIBED" && typeof ch.track === "function") {
+        try {
+          ch.track({
+            deviceId: String(meta.deviceId || ""),
+            label: String(meta.label || ""),
+            lastSeen: Date.now(),
+          });
+        } catch (e) {}
+      } else if (isChannelDeadStatus(status)) {
+        safeRemove(ch);
+        presenceChan = null;
+        curPresBoxNo = "";
+        if (typeof hooks.onChannelError === "function") hooks.onChannelError("presence", status);
       }
     });
-    return presenceChan;
+    return ch;
   }
 
   function trackPresence(meta) {

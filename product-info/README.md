@@ -4,7 +4,18 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261226e`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+Client version string: **`20261226f`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+
+### Packing Offline Queue, USB Burst, Reserve/Box Isolation, SOH & Realtime Resilience — Phase 3 (`20261226f`)
+
+- **H6 (Offline queue & eviction):** Adds `PACKING_LS_LIST_KEY` (`productInfo.pack.list`) to `packingLocalStorageEvictKeys` (between catalog caches and stale drafts), adds `packingMergeOpsQueues` for safe 2-tab queue merging with `ackedOpIds` suppression, preserves RAM queue when `PK_DELTA.storageDirty === true`, calls `localStorage.removeItem(PK_OPS_KEY)` when queue is empty, and clears `_sent` flags on live queue ops in `pkClearSentFlags()`.
+- **H7 (Rapid USB burst `<120ms` in Packing):** Adds `pkEnterLockQueue` / `pkDrainEnterLockQueue` reusing `ScScanWedge.scEnterLockHandleEnter` on both `#q` `Tab` and `Enter` so rapid scans are queued instead of silently dropped; clears queue on tab/view/sheet change.
+- **H8 (Reserve/Save race & per-box flush isolation):** Tracks `b._reservePromise` (with `.then` guard and cleanup on load/restore) so `pkDoSaveBox()` awaits reservation before flushing/saving and `pkReserve()` skips delta seeding/flushing if `pkSaving` is active; returns `"wait"` in `packingFlushStartAction` for cross-box flushes, isolates errors via `PK_DELTA.lastErrByBox`, and chains remaining pending boxes via `pkScheduleOtherPendingBoxFlush()`.
+- **H9 (SOH "แพ็คแล้ว" 2× double-count fix):** Adds `packingShouldUseCounterPacked` requiring `PK_CTR_PACK.exclude === b.boxNo`, adds `reqSeq` / `loadingKey` to `pkFetchCounterPacked`, and refreshes totals excluding the new `boxNo` in `pkReserve()`.
+- **M2 (Lifecycle & restore):** Extends `beforeunload` via `pkHasUnsavedWork()` across all tabs/drafts/queues, registers `online`/`visibilitychange`/`pagehide` hooks in `pkInit()` to flush all non-reopened buckets, and resets `restored.deltaSeeded = false` (plus clears `reserving`/`_reservePromise`) in `pkOfferRestoreDraft()`.
+- **M3 (`pkSeedLocalDeltas`):** Overlays `pendingOps` onto `serverLines` in `packingSeedDeltaPartials(localLines, serverLines, pendingOps)` to prevent double-seeding already-queued local ops.
+- **M4 + L1 + L2 (Realtime & poll resilience):** Checks `payload.new`, `payload.old`, and `payload.record` in `totalsEventMatchesCounter`; captures local channel refs in `createPackingRealtime` to prevent post-stop null-deref and recovers from `CHANNEL_ERROR`/`TIMED_OUT`/`CLOSED` via `hooks.onChannelError`; registers connectivity hooks in `pkStartPackPoll()`, stops pack poll on `setTab()`, guards `pkPullBoxSync` with `PK_DELTA.pollSeq`, and caps `b.rev` jump on `!hasLines` while setting `pkSbSyncDirty = true`.
+- **Phase 2 review cleanups:** Calls `pkFlushSupabaseSyncDirty()` on any `closeSheet()` in `MODE === "pack"`, runs `pkSeedLocalDeltas` before `if(transitionedToClosed) b.reopened=true;`, and trims `row.sku` in `pkPick` fallback sort and inbox badge.
 
 ### Packing Core Sync / Flush / Reopen Safety — Phase 2 (`20261226e`)
 

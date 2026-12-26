@@ -76,8 +76,8 @@ function memStore(seed) {
   };
 }
 
-test("StockCountBackend VERSION lockstep 20261226e", () => {
-  assert.equal(VERSION, "20261226e");
+test("StockCountBackend VERSION lockstep 20261226f", () => {
+  assert.equal(VERSION, "20261226f");
   assert.equal(COUNT_BACKEND_DEFAULT, "supabase");
   assert.equal(COUNT_BACKEND_LS_KEY, "pk_count_backend");
   assert.equal(COUNT_BACKEND_URL_PARAM, "count");
@@ -525,8 +525,8 @@ test("COUNT_RPC names match migration + HTML wires ?count=", () => {
   for (var i = 0; i < rpcs.length; i++) {
     assert.match(MIGRATION, new RegExp("create or replace function public\\." + rpcs[i] + "\\("));
   }
-  assert.match(HTML, /lib\/stock-count-backend\.mjs\?v=20261226e/);
-  assert.match(HTML, /lib\/sc-batch\.mjs\?v=20261226e/);
+  assert.match(HTML, /lib\/stock-count-backend\.mjs\?v=20261226f/);
+  assert.match(HTML, /lib\/sc-batch\.mjs\?v=20261226f/);
   assert.match(HTML, /COUNT_BACKEND/);
   assert.match(HTML, /resolveCountBackend/);
   assert.match(HTML, /pkIsCountSupabase/);
