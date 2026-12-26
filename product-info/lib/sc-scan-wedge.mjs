@@ -1,7 +1,7 @@
 /**
  * USB keyboard-wedge scan helpers (pure). Bump VERSION with APP_VER.
  */
-export var VERSION = "20261226c";
+export var VERSION = "20261226d";
 
 /** Max ms between digit keys to treat as one wedge burst. */
 export var SC_WEDGE_BURST_GAP_MS = 80;
@@ -550,15 +550,15 @@ export function shouldSelectQOnRefocus(qValue) {
 }
 
 /**
- * Packing tab: whether global USB wedge capture is eligible (box open, no sheet/modal).
- * @param {{mode?:string,pkView?:string,hasCurBox?:boolean,sheetOpen?:boolean,modalOpen?:boolean}} o
+ * Packing tab: whether global USB wedge capture is eligible (box open, no sheet/modal, not saving).
+ * @param {{mode?:string,pkView?:string,hasCurBox?:boolean,sheetOpen?:boolean,modalOpen?:boolean,saving?:boolean}} o
  */
 export function pkPackWedgeScanReady(o) {
   o = o || {};
   if (String(o.mode || "") !== "pack") return false;
   if (String(o.pkView || "") !== "box") return false;
   if (!o.hasCurBox) return false;
-  if (o.sheetOpen || o.modalOpen) return false;
+  if (o.sheetOpen || o.modalOpen || o.saving) return false;
   return true;
 }
 

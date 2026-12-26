@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261226c";
+export var VERSION = "20261226d";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -1549,7 +1549,6 @@ export function sortPickRowsInBoxFirst(rows, inBoxSkuSet) {
  */
 export function packingUndoResult(prevQty, addedQty, created) {
   var add = Math.max(1, Math.round(Number(addedQty) || 1));
-  if (created) return { remove: true, nextQty: 0 };
   var next = Math.max(0, (Number(prevQty) || 0) - add);
   return { remove: next <= 0, nextQty: next };
 }
@@ -6958,6 +6957,41 @@ export function packingSeedDeltaPartials(localLines, serverLines) {
   return out;
 }
 
+/**
+ * C3: paired delta shifts when deleting an empty sub-box `deletedSeq` and renumbering > k down by 1.
+ * Sorted ascending by original boxSeq so seq-1 is always vacated before higher boxes shift into it.
+ * @returns {Array<{ line: object, deltaQty: number }>}
+ */
+export function packingDeleteEmptyBoxDeltas(lines, deletedSeq) {
+  var k = Math.max(1, Math.round(Number(deletedSeq) || 1));
+  var rows = [];
+  (lines || []).forEach(function (l, idx) {
+    if (!l) return;
+    var seq = Math.round(Number(l.boxSeq != null ? l.boxSeq : l.box) || 1) || 1;
+    var qty = Number(l.qty) || 0;
+    if (!(seq > k) || !(qty > 0)) return;
+    rows.push({ l: l, seq: seq, qty: qty, idx: idx });
+  });
+  rows.sort(function (a, b) {
+    return a.seq - b.seq || a.idx - b.idx;
+  });
+  var out = [];
+  rows.forEach(function (r) {
+    var l = r.l;
+    var base = {
+      k: l.k || "",
+      sku: l.sku || "",
+      ean: l.ean || "",
+      desc: l.desc || "",
+      brand: l.brand || "",
+      flag: l.flag || "",
+    };
+    out.push({ line: Object.assign({}, base, { boxSeq: r.seq }), deltaQty: -r.qty });
+    out.push({ line: Object.assign({}, base, { boxSeq: r.seq - 1 }), deltaQty: r.qty });
+  });
+  return out;
+}
+
 /** Map key includes boxSeq so multi-box PKs stay separate. */
 export function packingLineMapKey(line) {
   var seq = Math.round(Number(line && (line.boxSeq != null ? line.boxSeq : line.box)) || 1);
@@ -7149,6 +7183,71 @@ export function packingEnsureSaveId(existing, nowMs, rand) {
   var t = nowMs != null ? Number(nowMs) : Date.now();
   var r = rand != null ? String(rand) : String(Math.floor(Math.random() * 1e9));
   return "sv-" + t + "-" + r;
+}
+
+/**
+ * C1: deterministic fingerprint of a packing box save payload (header + boxCount + sorted positive lines).
+ * Any edit to lines, qty, boxSeq, header, or boxCount changes the fingerprint.
+ */
+export function packingSavePayloadFingerprint(box) {
+  if (!box || typeof box !== "object") return "";
+  var rawLines = box.lines || box.items || [];
+  var maxSeq = 1;
+  var l = [];
+  for (var i = 0; i < rawLines.length; i++) {
+    var ln = rawLines[i];
+    if (!ln) continue;
+    var qty = Number(ln.qty) || 0;
+    if (!(qty > 0)) continue;
+    var seq = Math.round(Number(ln.boxSeq != null ? ln.boxSeq : ln.box) || 1) || 1;
+    if (seq > maxSeq) maxSeq = seq;
+    l.push(
+      JSON.stringify([
+        packingLineMapKey(ln),
+        seq,
+        qty,
+        String(ln.sku || "").trim(),
+        String(ln.ean || ln.barcode || "").trim(),
+        String(ln.desc || "").trim(),
+        String(ln.brand || "").trim(),
+        String(ln.flag || "").trim(),
+      ])
+    );
+  }
+  l.sort();
+  var n = Math.max(1, Math.round(Number(box.boxCount) || 1), maxSeq);
+  var h = [
+    String(box.boxNo || "").trim().toUpperCase(),
+    String(box.from || "").trim(),
+    String(box.shipTo || "").trim(),
+    String(box.refNo || "").trim(),
+    String(box.packedBy || "").trim(),
+    String(box.note || "").trim(),
+  ];
+  return JSON.stringify({ h: h, n: n, l: l });
+}
+
+/** C1: clear saveId + fingerprint on a draft after any content/header/boxCount mutation. */
+export function packingInvalidateSaveId(box) {
+  if (box && typeof box === "object") {
+    delete box.saveId;
+    delete box.saveIdFp;
+  }
+  return box;
+}
+
+/**
+ * C1: reuse existing saveId only when payload fingerprint matches (or legacy draft lacks saveIdFp);
+ * otherwise mint a fresh saveId so server never replays stale items over new edits.
+ * @returns {{ saveId: string, fingerprint: string, reused: boolean }}
+ */
+export function packingResolveSaveId(box, nowMs, rand) {
+  var fp = packingSavePayloadFingerprint(box);
+  var existingId = String((box && box.saveId) || "").trim();
+  var existingFp = String((box && box.saveIdFp) || "").trim();
+  var reused = !!(existingId && (!existingFp || existingFp === fp));
+  var saveId = reused ? existingId : packingEnsureSaveId("", nowMs, rand);
+  return { saveId: saveId, fingerprint: fp, reused: reused };
 }
 
 /** Qty multiset keyed by packingLineMapKey (sku/lineKey|boxSeq). */
@@ -8499,6 +8598,7 @@ if (typeof window !== "undefined") {
     packingLocalStorageEvictKeys: packingLocalStorageEvictKeys,
     packingTrySetLocalStorage: packingTrySetLocalStorage,
     packingSeedDeltaPartials: packingSeedDeltaPartials,
+    packingDeleteEmptyBoxDeltas: packingDeleteEmptyBoxDeltas,
     applyPackingOps: applyPackingOps,
     packingStaleVersion: packingStaleVersion,
     PACKING_SAVE_POST_TIMEOUT_MS: PACKING_SAVE_POST_TIMEOUT_MS,
@@ -8507,6 +8607,9 @@ if (typeof window !== "undefined") {
     packingSaveRetryDelayMs: packingSaveRetryDelayMs,
     packingSaveShouldRetry: packingSaveShouldRetry,
     packingEnsureSaveId: packingEnsureSaveId,
+    packingSavePayloadFingerprint: packingSavePayloadFingerprint,
+    packingInvalidateSaveId: packingInvalidateSaveId,
+    packingResolveSaveId: packingResolveSaveId,
     packingLineQtyMap: packingLineQtyMap,
     packingSaveLinesMatch: packingSaveLinesMatch,
     packingSaveMetaMatch: packingSaveMetaMatch,

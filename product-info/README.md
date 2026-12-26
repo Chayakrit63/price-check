@@ -4,7 +4,15 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261226c`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+Client version string: **`20261226d`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+
+### Packing Sync/Save Safety Guards — Phase 1 (`20261226d`)
+
+- **C1 (`saveId` fingerprint):** Invalidates `b.saveId` + `b.saveIdFp` on any local edit (`pkAdd`, `pkAddUnknown`, repeat NIM in `pkScan`, `pkLineEvent`, `pkHeroAdjust`, `pkUndoLastAdd`, `pkMoveLine`, `pkAddBox`, `pkDeleteEmptyBox`, header edits in `pkFormSubmit`) and when `pkApplyServerBox` changes the save payload; resolves `saveId` after `flushP` via `CatalogCore.packingResolveSaveId` so identical-payload retries keep idempotency without replaying stale items over new edits.
+- **C2 + M1 (`pkSaving` & modal guards):** Blocks scans, edits, discard, back, and new-form navigation while `pkSaving === true` (including `pkPackWedgeScanReady`, `onScanFromCam`, and `searchManual`), blurs `#q` in `openSheet()` for `MODE === "pack"`, and blocks `searchManual()` while `pkSheetOpen || pkAnyModalOpen()`.
+- **C3 (`pkDeleteEmptyBox`):** Emits ascending paired delta shifts via `CatalogCore.packingDeleteEmptyBoxDeltas`, sets `b.headerDirty = true`, clears `saveId`, and dismisses `pkUndo` when `(pkUndo.boxSeq || 1) >= k`.
+- **C6 (`pkDeleteDraft`):** Discards reopened edit drafts locally without calling `deletebox` or dropping the saved box from `pkBoxes`.
+- **C7 (`packingUndoResult` / `pkUndoLastAdd` / `pkMoveLine`):** Always subtracts `addedQty` instead of splicing the whole line on `created === true`, and clears `pkUndo` for both `from` and `to` sub-boxes on `pkMoveLine`.
 
 ## Camera scan (iOS)
 
