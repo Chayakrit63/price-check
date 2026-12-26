@@ -2,7 +2,7 @@
  * Packing backend adapter: Supabase RPCs + Realtime (locked; Sheet override retired).
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261226f";
+export var VERSION = "20261226g";
 
 /** Packing is always supabase. Kept for API compatibility with older callers. */
 export var PACK_BACKEND_DEFAULT = "supabase";
@@ -233,17 +233,21 @@ export function packingPostToRpc(body) {
           packedBy: box.packedBy || "",
           note: box.note || "",
           boxCount: box.boxCount != null ? box.boxCount : 1,
-          lines: (box.lines || []).map(function (l) {
-            return {
-              sku: l.sku || "",
-              ean: l.ean || "",
-              desc: l.desc || "",
-              brand: l.brand || "",
-              qty: Number(l.qty) || 0,
-              flag: l.flag || "",
-              boxSeq: l.boxSeq != null ? l.boxSeq : 1,
-            };
-          }),
+          lines: (box.lines || [])
+            .filter(function (l) {
+              return !!(l && Number(l.qty) > 0);
+            })
+            .map(function (l) {
+              return {
+                sku: l.sku || "",
+                ean: l.ean || "",
+                desc: l.desc || "",
+                brand: l.brand || "",
+                qty: Number(l.qty) || 0,
+                flag: l.flag || "",
+                boxSeq: l.boxSeq != null ? l.boxSeq : 1,
+              };
+            }),
         },
         p_expected_rev: expectedRev,
         p_device_id: String(body.deviceId || ""),
@@ -418,14 +422,19 @@ export function boxesToExportPayload(boxes) {
   return { ok: true, cols: CSV_COLS.slice(), rows: rows };
 }
 
-/** Ensure export RPC payload has cols/rows arrays (defensive). */
+/** Ensure export RPC payload has valid ok === true and rows array (strict). */
 export function normalizeExportPayload(data) {
-  var d = data && typeof data === "object" ? data : {};
-  return {
-    ok: d.ok !== false,
-    cols: Array.isArray(d.cols) ? d.cols.slice() : CSV_COLS.slice(),
-    rows: Array.isArray(d.rows) ? d.rows : [],
+  var d = data && typeof data === "object" ? data : null;
+  var valid = !!(d && d.ok === true && Array.isArray(d.rows));
+  var out = {
+    ok: valid,
+    cols: d && Array.isArray(d.cols) ? d.cols.slice() : CSV_COLS.slice(),
+    rows: valid ? d.rows : [],
   };
+  if (!valid) {
+    out.error = String((d && (d.error || d.message)) || "invalid export payload");
+  }
+  return out;
 }
 
 /**

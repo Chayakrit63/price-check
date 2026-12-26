@@ -23,9 +23,9 @@ function extractFn(name, nextMarker) {
   return m[0];
 }
 
-test("packing-phase2-core: VERSION lockstep 20261226f", () => {
-  assert.equal(CORE_VERSION, "20261226f");
-  assert.match(HTML, /var APP_VER="20261226f";/);
+test("packing-phase2-core: VERSION lockstep 20261226g", () => {
+  assert.equal(CORE_VERSION, "20261226g");
+  assert.match(HTML, /var APP_VER="20261226g";/);
 });
 
 test("C4 + H1: unconfirmed _sent ops defer pulls, error paths skip dirty pull, STALE_VERSION clears flush state first", () => {
