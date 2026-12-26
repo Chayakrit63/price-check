@@ -8,7 +8,7 @@ import {
   packingCounterCheckShortName,
 } from "./catalog-core.mjs";
 
-export var VERSION = "20261226f";
+export var VERSION = "20261226g";
 
 var GRF_COL_HEADERS = [
   "GRF No.",
@@ -233,7 +233,6 @@ export function aggregateLineKey(line) {
   if (eanUp) return "ean:" + eanUp;
   if (rawSku && skuUp !== "NOT IN MASTER" && rawSku !== "-") return "sku:" + skuUp;
   if (desc) return "desc:" + desc.toUpperCase();
-  if (skuUp) return "sku:" + skuUp;
   return "";
 }
 
@@ -279,12 +278,19 @@ function enrichLineFields(line, opts) {
     // Scanned/typed the SKU string as EAN when NIM; prefer the master's real EAN1 barcode.
     barcode = masterBc;
   }
+  var resolvedGroup = String(
+    merged.group ||
+      (master && (master.group || master.type)) ||
+      (line && line.group) ||
+      ""
+  ).trim();
   var enrichedForBucket = Object.assign({}, line, {
     sku: sku,
     ean: barcode || rawEan,
     barcode: barcode || rawEan,
     desc: String(merged.desc || rawDesc).trim(),
     brand: String(merged.brand || rawBrand).trim(),
+    group: resolvedGroup,
   });
   return {
     sku: sku,
@@ -303,10 +309,11 @@ function enrichLineFields(line, opts) {
 export function aggregateGrfLinesByGroup(boxes, opts) {
   opts = opts || {};
   var byGroup = {};
-  (boxes || []).forEach(function (b) {
+  (boxes || []).forEach(function (b, bi) {
     if (!isActiveGrfBox(b)) return;
     var items = b.items || b.lines || [];
-    items.forEach(function (line) {
+    items.forEach(function (line, li) {
+      if (!line) return;
       var qty = Number(line.qty) || 0;
       if (qty <= 0) return;
       var info = enrichLineFields(line, opts);
@@ -316,7 +323,10 @@ export function aggregateGrfLinesByGroup(boxes, opts) {
         desc: info.desc,
         flag: info.resolvedFromMaster ? "" : line.flag,
       });
-      if (!key) return;
+      if (!key) {
+        var boxTag = String(b.boxNo || "").trim().toUpperCase() || "B" + bi;
+        key = "nim:" + boxTag + ":" + li;
+      }
       var g = info.group;
       if (!byGroup[g]) byGroup[g] = {};
       if (!byGroup[g][key]) {
@@ -431,7 +441,7 @@ function cellRef(r0, c0) {
 export function buildGrfProductGroupSheet(meta, rows) {
   meta = meta || {};
   rows = rows || [];
-  var grfNo = String(meta.grfNo || "");
+  var grfNo = String(meta.grfNo || "").trim();
   var pullFrom = String(meta.pullBackFrom || "");
   var pullBy = String(meta.pullBackBy || "");
   var docDate = String(meta.docDate || "");
@@ -578,7 +588,7 @@ export function buildGrfPackingListSheet(boxes) {
       var sku = String(line.sku || "").trim();
       var ean = String(line.ean || line.barcode || "").trim();
       aoa.push([
-        String(b.boxNo || ""),
+        String(b.boxNo || "").trim(),
         String(b.created || b.closed || ""),
         String(b.shipTo || ""),
         String(b.from || ""),
@@ -704,13 +714,14 @@ export function boxesFromExportRows(rows, cols) {
     var sku = String(cell(r, "SKU") || "").trim();
     var ean = String(cell(r, "EAN scanned") || "").trim();
     var desc = String(cell(r, "Description") || "").trim();
+    var flag = String(cell(r, "Flag") || "").trim();
     var qty = Number(String(cell(r, "Qty") || "").replace(/,/g, "")) || 0;
-    if ((!sku && !ean && !desc) || qty <= 0) return;
+    if ((!sku && !ean && !desc && !flag) || qty <= 0) return;
     byNo[no].items.push({
       line: cell(r, "Line"),
       sku: sku,
       ean: ean,
-      flag: String(cell(r, "Flag") || "").trim(),
+      flag: flag,
       desc: desc,
       brand: String(cell(r, "Brand") || "").trim(),
       qty: qty,

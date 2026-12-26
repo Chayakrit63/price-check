@@ -2,7 +2,7 @@
  * Packing tab: phone-level active counter (picker gate + Recent filter).
  * Pure helpers — no network / Supabase / camera. Bump VERSION with APP_VER.
  */
-export var VERSION = "20261226f";
+export var VERSION = "20261226g";
 
 /** localStorage key for the phone's chosen packing counter. */
 export var PK_ACTIVE_COUNTER_KEY = "productInfo.pk.activeCounter.v1";
@@ -33,7 +33,7 @@ export function extractPackingCounterCode(s) {
     .replace(/\s+/g, " ")
     .trim();
   if (!raw) return "";
-  var colon = /\s*:\s*([\w.-]+)/.exec(raw);
+  var colon = /\s*:\s*([\w.-]*\d[\w.-]*)/.exec(raw);
   if (colon && colon[1]) return String(colon[1]).toLowerCase();
   var lead = /^(\d{2,4})\b/.exec(raw);
   if (lead) return String(lead[1]).toLowerCase();

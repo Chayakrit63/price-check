@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261226f";
+export var VERSION = "20261226g";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -1344,16 +1344,17 @@ export function buildPackingReviewRows(lines, sohMap, opts) {
   var bucketFn = opts.bucketFn || rowTypeBucket;
   var bigLim = opts.bigQtyThreshold == null ? PK_BIG_QTY : opts.bigQtyThreshold;
   var packedMap = packingSkuQtyMap(lines);
-  var bySku = {};
+  var byKey = {};
 
   function touch(sku) {
     sku = String(sku || "")
       .trim()
       .toUpperCase();
     if (!sku) return null;
-    if (!bySku[sku]) {
+    if (!byKey[sku]) {
       var sohEnt = sohMap && sohMap[sku];
-      bySku[sku] = {
+      byKey[sku] = {
+        rowKey: sku,
         sku: sku,
         desc: (sohEnt && sohEnt.desc) || "",
         barcode: (sohEnt && sohEnt.barcode) || "",
@@ -1365,16 +1366,49 @@ export function buildPackingReviewRows(lines, sohMap, opts) {
         type: "STOCK",
         statuses: [],
         warn: "",
+        notInMaster: false,
       };
     }
-    return bySku[sku];
+    return byKey[sku];
   }
 
-  (lines || []).forEach(function (l) {
+  (lines || []).forEach(function (l, idx) {
+    if (!l) return;
+    if (packingLineIsNotInMaster(l)) {
+      var q = Number(l.qty) || 0;
+      if (!(q > 0)) return;
+      var nimKey = counterCheckLineKey(l) || "__NIM__:IDX:" + idx;
+      if (!byKey[nimKey]) {
+        byKey[nimKey] = {
+          rowKey: nimKey,
+          sku: "-",
+          desc: "",
+          barcode: "",
+          brand: "",
+          group: "",
+          packed: 0,
+          soh: 0,
+          left: 0,
+          type: "OTH",
+          statuses: [],
+          warn: "NOT IN MASTER",
+          notInMaster: true,
+        };
+      }
+      var nr = byKey[nimKey];
+      nr.packed += q;
+      if (l.desc && !nr.desc) nr.desc = String(l.desc);
+      var nbc = l.barcode || l.ean || "";
+      if (nbc && !nr.barcode) nr.barcode = String(nbc);
+      if (l.brand && !nr.brand) nr.brand = String(l.brand);
+      if ((l.group || l.Group) && !nr.group) nr.group = String(l.group || l.Group);
+      return;
+    }
     var sku = String((l && l.sku) || "")
       .trim()
       .toUpperCase();
     if (!sku) return;
+    if (!(Number(l.qty) > 0) && !(Number(packedMap[sku]) > 0)) return;
     var r = touch(sku);
     if (!r) return;
     if (l.desc) r.desc = String(l.desc);
@@ -1400,13 +1434,17 @@ export function buildPackingReviewRows(lines, sohMap, opts) {
     });
   }
 
-  return Object.keys(bySku)
-    .map(function (sku) {
-      var r = bySku[sku];
-      r.packed = Number(packedMap[sku]) || r.packed || 0;
-      if (sohMap && sohMap[sku]) r.soh = Number(sohMap[sku].qty) || 0;
+  return Object.keys(byKey)
+    .map(function (key) {
+      var r = byKey[key];
+      if (!r.notInMaster) {
+        r.packed = Number(packedMap[key]) || r.packed || 0;
+        if (sohMap && sohMap[key]) r.soh = Number(sohMap[key].qty) || 0;
+      } else {
+        r.soh = 0;
+      }
       r.left = Math.max(0, (Number(r.soh) || 0) - (Number(r.packed) || 0));
-      var t = String(bucketFn(r) || "STOCK").toUpperCase();
+      var t = String(bucketFn(r) || (r.notInMaster ? "OTH" : "STOCK")).toUpperCase();
       if (t === "OTHER") t = "OTH";
       r.type = t;
       var st = [];
@@ -1426,7 +1464,11 @@ export function buildPackingReviewRows(lines, sohMap, opts) {
       return r;
     })
     .sort(function (a, b) {
-      return a.sku.localeCompare(b.sku);
+      return (
+        a.sku.localeCompare(b.sku) ||
+        String(a.barcode || "").localeCompare(String(b.barcode || "")) ||
+        String(a.desc || "").localeCompare(String(b.desc || ""))
+      );
     });
 }
 
@@ -5529,12 +5571,18 @@ function counterCheckGroupLeftSku(rows, typeKey) {
 export function counterCheckGroupBars(typeCounts, rows) {
   typeCounts = typeCounts || {};
   var list = [];
+  var hasRows = Array.isArray(rows);
   COUNTER_CHECK_TYPE_DEFS.forEach(function (def) {
     if (def.key === "ALL") return;
     var st = typeCounts[def.key] || emptyChipStat();
     var comp = counterCheckGroupTypeCompletion(rows, def.key);
-    var pos = comp.pos > 0 ? comp.pos : (Number(st.packed) || 0) + (Number(st.remaining) || 0);
-    var pct = counterCheckPcsCompletionPct(comp.credited, pos);
+    var pos = hasRows
+      ? comp.pos
+      : (Number(st.packed) || 0) + (Number(st.remaining) || 0);
+    var pct = counterCheckPcsCompletionPct(
+      hasRows ? comp.credited : Number(st.packed) || 0,
+      pos
+    );
     list.push({
       key: def.key,
       label: def.label,
@@ -6230,6 +6278,8 @@ export function pkExportRowsToLines(res, defaultCols) {
   (res && res.rows ? res.rows : []).forEach(function (r) {
     var no = String(cell(r, "BoxNo") || "").trim();
     if (!no) return;
+    var st = String(cell(r, "Status") || "").trim().toLowerCase();
+    if (st === "deleted" || st === "cancelled" || st === "canceled") return;
     var skuRaw = String(cell(r, "SKU") || "").trim();
     var flag = String(cell(r, "Flag") || "").trim();
     var ean = String(cell(r, "EAN scanned") || "").trim();
