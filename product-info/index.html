@@ -1235,6 +1235,7 @@ html[data-theme="dark"] .pk-combo-clear:active{background:rgba(255,255,255,.08);
 .lb-l{flex:1;min-width:0}
 .lb-brand{font-size:var(--k);letter-spacing:.22em;color:#222;font-weight:600}
 .lb-no{font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace;font-size:var(--no);font-weight:800;line-height:1.05;margin:.3mm 0 1mm;letter-spacing:.02em;white-space:nowrap}
+.lb-no.lb-no-long{font-size:calc(var(--no) * .85)}
 .lb-bc{display:block;width:auto;max-width:none;height:var(--bch);flex:none;margin:0;overflow:visible}
 .lb-qr{flex:none;width:var(--qr);height:var(--qr);box-sizing:border-box;padding:.6mm;background:#fff}
 .lb-qr svg,.lb-qr img{width:100%;height:100%;display:block}
@@ -2528,23 +2529,23 @@ html[data-theme="dark"] .pk-rail-row.is-dup .pk-r-qty{color:#fbbf24}
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261226g"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261226g"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261226g"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261226g"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261226g"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261226g"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261226g"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261226g"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261226g"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261226g"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261226g"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261226g"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261226g"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261226g"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261226g"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261228a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261228a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261228a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261228a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261228a"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261228a"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261228a"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261228a"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261228a"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261228a"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261228a"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261228a"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261228a"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261228a"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261228a"></script>
 <script>
-var APP_VER="20261226g";
+var APP_VER="20261228a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -4784,10 +4785,11 @@ var pkPeerBanner="";
 var QR_LIB="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js";
 var BC_LIB="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js";
 function parsePackScan(text){
+  if(window.CatalogCore&&typeof CatalogCore.parsePackScan==="function") return CatalogCore.parsePackScan(text);
   var raw=String(text||"").replace(/^\uFEFF/,"").trim();
   if(!raw) return null;
   var first=raw.split(/\r?\n/,1)[0].trim().toUpperCase();
-  var m=/^(PK-\d{6}-\d{3,})(?:\s+BOX\s+(\d+)\s*\/\s*(\d+))?/.exec(first);
+  var m=/^(PK-(?:[A-Z0-9]{2,12}-)?\d{6}-\d{3,})(?:\s*BOX\s*(\d+)\s*\/\s*(\d+))?(?=$|\s|TO:|FROM:|REF\/|TOTAL)/.exec(first);
   if(!m) return null;
   return {boxNo:m[1], boxSeq:m[2]?Number(m[2]):0, boxCount:m[3]?Number(m[3]):0};
 }
@@ -11169,7 +11171,8 @@ function labelPage1Head(b,t,land,seq,ids){
   var k=seq||activeBoxOf(b);
   var qrId=ids&&ids.qr?' id="'+ids.qr+'"':'';
   var bcId=ids&&ids.bc?' id="'+ids.bc+'"':'';
-  var left='<div class="lb-brand">PRESTIGE · PACKING LIST</div><div class="lb-no">'+esc(b.boxNo)+'</div><svg class="lb-bc"'+bcId+' data-seq="'+k+'"></svg>'+
+  var noCls="lb-no"+(String(b.boxNo||"").length>16?" lb-no-long":"");
+  var left='<div class="lb-brand">PRESTIGE · PACKING LIST</div><div class="'+noCls+'">'+esc(b.boxNo)+'</div><svg class="lb-bc"'+bcId+' data-seq="'+k+'"></svg>'+
     '<span class="lb-of">BOX '+esc(String(of).replace("/"," / "))+"</span>"+
     '<div class="lb-pr">'+esc(b.status||"")+" · Printed "+esc(formatLoadTime(new Date()))+"</div>";
   var info=labelInfoHtml(b,t);
@@ -11398,7 +11401,8 @@ function summaryRows(b){
 function summaryHeadHtml(b){
   var n=boxCountOf(b), t=pkTotals(b);
   var from=String(b.from||"").trim();
-  return '<div class="lb-sum"><div class="lb-brand">PRESTIGE · PACKING LIST SUMMARY</div><div class="lb-no">'+esc(b.boxNo)+'</div>'+
+  var noCls="lb-no"+(String(b.boxNo||"").length>16?" lb-no-long":"");
+  return '<div class="lb-sum"><div class="lb-brand">PRESTIGE · PACKING LIST SUMMARY</div><div class="'+noCls+'">'+esc(b.boxNo)+'</div>'+
     '<div class="lb-meta">Ship To '+esc(b.shipTo||"—")+(from?" · From "+esc(from):"")+(b.refNo?" · Ref/GRF "+esc(b.refNo):"")+"<br>"+
     esc(b.packedBy||"")+" · "+esc(b.closed||b.created||"")+" · "+n+" กล่อง · "+t.lines+" รายการ · "+t.qty+" ชิ้น</div></div>";
 }
@@ -11627,7 +11631,7 @@ function drawLabelCodes(b){
     if(window.JsBarcode&&no){
       var bcs=document.querySelectorAll("#lbl-sheet .lb-bc");
       [].forEach.call(bcs,function(el){
-        var moduleMm=0.25, quiet=10, heightMm=9;
+        var moduleMm=no.length>16?0.22:0.25, quiet=10, heightMm=9;
         window.JsBarcode(el,no,{format:"CODE128",displayValue:false,background:"#ffffff",lineColor:"#000000",
           width:1,height:Math.round(heightMm/moduleMm),
           margin:0,marginTop:0,marginBottom:0,marginLeft:quiet,marginRight:quiet});
@@ -16035,7 +16039,9 @@ function pkInit(){
   pkInitRecentFilters();
   pkInitActiveCounterUi();
   var t="info";try{t=localStorage.getItem(TABKEY)||"info";}catch(e){}
-  var deep=(/[?&]box=(PK-\d{6}-\d{3,})/i.exec(location.search||"")||[])[1];
+  var deep=(window.CatalogCore&&typeof CatalogCore.parsePackBoxDeepLink==="function")
+    ? CatalogCore.parsePackBoxDeepLink(location.search||"")
+    : ((/[?&]box=(PK-(?:[A-Z0-9]{2,12}-)?\d{6}-\d{3,})(?=&|$)/i.exec(location.search||"")||[])[1]||"");
   if(deep){setTab("pack",true);pkOpenView(deep.toUpperCase());}
   else if(t==="pack") setTab("pack");
   window.addEventListener("beforeunload",function(e){

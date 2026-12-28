@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261226g";
+export var VERSION = "20261228a";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -8271,6 +8271,118 @@ export function buildPackQrText(meta, lines, maxBytes, utf8Len) {
   return fitOrTruncate(skuBody, ship, from);
 }
 
+/** Matches both legacy PK-YYMMDD-### and per-counter PK-<TAG>-YYMMDD-### box numbers. */
+export var PACK_BOX_NO_RE = /^PK-(?:[A-Z0-9]{2,12}-)?\d{6}-\d{3,}$/i;
+
+/** True when text is a valid legacy or per-counter Packing box number. */
+export function isPackBoxNo(text) {
+  return PACK_BOX_NO_RE.test(String(text == null ? "" : text).trim());
+}
+
+/**
+ * Parse a scanned Packing barcode, QR payload, or typed box number.
+ * Supports both legacy PK-YYMMDD-### and per-counter PK-<TAG>-YYMMDD-###,
+ * with optional "BOX k/n" (both spaced text and camera-stripped QR text).
+ * @param {unknown} text
+ * @returns {{ boxNo: string, boxSeq: number, boxCount: number }|null}
+ */
+export function parsePackScan(text) {
+  var raw = String(text == null ? "" : text)
+    .replace(/^\uFEFF/, "")
+    .trim();
+  if (!raw) return null;
+  var first = raw.split(/\r?\n/, 1)[0].trim().toUpperCase();
+  var m =
+    /^(PK-(?:[A-Z0-9]{2,12}-)?\d{6}-\d{3,})(?:\s*BOX\s*(\d+)\s*\/\s*(\d+))?(?=$|\s|TO:|FROM:|REF\/|TOTAL)/.exec(
+      first
+    );
+  if (!m) return null;
+  return {
+    boxNo: m[1],
+    boxSeq: m[2] ? Number(m[2]) : 0,
+    boxCount: m[3] ? Number(m[3]) : 0,
+  };
+}
+
+/**
+ * Extract a valid Packing box number from a URL query string (?box=...).
+ * Supports legacy PK-YYMMDD-### and per-counter PK-<TAG>-YYMMDD-###.
+ * @param {unknown} search
+ * @returns {string} uppercase boxNo or ""
+ */
+export function parsePackBoxDeepLink(search) {
+  var q = String(search == null ? "" : search).trim();
+  if (!q) return "";
+  if (q.charAt(0) === "?") q = q.slice(1);
+  try {
+    var params = new URLSearchParams(q);
+    var v = String(params.get("box") || "").trim();
+    if (v && isPackBoxNo(v)) return v.toUpperCase();
+  } catch (e) {}
+  var m = /(?:^|&)box=(PK-(?:[A-Z0-9]{2,12}-)?\d{6}-\d{3,})(?=&|$)/i.exec(q);
+  return m ? m[1].toUpperCase() : "";
+}
+
+/**
+ * Mirror of SQL pk_internal.counter_base_tag(p_code):
+ * last '-' segment (or full code), uppercase A-Z0-9 only, max 6 chars.
+ */
+export function packingCounterBaseTag(code) {
+  var s = String(code == null ? "" : code).trim();
+  if (!s) return "";
+  var parts = s.split("-");
+  var tail = parts.length > 1 ? parts[parts.length - 1] : s;
+  return tail
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 6);
+}
+
+/**
+ * Deterministic mirror of SQL pk_internal.resolve_counter_tag() for counter rows.
+ * Guarantees unique tags (2..12 chars A-Z0-9) even when counters.code is duplicated.
+ * @param {{ id: number|string, code?: string, name?: string }[]} counters
+ * @returns {Record<string, string>} map of lower(trim(name)) -> tag
+ */
+export function packingResolveCounterTags(counters) {
+  var list = (counters || []).slice().sort(function (a, b) {
+    return (Number(a && a.id) || 0) - (Number(b && b.id) || 0);
+  });
+  var baseCounts = Object.create(null);
+  list.forEach(function (c) {
+    var b = packingCounterBaseTag(c && c.code);
+    baseCounts[b] = (baseCounts[b] || 0) + 1;
+  });
+  var byKey = Object.create(null);
+  var used = Object.create(null);
+  list.forEach(function (c) {
+    if (!c) return;
+    var key = String(c.name || "").trim().toLowerCase();
+    if (!key || byKey[key]) return;
+    var b = packingCounterBaseTag(c.code);
+    var cid = String(c.id == null ? "" : c.id).trim();
+    var cand;
+    if (b.length >= 2 && baseCounts[b] === 1 && !used[b]) {
+      cand = b;
+    } else if (b.length >= 1) {
+      var sep = /\d$/.test(b) ? "C" : "";
+      cand = (b.slice(0, 5) + sep + cid).slice(0, 12);
+    } else {
+      cand = ("C" + cid).slice(0, 12);
+    }
+    var tag = cand;
+    var tries = 0;
+    while (used[tag]) {
+      tries += 1;
+      var sfx = String(tries);
+      tag = cand.slice(0, 12 - sfx.length) + sfx;
+    }
+    used[tag] = 1;
+    byKey[key] = tag;
+  });
+  return byKey;
+}
+
 /**
  * Check one SKU against SOH.
  * @returns {{ status: 'ok'|'missing'|'over', packed: number, soh: number, warn?: string }}
@@ -8837,6 +8949,12 @@ if (typeof window !== "undefined") {
     packQrLineId: packQrLineId,
     formatPackQrLine: formatPackQrLine,
     buildPackQrText: buildPackQrText,
+    PACK_BOX_NO_RE: PACK_BOX_NO_RE,
+    isPackBoxNo: isPackBoxNo,
+    parsePackScan: parsePackScan,
+    parsePackBoxDeepLink: parsePackBoxDeepLink,
+    packingCounterBaseTag: packingCounterBaseTag,
+    packingResolveCounterTags: packingResolveCounterTags,
     buildPackingDeltaOp: buildPackingDeltaOp,
     stripBarcodeRaw: stripBarcodeRaw,
     gtinChecksumOk: gtinChecksumOk,
