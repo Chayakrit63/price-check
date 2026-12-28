@@ -44,12 +44,12 @@ function extractFn(name, nextMarker) {
   return m[0];
 }
 
-test("packing-phase4-export-qc: VERSION lockstep 20261228b", () => {
-  assert.equal(CORE_VERSION, "20261228b");
-  assert.equal(BACKEND_VERSION, "20261228b");
-  assert.equal(GRF_VERSION, "20261228b");
-  assert.equal(AC_VERSION, "20261228b");
-  assert.match(HTML, /var APP_VER="20261228b";/);
+test("packing-phase4-export-qc: VERSION lockstep 20261228c", () => {
+  assert.equal(CORE_VERSION, "20261228c");
+  assert.equal(BACKEND_VERSION, "20261228c");
+  assert.equal(GRF_VERSION, "20261228c");
+  assert.equal(AC_VERSION, "20261228c");
+  assert.match(HTML, /var APP_VER="20261228c";/);
 });
 
 test("H10: packing_014 SQL migration structure, filters, grants, and delimiter balance", () => {
