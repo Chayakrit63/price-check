@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { VERSION as CORE_VERSION, formatDisplayBoxNo } from "../lib/catalog-core.mjs";
+import {
+  VERSION as CORE_VERSION,
+  formatDisplayBoxNo,
+  counterCheckBuildPkOverview,
+} from "../lib/catalog-core.mjs";
 import { VERSION as GRF_VERSION } from "../lib/grf-export.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -170,10 +174,10 @@ test("By-PK view binds full box_no on data-open-pk-box (header + row) and keeps 
   assert.match(skuViewSrc, /ไปค้นหา/);
 });
 
-test("openPkBoxFromCounterCheck routes full box_no to pkOpenView and virtual open draft to box screen", () => {
+test("openPkBoxFromCounterCheck routes full box_no to pkOpenView and virtual open draft to exact draft", () => {
   const fnSrc = extractBetween(
     HTML,
-    "function openPkBoxFromCounterCheck(boxNo, focusSku){",
+    "function openPkBoxFromCounterCheck(boxNo, focusSku, draftId){",
     "\n  function ensureCtrResultShell"
   );
   const calls = [];
@@ -182,6 +186,8 @@ test("openPkBoxFromCounterCheck routes full box_no to pkOpenView and virtual ope
     cur: "",
     drafts: {
       d1: { id: "d1", boxNo: "", from: "SIAM PARAGON - PRADA", lines: [] },
+      d2: { id: "d2", boxNo: "", from: "SIAM PARAGON - PRADA", lines: [] },
+      saved1: { id: "saved1", boxNo: "PK-HQPR-261228-006", from: "SIAM PARAGON - PRADA", status: "Closed", lines: [] },
     },
   };
   const openPk = new Function(
@@ -196,13 +202,14 @@ test("openPkBoxFromCounterCheck routes full box_no to pkOpenView and virtual ope
     var curBox = function(){ return PK.cur ? PK.drafts[PK.cur] : null; };
     var pkPersist = function(){ deps.calls.push(["pkPersist"]); };
     var pkShow = function(v){ deps.calls.push(["pkShow", v]); };
+    var toast = function(m, k){ deps.calls.push(["toast", m, k]); };
     ${fnSrc}
     return openPkBoxFromCounterCheck;
     `
   )({ state, PK, calls });
 
   // 1) Full per-counter boxNo with SKU focus
-  openPk("PK-HQPR-261228-006", "SKU001");
+  openPk("PK-HQPR-261228-006", "SKU001", "");
   assert.deepEqual(calls, [
     ["closeSheet", false],
     ["setTab", "pack", true],
@@ -211,21 +218,129 @@ test("openPkBoxFromCounterCheck routes full box_no to pkOpenView and virtual ope
 
   // 2) Legacy boxNo without SKU focus (card header button)
   calls.length = 0;
-  openPk("PK-261228-002", "");
+  openPk("PK-261228-002", "", "");
   assert.deepEqual(calls, [
     ["closeSheet", false],
     ["pkOpenView", "PK-261228-002", 0, null],
   ]);
 
-  // 3) Unsaved virtual open draft "(เปิดอยู่)" opens matching local draft instead of calling pkOpenView
+  // 3) Two unsaved drafts (d1 = (เปิดอยู่), d2 = (เปิดอยู่ #2)):
+  //    Clicking (เปิดอยู่ #2) when PK.cur is d1 MUST open d2 (both with draftId and via ordinal fallback)
+  PK.cur = "d1";
   calls.length = 0;
-  openPk("(เปิดอยู่)", "SKU001");
-  assert.equal(PK.cur, "d1");
+  openPk("(เปิดอยู่ #2)", "SKU001", "d2");
+  assert.equal(PK.cur, "d2");
   assert.deepEqual(calls, [
     ["closeSheet", false],
     ["pkPersist"],
     ["pkShow", "box"],
   ]);
+
+  // Also works when PK.cur is empty and draftId is omitted (ordinal #2 -> d2)
+  PK.cur = "";
+  calls.length = 0;
+  openPk("(เปิดอยู่ #2)", "SKU001", "");
+  assert.equal(PK.cur, "d2");
+  assert.deepEqual(calls, [
+    ["closeSheet", false],
+    ["pkPersist"],
+    ["pkShow", "box"],
+  ]);
+
+  // 4) Stale (เปิดอยู่) card when unsaved drafts are gone and PK.cur is a saved box (boxNo non-empty):
+  //    MUST NOT fall back to curBox() / saved box — routes safely to home + toast
+  delete PK.drafts.d1;
+  delete PK.drafts.d2;
+  PK.cur = "saved1";
+  calls.length = 0;
+  openPk("(เปิดอยู่)", "SKU001", "d1");
+  assert.equal(PK.cur, "saved1");
+  assert.ok(calls.some((c) => c[0] === "toast"));
+  assert.ok(calls.some((c) => c[0] === "pkShow" && c[1] === "home"));
+  assert.ok(!calls.some((c) => c[0] === "pkShow" && c[1] === "box"));
+  assert.ok(!calls.some((c) => c[0] === "pkOpenView"));
+
+  // Even without draftId when no unsaved drafts exist, never falls back to saved PK.cur
+  calls.length = 0;
+  openPk("(เปิดอยู่)", "SKU001", "");
+  assert.ok(calls.some((c) => c[0] === "pkShow" && c[1] === "home"));
+  assert.ok(!calls.some((c) => c[0] === "pkShow" && c[1] === "box"));
+});
+
+test("counterCheckBuildPkOverview preserves draftId and isOpen=true for numbered (เปิดอยู่ #2)", () => {
+  const overview = counterCheckBuildPkOverview(
+    [
+      { boxNo: "(เปิดอยู่)", draftId: "d1", lines: [{ sku: "SKU1", qty: 1, desc: "A" }] },
+      { boxNo: "(เปิดอยู่ #2)", draftId: "d2", lines: [{ sku: "SKU2", qty: 2, desc: "B" }] },
+    ],
+    { rows: [] },
+    {}
+  );
+  assert.equal(overview.length, 2);
+  const o1 = overview.find((x) => x.boxNo === "(เปิดอยู่)");
+  const o2 = overview.find((x) => x.boxNo === "(เปิดอยู่ #2)");
+  assert.equal(o1.isOpen, true);
+  assert.equal(o1.draftId, "d1");
+  assert.equal(o2.isOpen, true);
+  assert.equal(o2.draftId, "d2");
+});
+
+test("pkOpenView ignores stale async GET responses when another box is opened before the first resolves", async () => {
+  const matchSrc = extractBetween(HTML, "function pkLineMatchesFocusSku(line, focusSku){", "\nfunction pkOpenView(");
+  const openSrc = extractBetween(HTML, "function pkOpenView(no, seq, opts){", "\nfunction kvRow(");
+  const deferreds = {};
+  const rendered = [];
+  const state = { PKVIEW: "home", pkViewBox: null, pkViewFocusSku: "" };
+  const els = {
+    "v-title": { textContent: "" },
+    "v-body": { innerHTML: "" },
+    "v-act": {},
+  };
+
+  const runOpen = new Function(
+    "deps",
+    `
+    var PKVIEW = "home";
+    var pkViewBox = null;
+    var pkViewFocusSku = "";
+    var $ = function(id){ return deps.els[id] || { textContent: "", innerHTML: "" }; };
+    var show = function(){};
+    var esc = function(s){ return String(s||""); };
+    var pkDisplayBoxNo = deps.formatDisplayBoxNo;
+    var pkShow = function(v){ PKVIEW = v; deps.state.PKVIEW = v; };
+    var pkNormalizeServerBox = function(r){ return r && r.box; };
+    var normalizeDoc = function(b){ return b; };
+    var boxCountOf = function(){ return 1; };
+    var boxSeqOf = function(){ return 1; };
+    var localDraftByNo = function(){ return null; };
+    var pkRenderView = function(){ deps.rendered.push({ boxNo: pkViewBox && pkViewBox.boxNo, focusSku: pkViewFocusSku }); deps.state.pkViewBox = pkViewBox; };
+    var apiGet = function(params){
+      return new Promise(function(resolve, reject){
+        deps.deferreds[params.no] = { resolve: resolve, reject: reject };
+      });
+    };
+    ${matchSrc}
+    ${openSrc}
+    return pkOpenView;
+    `
+  )({ els, deferreds, rendered, state, formatDisplayBoxNo });
+
+  // Open Box A, then rapidly open Box B before Box A resolves
+  runOpen("PK-HQPR-261228-006", 0, { focusSku: "SKU_A" });
+  runOpen("PK-261228-002", 0, { focusSku: "SKU_B" });
+
+  // Box B resolves first -> renders Box B with SKU_B
+  deferreds["PK-261228-002"].resolve({ ok: true, box: { boxNo: "PK-261228-002", items: [] } });
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(rendered.length, 1);
+  assert.equal(rendered[0].boxNo, "PK-261228-002");
+  assert.equal(rendered[0].focusSku, "SKU_B");
+
+  // Slow stale response from Box A arrives later -> MUST be ignored
+  deferreds["PK-HQPR-261228-006"].resolve({ ok: true, box: { boxNo: "PK-HQPR-261228-006", items: [] } });
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(rendered.length, 1);
+  assert.equal(state.pkViewBox.boxNo, "PK-261228-002");
 });
 
 test("pkLineMatchesFocusSku matches SKU or barcode case-insensitively and ignores dash/blank", () => {

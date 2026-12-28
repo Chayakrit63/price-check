@@ -8006,7 +8006,7 @@ function pkMergeOpenDraftIntoBundles(counter, byBox){
     var lines=(packItemList(d)||[]).map(function(l){
       return {sku:l.sku, qty:l.qty, ean:l.ean, barcode:l.ean, desc:l.desc, brand:l.brand, flag:l.flag, boxSeq:boxSeqOf(l)};
     });
-    var local={boxNo:rawNo||(openSeq?"(เปิดอยู่ #"+(openSeq+1)+")":"(เปิดอยู่)"), lines:lines};
+    var local={boxNo:rawNo||(openSeq?"(เปิดอยู่ #"+(openSeq+1)+")":"(เปิดอยู่)"), draftId:rawNo?"":String(d.id||""), lines:lines};
     if(isUnsaved){
       if(normNo){
         normMap[normNo]=local;
@@ -8300,23 +8300,35 @@ function pkOpenCounterCheck(seedCounter){
     hideSug();
     runSuggest();
   }
-  function openPkBoxFromCounterCheck(boxNo, focusSku){
+  function openPkBoxFromCounterCheck(boxNo, focusSku, draftId){
     var rawNo=String(boxNo||"").trim();
     var skuTarget=String(focusSku||"").trim();
+    var did=String(draftId||"").trim();
     closeSheet(false);
     if(MODE!=="pack") setTab("pack", true);
     var isVirtualOpen=!rawNo||rawNo==="__open__"||rawNo.indexOf("(เปิดอยู่")===0;
     if(isVirtualOpen){
       var ctrKey=String(state.counter||"").trim().toLowerCase();
-      var draft=curBox();
-      if(!draft||draft.boxNo||(ctrKey&&String(draft.from||"").trim().toLowerCase()!==ctrKey)){
-        draft=Object.keys((PK&&PK.drafts)||{}).map(function(id){return PK.drafts[id];}).find(function(d){
-          return d&&!d.boxNo&&(!ctrKey||String(d.from||"").trim().toLowerCase()===ctrKey);
-        })||curBox();
+      function isMatchingUnsavedDraft(d){
+        if(!d||typeof d!=="object"||d.boxNo) return false;
+        var st=String(d.status||"").trim().toLowerCase();
+        if(st==="deleted"||st==="cancelled"||st==="canceled") return false;
+        return !ctrKey||String(d.from||"").trim().toLowerCase()===ctrKey;
+      }
+      var draft=null;
+      if(did){
+        var exact=(PK&&PK.drafts&&PK.drafts[did])||null;
+        if(isMatchingUnsavedDraft(exact)) draft=exact;
+      }else{
+        var ordMatch=/^\(เปิดอยู่(?:\s+#(\d+))?\)$/.exec(rawNo);
+        var wantIdx=ordMatch&&ordMatch[1]?Math.max(0, Number(ordMatch[1])-1):0;
+        var unsaved=Object.keys((PK&&PK.drafts)||{}).map(function(id){return PK.drafts[id];}).filter(isMatchingUnsavedDraft);
+        draft=unsaved[wantIdx]||null;
       }
       if(draft){
         PK.cur=draft.id; pkPersist(); pkShow("box");
       }else{
+        toast("ไม่พบร่างกล่องนี้แล้ว (อาจบันทึกหรือปิดไปแล้ว) · Draft no longer available","");
         pkShow("home");
       }
       return;
@@ -8487,7 +8499,8 @@ function pkOpenCounterCheck(seedCounter){
         ev.stopPropagation();
         openPkBoxFromCounterCheck(
           openPkBtn.getAttribute("data-open-pk-box")||"",
-          openPkBtn.getAttribute("data-open-pk-sku")||""
+          openPkBtn.getAttribute("data-open-pk-sku")||"",
+          openPkBtn.getAttribute("data-open-pk-draft-id")||""
         );
         return;
       }
@@ -8690,6 +8703,7 @@ function pkOpenCounterCheck(seedCounter){
       if(b.nimCount) badges.push('<span class="ctr-pill ctr-pill--nim">NIM '+b.nimCount+'</span>');
       if(b.swappedCount) badges.push('<span class="ctr-pill ctr-pill--swap">สลับ '+b.swappedCount+'</span>');
       if(!badges.length) badges.push('<span class="ctr-pill ctr-pill--done">✓ ปกติ</span>');
+      var draftAttr=(b.isOpen&&b.draftId)?(' data-open-pk-draft-id="'+esc(b.draftId)+'"'):"";
       var tblHtml="";
       if(isOpen){
         var visItems=(b.items||[]).filter(function(it){
@@ -8717,7 +8731,7 @@ function pkOpenCounterCheck(seedCounter){
               '<td class="num">'+esc(String(it.soh))+'</td>'+
               '<td class="num">'+esc(String(it.packed))+'</td>'+
               '<td class="num">'+ctrCheckDiffHtml(it.diff, it.status)+'</td>'+
-              '<td class="num"><button type="button" class="ctr-pack-go ctr-pk-open-btn" data-open-pk-box="'+esc(b.boxNo)+'" data-open-pk-sku="'+esc(openSku)+'">เปิดกล่อง</button></td>'+
+              '<td class="num"><button type="button" class="ctr-pack-go ctr-pk-open-btn" data-open-pk-box="'+esc(b.boxNo)+'" data-open-pk-sku="'+esc(openSku)+'"'+draftAttr+'>เปิดกล่อง</button></td>'+
               '</tr>';
           }).join("")+'</tbody></table></div>';
       }
@@ -8727,7 +8741,7 @@ function pkOpenCounterCheck(seedCounter){
             '<span class="ctr-pk-no">📦 '+esc(pkDisplayBoxNo(b.boxNo))+'</span>'+
             '<span class="ctr-pk-card-meta">'+badges.join("")+'<span>'+b.lineCount+' รายการ · <b>'+b.totalPcs+'</b> ชิ้น</span><span>'+(isOpen?"▴":"▾")+'</span></span>'+
           '</button>'+
-          '<button type="button" class="ctr-pack-go ctr-pk-hd-open" data-open-pk-box="'+esc(b.boxNo)+'" aria-label="เปิดกล่อง '+esc(pkDisplayBoxNo(b.boxNo))+'">เปิดกล่อง</button>'+
+          '<button type="button" class="ctr-pack-go ctr-pk-hd-open" data-open-pk-box="'+esc(b.boxNo)+'"'+draftAttr+' aria-label="เปิดกล่อง '+esc(pkDisplayBoxNo(b.boxNo))+'">เปิดกล่อง</button>'+
         '</div>'+tblHtml+'</div>';
     }).join("");
   }
@@ -11154,6 +11168,7 @@ function pkLineMatchesFocusSku(line, focusSku){
   return (!!sku&&sku!=="-"&&sku===target)||(!!ean&&ean===target);
 }
 function pkOpenView(no, seq, opts){
+  var mySeq=(pkOpenView._seq=(pkOpenView._seq||0)+1);
   pkViewBox=null;
   pkViewFocusSku=String((opts&&opts.focusSku)||"").trim();
   pkShow("view");
@@ -11161,7 +11176,7 @@ function pkOpenView(no, seq, opts){
   $("v-body").innerHTML='<div class="pk-empty">กำลังโหลด… / Loading…</div>';
   show($("v-act"),false);
   apiGet({api:"box",no:no}).then(function(res){
-    if(PKVIEW!=="view") return;
+    if(PKVIEW!=="view"||mySeq!==pkOpenView._seq) return;
     var vBox=pkNormalizeServerBox(res)||(res&&res.box)||null;
     if(!res||!res.ok||!vBox) throw new Error((res&&res.error)||"not found");
     pkViewBox=normalizeDoc(vBox);
@@ -11173,7 +11188,7 @@ function pkOpenView(no, seq, opts){
     }
     pkRenderView();
   }).catch(function(err){
-    if(PKVIEW!=="view") return;
+    if(PKVIEW!=="view"||mySeq!==pkOpenView._seq) return;
     pkViewFocusSku="";
     var d=localDraftByNo(no);
     var msg=esc((err&&err.message)||String(err));

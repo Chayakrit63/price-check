@@ -5892,11 +5892,14 @@ export function counterCheckBuildPkOverview(bundles, check, sohMap) {
   (bundles || []).forEach(function (b) {
     if (!b) return;
     var rawNo = String(b.boxNo || "").trim();
-    var isOpen = !rawNo || rawNo === "__open__" || rawNo === "(เปิดอยู่)";
-    var no = isOpen ? "(เปิดอยู่)" : rawNo;
+    var isOpen =
+      !rawNo || rawNo === "__open__" || rawNo.indexOf("(เปิดอยู่") === 0;
+    var no = !rawNo || rawNo === "__open__" ? "(เปิดอยู่)" : rawNo;
+    var draftId = String(b.draftId || "").trim();
     if (!byBox[no]) {
       byBox[no] = {
         boxNo: no,
+        draftId: draftId,
         isOpen: isOpen,
         lineCount: 0,
         totalPcs: 0,
@@ -5908,6 +5911,8 @@ export function counterCheckBuildPkOverview(bundles, check, sohMap) {
         swappedCount: 0,
         items: [],
       };
+    } else if (draftId && !byBox[no].draftId) {
+      byBox[no].draftId = draftId;
     }
     var box = byBox[no];
     (b.lines || []).forEach(function (l) {
