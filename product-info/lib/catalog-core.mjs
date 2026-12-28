@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261228a";
+export var VERSION = "20261228b";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -5638,7 +5638,13 @@ export function filterCounterCheckRows(rows, opts) {
       " " +
       String(r.swapWith || "") +
       " " +
-      (Array.isArray(r.boxNos) ? r.boxNos.join(" ") : "");
+      (Array.isArray(r.boxNos)
+        ? r.boxNos
+            .map(function (no) {
+              return String(no) + " " + formatDisplayBoxNo(no);
+            })
+            .join(" ")
+        : "");
     return textMatchesQuery(hay, q);
   });
 }
@@ -7810,6 +7816,8 @@ export function filterPackingRecentBoxes(boxes, filters) {
       var hay = (
         b.boxNo +
         " " +
+        formatDisplayBoxNo(b.boxNo) +
+        " " +
         (b.shipTo || "") +
         " " +
         (b.from || "") +
@@ -8277,6 +8285,22 @@ export var PACK_BOX_NO_RE = /^PK-(?:[A-Z0-9]{2,12}-)?\d{6}-\d{3,}$/i;
 /** True when text is a valid legacy or per-counter Packing box number. */
 export function isPackBoxNo(text) {
   return PACK_BOX_NO_RE.test(String(text == null ? "" : text).trim());
+}
+
+var PACK_DISPLAY_TAG_BOX_NO_RE = /^PK-[A-Z0-9]{2,12}-(\d{6}-\d{3,})$/i;
+
+/**
+ * Human-visible Packing box number (hides per-counter tag segment).
+ * PK-CLPD-261228-001 → PK-261228-001; legacy PK-261228-004 unchanged.
+ * @param {unknown} boxNo
+ * @returns {string}
+ */
+export function formatDisplayBoxNo(boxNo) {
+  var s = String(boxNo == null ? "" : boxNo).trim();
+  if (!s) return s;
+  var m = PACK_DISPLAY_TAG_BOX_NO_RE.exec(s);
+  if (m) return ("PK-" + m[1]).toUpperCase();
+  return s;
 }
 
 /**
@@ -8951,6 +8975,7 @@ if (typeof window !== "undefined") {
     buildPackQrText: buildPackQrText,
     PACK_BOX_NO_RE: PACK_BOX_NO_RE,
     isPackBoxNo: isPackBoxNo,
+    formatDisplayBoxNo: formatDisplayBoxNo,
     parsePackScan: parsePackScan,
     parsePackBoxDeepLink: parsePackBoxDeepLink,
     packingCounterBaseTag: packingCounterBaseTag,

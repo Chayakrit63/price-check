@@ -2529,23 +2529,23 @@ html[data-theme="dark"] .pk-rail-row.is-dup .pk-r-qty{color:#fbbf24}
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261228a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261228a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261228a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261228a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261228a"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261228a"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261228a"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261228a"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261228a"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261228a"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261228a"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261228a"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261228a"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261228a"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261228a"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261228b"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261228b"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261228b"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261228b"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261228b"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261228b"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261228b"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261228b"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261228b"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261228b"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261228b"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261228b"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261228b"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261228b"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261228b"></script>
 <script>
-var APP_VER="20261228a";
+var APP_VER="20261228b";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -4797,6 +4797,10 @@ function boxNoOf(text){
   var p=parsePackScan(text);
   return p?p.boxNo:"";
 }
+function pkDisplayBoxNo(no){
+  if(window.CatalogCore&&CatalogCore.formatDisplayBoxNo) return CatalogCore.formatDisplayBoxNo(no);
+  return String(no==null?"":no).trim();
+}
 function pkLoad(){
   try{
     var d=JSON.parse(localStorage.getItem(PKKEY)||"null");
@@ -5801,7 +5805,7 @@ function pkBuildSummaryTotalsHtml(b, filt){
 }
 function pkConfirmSummary(title, onOk, box){
   var b=box||curBox(); if(!b) return;
-  var body=openSheet(title||"สรุปก่อนบันทึก · Review", (b.boxNo||"ใบใหม่")+" · "+(b.shipTo||""));
+  var body=openSheet(title||"สรุปก่อนบันทึก · Review", (b.boxNo?pkDisplayBoxNo(b.boxNo):"ใบใหม่")+" · "+(b.shipTo||""));
   var soh=pkSohForFrom(b&&b.from);
   var lines=packItemList(b)||[];
   var reviewRows=[];
@@ -7449,7 +7453,7 @@ function ctrCheckDashRadarHtml(opts){
         if(p.swappedCount) tags.push('<span class="ctr-pill ctr-pill--swap">สลับ '+p.swappedCount+'</span>');
         if(!tags.length) tags.push('<span class="ctr-pill ctr-pill--done">✓ ปกติ · '+p.lineCount+' รายการ</span>');
         return '<button type="button" class="ctr-radar-row" data-dash-pk="'+esc(p.boxNo)+'">'+
-          '<div class="ctr-radar-top"><span class="ctr-radar-name ctr-pk-no">'+esc(p.boxNo)+'</span>'+
+          '<div class="ctr-radar-top"><span class="ctr-radar-name ctr-pk-no">'+esc(pkDisplayBoxNo(p.boxNo))+'</span>'+
           '<span>'+esc(String(p.totalPcs))+' ชิ้น</span></div>'+
           '<div class="ctr-radar-badges">'+tags.join("")+'</div></button>';
       }).join("");
@@ -8529,7 +8533,7 @@ function pkOpenCounterCheck(seedCounter){
       drawerHtml='<div class="ctr-row-pks-drawer"><span class="ctr-num-chip">กล่องที่แพ็ค:</span>'+
         pkEntries.map(function(p){
           var qTag=p.qty>0?(' <b>×'+esc(String(p.qty))+'</b>'):'';
-          return '<button type="button" class="ctr-pk-pill" data-pk-jump="'+esc(p.boxNo)+'">'+esc(p.boxNo)+qTag+'</button>';
+          return '<button type="button" class="ctr-pk-pill" data-pk-jump="'+esc(p.boxNo)+'">'+esc(pkDisplayBoxNo(p.boxNo))+qTag+'</button>';
         }).join("")+'</div>';
     }
     var titleTxt=r.desc||(r.notInMaster&&r.barcode?r.barcode:skuLab);
@@ -8564,13 +8568,14 @@ function pkOpenCounterCheck(seedCounter){
     var tp=String(state.typeCat||"ALL").toUpperCase();
     var boxes=allBoxes.filter(function(b){
       if(state.pkOnlyIssues&&b.issueCount<=0) return false;
-      var boxHit=ql&&String(b.boxNo||"").toLowerCase().indexOf(ql)>=0;
+      var boxHay=(String(b.boxNo||"")+" "+pkDisplayBoxNo(b.boxNo)).toLowerCase();
+      var boxHit=ql&&boxHay.indexOf(ql)>=0;
       if(!ql&&!brl&&tp==="ALL") return true;
       return boxHit||(b.items||[]).some(function(it){
         if(tp!=="ALL"&&String(it.type||"").toUpperCase()!==tp) return false;
         if(brl&&String(it.brand||"").toLowerCase()!==brl) return false;
         if(!ql) return true;
-        var hay=(it.sku+" "+it.barcode+" "+it.desc+" "+it.brand+" "+b.boxNo).toLowerCase();
+        var hay=(it.sku+" "+it.barcode+" "+it.desc+" "+it.brand+" "+boxHay).toLowerCase();
         return hay.indexOf(ql)>=0;
       });
     });
@@ -8580,6 +8585,7 @@ function pkOpenCounterCheck(seedCounter){
       return bar+'<div class="pk-empty" style="padding:18px 4px">'+(allBoxes.length?"ไม่พบกล่องที่ตรงตัวกรอง":"ยังไม่มีใบแพ็คของเคาน์เตอร์นี้")+'</div>';
     }
     return bar+boxes.map(function(b){
+      var boxHay=(String(b.boxNo||"")+" "+pkDisplayBoxNo(b.boxNo)).toLowerCase();
       var isOpen=!!state.openPkCards[b.boxNo];
       var badges=[];
       if(b.isOpen) badges.push('<span class="ctr-pill ctr-pill--open">ร่างเปิดอยู่</span>');
@@ -8593,7 +8599,7 @@ function pkOpenCounterCheck(seedCounter){
         var visItems=(b.items||[]).filter(function(it){
           if(tp!=="ALL"&&String(it.type||"").toUpperCase()!==tp) return false;
           if(brl&&String(it.brand||"").toLowerCase()!==brl) return false;
-          if(ql&&String(b.boxNo||"").toLowerCase().indexOf(ql)<0){
+          if(ql&&boxHay.indexOf(ql)<0){
             var hay=(it.sku+" "+it.barcode+" "+it.desc+" "+it.brand).toLowerCase();
             if(hay.indexOf(ql)<0) return false;
           }
@@ -8620,7 +8626,7 @@ function pkOpenCounterCheck(seedCounter){
       }
       return '<div class="ctr-pk-card'+(b.issueCount>0?" has-alert":"")+'">'+
         '<button type="button" class="ctr-pk-card-hd" data-pk-card-tog="'+esc(b.boxNo)+'">'+
-          '<span class="ctr-pk-no">📦 '+esc(b.boxNo)+'</span>'+
+          '<span class="ctr-pk-no">📦 '+esc(pkDisplayBoxNo(b.boxNo))+'</span>'+
           '<span class="ctr-pk-card-meta">'+badges.join("")+'<span>'+b.lineCount+' รายการ · <b>'+b.totalPcs+'</b> ชิ้น</span><span>'+(isOpen?"▴":"▾")+'</span></span>'+
         '</button>'+tblHtml+'</div>';
     }).join("");
@@ -9565,7 +9571,7 @@ function filteredBoxes(){
     list=(pkBoxes||[]).filter(function(b){
       if(!b||!b.boxNo||b.status==="Deleted") return false;
       if(!ql) return true;
-      return (b.boxNo+" "+(b.shipTo||"")+" "+(b.from||"")+" "+(b.refNo||"")+" "+(b.packedBy||"")).toLowerCase().indexOf(ql)>=0;
+      return (b.boxNo+" "+pkDisplayBoxNo(b.boxNo)+" "+(b.shipTo||"")+" "+(b.from||"")+" "+(b.refNo||"")+" "+(b.packedBy||"")).toLowerCase().indexOf(ql)>=0;
     });
   }
   var AC=pkAC();
@@ -9776,7 +9782,7 @@ function pkRenderHome(){
       var routeHtml=routeBits.length?'<span class="bx-route">'+esc(routeBits.join(" · "))+"</span>":"";
       var pcsHtml='<span class="bx-pcs">'+(t.lines?'<span class="bx-pcs-lines">'+esc(t.lines+" รายการ · ")+"</span>":"")+
         '<span class="bx-pcs-qty">'+esc(t.qty+" ชิ้น")+"</span></span>";
-      el.innerHTML='<button type="button" class="bx-main"><div class="bx-left"><div class="bx-t"><span class="bx-no">'+esc(b.boxNo||"(รอเลขกล่อง)")+'</span><span class="chip st-open">'+(b.reopened?"กำลังแก้ไข":"เปิดอยู่")+"</span>"+
+      el.innerHTML='<button type="button" class="bx-main"><div class="bx-left"><div class="bx-t"><span class="bx-no">'+esc(b.boxNo?pkDisplayBoxNo(b.boxNo):"(รอเลขกล่อง)")+'</span><span class="chip st-open">'+(b.reopened?"กำลังแก้ไข":"เปิดอยู่")+"</span>"+
         (boxCountOf(b)>1?'<span class="bx-of">'+boxCountOf(b)+" กล่อง</span>":"")+"</div>"+
         '<div class="bx-s">'+fromHtml+routeHtml+"</div></div>"+
         '<div class="bx-right"><div class="bx-when">'+esc(b.created||"")+"</div>"+pcsHtml+"</div></button>"+
@@ -9866,8 +9872,8 @@ function pkBoxCard(b){
     '<span class="bx-pcs-qty">'+esc(qty+" ชิ้น")+"</span></span>";
   var stripe=pkRowStripeClass(b.status);
   var el=document.createElement("div");el.className="bx"+(stripe?" "+stripe:"");el.setAttribute("data-no",b.boxNo);
-  el.innerHTML='<input type="checkbox" class="bx-check" aria-label="Select '+esc(b.boxNo)+'"'+(pkSel[b.boxNo]?" checked":"")+">"+
-    '<button type="button" class="bx-main"><div class="bx-left"><div class="bx-t"><span class="bx-no">'+esc(b.boxNo)+"</span>"+statusChipDense(b.status)+
+  el.innerHTML='<input type="checkbox" class="bx-check" aria-label="Select '+esc(pkDisplayBoxNo(b.boxNo))+'"'+(pkSel[b.boxNo]?" checked":"")+">"+
+    '<button type="button" class="bx-main"><div class="bx-left"><div class="bx-t"><span class="bx-no">'+esc(pkDisplayBoxNo(b.boxNo))+"</span>"+statusChipDense(b.status)+
     (n>1?'<span class="bx-of">'+n+" กล่อง</span>":"")+"</div>"+
     '<div class="bx-s">'+fromHtml+routeHtml+"</div></div>"+
     '<div class="bx-right">'+(when?'<div class="bx-when">'+esc(when)+"</div>":"")+
@@ -9944,7 +9950,7 @@ function pkDeleteSelected(){
 function confirmDeleteBox(b){
   var no=(b&&b.boxNo)||"";
   var ship=(b&&b.shipTo)||"";
-  return confirm("ลบใบแพ็ค "+no+" ?\n"+(ship?"→ "+ship+"\n":"")+"ใบแพ็คทั้งใบ (ทุกกล่อง) จะหายจากรายการ แต่ข้อมูลยังอยู่ในชีต (สถานะ Deleted)\nDelete this packing list and all its boxes?");
+  return confirm("ลบใบแพ็ค "+pkDisplayBoxNo(no)+" ?\n"+(ship?"→ "+ship+"\n":"")+"ใบแพ็คทั้งใบ (ทุกกล่อง) จะหายจากรายการ แต่ข้อมูลยังอยู่ในชีต (สถานะ Deleted)\nDelete this packing list and all its boxes?");
 }
 function pkDeleteSaved(b){
   if(!b||!b.boxNo) return;
@@ -9952,7 +9958,7 @@ function pkDeleteSaved(b){
   apiPost({action:"deletebox",boxNo:b.boxNo,deletedBy:packedByName()}).then(function(res){
     if(!res||!res.ok) throw new Error((res&&res.error)||"delete failed");
     dropLocalBox(b.boxNo);
-    toast("ลบกล่องแล้ว · Deleted "+b.boxNo,"ok");
+    toast("ลบกล่องแล้ว · Deleted "+pkDisplayBoxNo(b.boxNo),"ok");
     if(pkViewBox&&pkViewBox.boxNo===b.boxNo) pkViewBox=null;
     if(PKVIEW==="view"||PKVIEW==="home"||PKVIEW==="label") pkShow("home");
     else pkRenderHome();
@@ -9964,7 +9970,7 @@ function pkDeleteDraft(id){
   var msg=isReopened
     ?"ยกเลิกร่างการแก้ไขนี้? ข้อมูลเดิมในระบบจะไม่เปลี่ยน · Discard unsaved edit draft? (Saved box will not change)"
     :"ลบร่างกล่องนี้? รายการที่ยังไม่บันทึกจะหายไป · Delete this unsaved draft?";
-  if(b.boxNo) msg+="\n"+b.boxNo;
+  if(b.boxNo) msg+="\n"+pkDisplayBoxNo(b.boxNo);
   if(!confirm(msg)) return;
   function done(){
     pkAbortBoxSync(b);
@@ -10038,7 +10044,7 @@ function pkNewForm(edit, seed){
   $("f-by").value=b?(b.packedBy||name):(seed?(seed.packedBy||name):name);
   $("f-note").value=b?(b.note||""):"";
   $("f-title").textContent=b?("แก้ไขข้อมูลใบแพ็ค · Edit packing list"):"เปิดใบแพ็คใหม่ · New packing list";
-  $("f-note-no").textContent=b?(b.boxNo||"(รอเลข PK)"):"เลข PK (PK-YYMMDD-###) ระบบออกให้อัตโนมัติ · Packing list no. is automatic";
+  $("f-note-no").textContent=b?(b.boxNo?pkDisplayBoxNo(b.boxNo):"(รอเลข PK)"):"เลข PK (PK-YYMMDD-###) ระบบออกให้อัตโนมัติ · Packing list no. is automatic";
   $("f-ok").textContent=b?"บันทึก · Save":"เริ่มแพ็ค · Start packing";
   pkFormEdit=!!b;
   fillPlaceLists();
@@ -10088,7 +10094,7 @@ function pkReserve(b){
         b.deltaSeeded=true;
       }
       pkPersist();
-      toast("เลขกล่อง "+b.boxNo,"ok");
+      toast("เลขกล่อง "+pkDisplayBoxNo(b.boxNo),"ok");
       // NEW box: pkStartPackPoll ran with empty boxNo and stopAll'd — start Realtime now
       pkEnsureSupabaseRealtime();
     }
@@ -10355,7 +10361,7 @@ function pkRenderBox(){pkRenderHead();pkRenderBoxTabs();pkRenderSohUi();pkRender
 function pkRenderHead(){
   var b=curBox(); if(!b) return;
   var no=$("h-no");
-  no.textContent=b.boxNo||(b.reserving?"กำลังขอเลข PK… · Getting packing list no…":"ยังไม่มีเลข PK · ได้เลขตอนบันทึก");
+  no.textContent=b.boxNo?pkDisplayBoxNo(b.boxNo):(b.reserving?"กำลังขอเลข PK… · Getting packing list no…":"ยังไม่มีเลข PK · ได้เลขตอนบันทึก");
   no.classList.toggle("tmp",!b.boxNo);
   var k=activeBoxOf(b), n=boxCountOf(b), tb=pkTotals(b), t=pkTotals(b,k);
   $("h-ship").textContent="→ "+(b.shipTo||"")+(b.from?"  · From "+b.from:"")+(b.refNo?"  · Ref/GRF "+b.refNo:"")+"  · BOX "+k+" / "+n;
@@ -10915,7 +10921,7 @@ function pkDoSaveBox(){
     rememberBox(res.box);
     pkHideSnackbar();
     if(b.from) pkFetchCounterPacked(b.from, "", true);
-    toast("บันทึกแล้ว · Saved "+res.box.boxNo,"ok");
+    toast("บันทึกแล้ว · Saved "+pkDisplayBoxNo(res.box.boxNo),"ok");
     try{pkShowLabel(res.box,{mode:boxCountOf(res.box)>1?"all":"one",seq:1});}catch(e){pkShow("home");}
   }
   function trySave(){
@@ -11014,7 +11020,7 @@ function pkDiscard(){
     pkAbortBoxSync(b);
     delete PK.drafts[b.id]; PK.cur=""; pkResetScanStage(); pkHideSnackbar(); pkPersist(); pkShow("home"); return;
   }
-  if(!confirm("ยกเลิกกล่องนี้? รายการที่สแกนจะถูกลบ · Cancel this box?"+(b.boxNo?"\n"+b.boxNo+" จะเป็น Cancelled":""))) return;
+  if(!confirm("ยกเลิกกล่องนี้? รายการที่สแกนจะถูกลบ · Cancel this box?"+(b.boxNo?"\n"+pkDisplayBoxNo(b.boxNo)+" จะเป็น Cancelled":""))) return;
   if(b.boxNo) apiPost({action:"cancelbox",boxNo:b.boxNo}).catch(function(){});
   pkAbortBoxSync(b);
   delete PK.drafts[b.id]; PK.cur=""; pkResetScanStage(); pkHideSnackbar(); pkPersist(); pkShow("home");
@@ -11043,7 +11049,7 @@ function localDraftByNo(no){var ids=Object.keys(PK.drafts);for(var i=0;i<ids.len
 function pkOpenView(no, seq){
   pkViewBox=null;
   pkShow("view");
-  $("v-title").textContent=no;
+  $("v-title").textContent=pkDisplayBoxNo(no);
   $("v-body").innerHTML='<div class="pk-empty">กำลังโหลด… / Loading…</div>';
   show($("v-act"),false);
   apiGet({api:"box",no:no}).then(function(res){
@@ -11065,7 +11071,7 @@ function pkOpenView(no, seq){
 function kvRow(k,v){return '<div class="r"><div class="k">'+k+'</div><div class="v">'+v+"</div></div>";}
 function pkRenderView(){
   var b=normalizeDoc(pkViewBox), n=boxCountOf(b), k=activeBoxOf(b), all=pkTotals(b), t=pkTotals(b,k);
-  $("v-title").textContent=b.boxNo;
+  $("v-title").textContent=pkDisplayBoxNo(b.boxNo);
   var items=linesOfBox(b,k);
   var h='<div class="kv2">'+kvRow("สถานะ",statusChip(b.status))+kvRow("Ship To",esc(b.shipTo||"—"))+(b.from?kvRow("From",esc(b.from)):"")+(b.refNo?kvRow("Ref No. / GRF No.",esc(b.refNo)):"")+
     kvRow("กล่อง",k+" / "+n+"  ·  ทั้งใบ "+n+" กล่อง")+kvRow("Packed by",esc(b.packedBy||"—"))+kvRow("Created",esc(b.created||"—"))+(b.closed?kvRow("Closed",esc(b.closed)):"")+
@@ -11171,8 +11177,9 @@ function labelPage1Head(b,t,land,seq,ids){
   var k=seq||activeBoxOf(b);
   var qrId=ids&&ids.qr?' id="'+ids.qr+'"':'';
   var bcId=ids&&ids.bc?' id="'+ids.bc+'"':'';
-  var noCls="lb-no"+(String(b.boxNo||"").length>16?" lb-no-long":"");
-  var left='<div class="lb-brand">PRESTIGE · PACKING LIST</div><div class="'+noCls+'">'+esc(b.boxNo)+'</div><svg class="lb-bc"'+bcId+' data-seq="'+k+'"></svg>'+
+  var dispNo=pkDisplayBoxNo(b.boxNo);
+  var noCls="lb-no"+(dispNo.length>16?" lb-no-long":"");
+  var left='<div class="lb-brand">PRESTIGE · PACKING LIST</div><div class="'+noCls+'">'+esc(dispNo)+'</div><svg class="lb-bc"'+bcId+' data-seq="'+k+'"></svg>'+
     '<span class="lb-of">BOX '+esc(String(of).replace("/"," / "))+"</span>"+
     '<div class="lb-pr">'+esc(b.status||"")+" · Printed "+esc(formatLoadTime(new Date()))+"</div>";
   var info=labelInfoHtml(b,t);
@@ -11321,7 +11328,7 @@ function measureLabelParts(b,items,t,qrVal){
   var reserve=Math.max(12, Math.ceil(pagePx*(5.5/paper[1])));
   sheet.innerHTML='<div class="lb-measure">'+labelPage1Head(b,t,land)+"</div>";
   var headerH=sheet.firstChild.offsetHeight;
-  sheet.innerHTML='<div class="lb-cont">'+esc(b.boxNo)+" cont.</div>";
+  sheet.innerHTML='<div class="lb-cont">'+esc(pkDisplayBoxNo(b.boxNo))+" cont.</div>";
   var contH=sheet.firstChild.offsetHeight;
   var rowsHtml=items.map(labelRowHtml).join("");
   sheet.innerHTML='<table class="lb-tab"><thead><tr>'+labelTheadHtml()+'</tr></thead><tbody>'+rowsHtml+"</tbody><tfoot><tr><td colspan=\"4\">TOTAL · "+t.lines+' lines</td><td class="q">'+t.qty+"</td></tr></tfoot></table>";
@@ -11370,7 +11377,7 @@ function renderBoxLabelPages(view, land, qrVal, firstIds){
   pages.forEach(function(pg,pi){
     var body=pg.rows.map(function(i){return labelRowHtml(items[i],i);}).join("");
     var foot=pg.foot?('<tfoot><tr><td colspan="4">TOTAL · '+t.lines+' lines</td><td class="q">'+t.qty+"</td></tr></tfoot>"):"";
-    var top=pg.first?labelPage1Head(view,t,land,k,firstIds&&pg.first?{qr:"lb-qr",bc:"lb-bc"}:null):('<div class="lb-cont">'+esc(view.boxNo)+" BOX "+k+" / "+n+" cont.</div>");
+    var top=pg.first?labelPage1Head(view,t,land,k,firstIds&&pg.first?{qr:"lb-qr",bc:"lb-bc"}:null):('<div class="lb-cont">'+esc(pkDisplayBoxNo(view.boxNo))+" BOX "+k+" / "+n+" cont.</div>");
     html+='<div class="lbl-page" data-box="'+k+'" data-page="'+(pi+1)+'" data-pages="'+N+'">'+top+
       '<table class="lb-tab"><thead><tr>'+labelTheadHtml()+'</tr></thead><tbody>'+body+"</tbody>"+foot+"</table>"+
       '<div class="lb-pg">'+(pi+1)+"/"+N+"</div></div>";
@@ -11401,8 +11408,9 @@ function summaryRows(b){
 function summaryHeadHtml(b){
   var n=boxCountOf(b), t=pkTotals(b);
   var from=String(b.from||"").trim();
-  var noCls="lb-no"+(String(b.boxNo||"").length>16?" lb-no-long":"");
-  return '<div class="lb-sum"><div class="lb-brand">PRESTIGE · PACKING LIST SUMMARY</div><div class="'+noCls+'">'+esc(b.boxNo)+'</div>'+
+  var dispNo=pkDisplayBoxNo(b.boxNo);
+  var noCls="lb-no"+(dispNo.length>16?" lb-no-long":"");
+  return '<div class="lb-sum"><div class="lb-brand">PRESTIGE · PACKING LIST SUMMARY</div><div class="'+noCls+'">'+esc(dispNo)+'</div>'+
     '<div class="lb-meta">Ship To '+esc(b.shipTo||"—")+(from?" · From "+esc(from):"")+(b.refNo?" · Ref/GRF "+esc(b.refNo):"")+"<br>"+
     esc(b.packedBy||"")+" · "+esc(b.closed||b.created||"")+" · "+n+" กล่อง · "+t.lines+" รายการ · "+t.qty+" ชิ้น</div></div>";
 }
@@ -11419,7 +11427,7 @@ function measureSummaryParts(b, rows){
   var reserve=Math.max(12, Math.ceil(pagePx*(5.5/paper[1])));
   sheet.innerHTML=summaryHeadHtml(b);
   var headerH=sheet.firstChild.offsetHeight;
-  sheet.innerHTML='<div class="lb-cont">'+esc(b.boxNo)+" summary cont.</div>";
+  sheet.innerHTML='<div class="lb-cont">'+esc(pkDisplayBoxNo(b.boxNo))+" summary cont.</div>";
   var contH=sheet.firstChild.offsetHeight;
   sheet.innerHTML='<table class="lb-tab"><thead><tr>'+summaryTheadHtml()+'</tr></thead><tbody>'+rows.map(summaryRowHtml).join("")+"</tbody></table>";
   var colW=fitPackTable(sheet.querySelector(".lb-tab"));
@@ -11442,7 +11450,7 @@ function renderSummary(b){
   var N=pages.length, html="";
   pages.forEach(function(pg,pi){
     var body=pg.rows.map(function(i){return summaryRowHtml(rows[i]);}).join("");
-    var top=pg.first?summaryHeadHtml(b):('<div class="lb-cont">'+esc(b.boxNo)+" summary cont.</div>");
+    var top=pg.first?summaryHeadHtml(b):('<div class="lb-cont">'+esc(pkDisplayBoxNo(b.boxNo))+" summary cont.</div>");
     html+='<div class="lbl-page lbl-sum" data-page="'+(pi+1)+'" data-pages="'+N+'">'+top+
       '<table class="lb-tab"><thead><tr>'+summaryTheadHtml()+'</tr></thead><tbody>'+body+"</tbody></table>"+
       '<div class="lb-pg">'+(pi+1)+"/"+N+"</div></div>";
