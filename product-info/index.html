@@ -7453,7 +7453,7 @@ function ctrCheckDashRadarHtml(opts){
         if(p.swappedCount) tags.push('<span class="ctr-pill ctr-pill--swap">สลับ '+p.swappedCount+'</span>');
         if(!tags.length) tags.push('<span class="ctr-pill ctr-pill--done">✓ ปกติ · '+p.lineCount+' รายการ</span>');
         return '<button type="button" class="ctr-radar-row" data-dash-pk="'+esc(p.boxNo)+'">'+
-          '<div class="ctr-radar-top"><span class="ctr-radar-name ctr-pk-no">'+esc(p.boxNo)+'</span>'+
+          '<div class="ctr-radar-top"><span class="ctr-radar-name ctr-pk-no">'+esc(pkDisplayBoxNo(p.boxNo))+'</span>'+
           '<span>'+esc(String(p.totalPcs))+' ชิ้น</span></div>'+
           '<div class="ctr-radar-badges">'+tags.join("")+'</div></button>';
       }).join("");
@@ -8533,7 +8533,7 @@ function pkOpenCounterCheck(seedCounter){
       drawerHtml='<div class="ctr-row-pks-drawer"><span class="ctr-num-chip">กล่องที่แพ็ค:</span>'+
         pkEntries.map(function(p){
           var qTag=p.qty>0?(' <b>×'+esc(String(p.qty))+'</b>'):'';
-          return '<button type="button" class="ctr-pk-pill" data-pk-jump="'+esc(p.boxNo)+'">'+esc(p.boxNo)+qTag+'</button>';
+          return '<button type="button" class="ctr-pk-pill" data-pk-jump="'+esc(p.boxNo)+'">'+esc(pkDisplayBoxNo(p.boxNo))+qTag+'</button>';
         }).join("")+'</div>';
     }
     var titleTxt=r.desc||(r.notInMaster&&r.barcode?r.barcode:skuLab);
@@ -8568,13 +8568,14 @@ function pkOpenCounterCheck(seedCounter){
     var tp=String(state.typeCat||"ALL").toUpperCase();
     var boxes=allBoxes.filter(function(b){
       if(state.pkOnlyIssues&&b.issueCount<=0) return false;
-      var boxHit=ql&&String(b.boxNo||"").toLowerCase().indexOf(ql)>=0;
+      var boxHay=(String(b.boxNo||"")+" "+pkDisplayBoxNo(b.boxNo)).toLowerCase();
+      var boxHit=ql&&boxHay.indexOf(ql)>=0;
       if(!ql&&!brl&&tp==="ALL") return true;
       return boxHit||(b.items||[]).some(function(it){
         if(tp!=="ALL"&&String(it.type||"").toUpperCase()!==tp) return false;
         if(brl&&String(it.brand||"").toLowerCase()!==brl) return false;
         if(!ql) return true;
-        var hay=(it.sku+" "+it.barcode+" "+it.desc+" "+it.brand+" "+b.boxNo).toLowerCase();
+        var hay=(it.sku+" "+it.barcode+" "+it.desc+" "+it.brand+" "+boxHay).toLowerCase();
         return hay.indexOf(ql)>=0;
       });
     });
@@ -8584,6 +8585,7 @@ function pkOpenCounterCheck(seedCounter){
       return bar+'<div class="pk-empty" style="padding:18px 4px">'+(allBoxes.length?"ไม่พบกล่องที่ตรงตัวกรอง":"ยังไม่มีใบแพ็คของเคาน์เตอร์นี้")+'</div>';
     }
     return bar+boxes.map(function(b){
+      var boxHay=(String(b.boxNo||"")+" "+pkDisplayBoxNo(b.boxNo)).toLowerCase();
       var isOpen=!!state.openPkCards[b.boxNo];
       var badges=[];
       if(b.isOpen) badges.push('<span class="ctr-pill ctr-pill--open">ร่างเปิดอยู่</span>');
@@ -8597,7 +8599,7 @@ function pkOpenCounterCheck(seedCounter){
         var visItems=(b.items||[]).filter(function(it){
           if(tp!=="ALL"&&String(it.type||"").toUpperCase()!==tp) return false;
           if(brl&&String(it.brand||"").toLowerCase()!==brl) return false;
-          if(ql&&String(b.boxNo||"").toLowerCase().indexOf(ql)<0){
+          if(ql&&boxHay.indexOf(ql)<0){
             var hay=(it.sku+" "+it.barcode+" "+it.desc+" "+it.brand).toLowerCase();
             if(hay.indexOf(ql)<0) return false;
           }
@@ -8624,7 +8626,7 @@ function pkOpenCounterCheck(seedCounter){
       }
       return '<div class="ctr-pk-card'+(b.issueCount>0?" has-alert":"")+'">'+
         '<button type="button" class="ctr-pk-card-hd" data-pk-card-tog="'+esc(b.boxNo)+'">'+
-          '<span class="ctr-pk-no">📦 '+esc(b.boxNo)+'</span>'+
+          '<span class="ctr-pk-no">📦 '+esc(pkDisplayBoxNo(b.boxNo))+'</span>'+
           '<span class="ctr-pk-card-meta">'+badges.join("")+'<span>'+b.lineCount+' รายการ · <b>'+b.totalPcs+'</b> ชิ้น</span><span>'+(isOpen?"▴":"▾")+'</span></span>'+
         '</button>'+tblHtml+'</div>';
     }).join("");
