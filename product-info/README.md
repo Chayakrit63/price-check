@@ -4,9 +4,15 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261228b`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+Client version string: **`20261228c`** (`APP_VER` in `index.html` and `product-info/version.json`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
 
-### Per-Counter Daily Packing Box Numbering (`20261228b`)
+### Packing Display Search, Stale-Tab Banner, Tag-Free Exports & Migration Sync (`20261228c`)
+- **Short box search (`PK-YYMMDD-###`):** Adds `product-info/supabase/migrations/20261228060000_packing_019_list_boxes_display_search.sql` (not applied automatically) so `public.list_boxes` matches both full `box_no` and display `PK-YYMMDD-###`; `#pk-q` Enter and `searchManual()` resolve short box numbers via `resolveShortPackBoxEnter` against the active counter first and fall back to the picker list when ambiguous/unscoped.
+- **Stale-tab version check:** Adds `product-info/version.json` and a non-intrusive `visibilitychange` check (5-minute throttle, `cache: "no-store"`, silent on offline/error) that shows a dismissible `"มีเวอร์ชันใหม่ — แตะเพื่อรีเฟรช"` banner without auto-reloading.
+- **Human-facing exports & messages:** Hides the 4-char counter tag via `formatDisplayBoxNo` / `pkDisplayBoxNo` in CSV (`boxCsv`, `allCsv`, `rowsFromExport`, `rowsFromBoxes`), Counter Check Excel & Copy Reports, GRF Excel `Packing list` sheet (grouping internally by full `box_no` and using `SUMIFS` across counters when display numbers match), and `fetchBoxesCsv` error text, while keeping full `box_no` in DB PK, RPC, `data-*`, `?box=`, QR, and Code128.
+- **Migration sync:** Adds `packing_016`, `packing_017`, and `packing_018` SQL files matching live production alongside `packing_019`.
+
+### Per-Counter Daily Packing Box Numbering (`20261228a`–`20261228b`)
 
 - **Per-counter daily sequence (SQL migration `packing_015`):** Adds `product-info/supabase/migrations/20261228040000_packing_015_per_counter_box_seq.sql` (not applied automatically — review and run on Supabase after packing hours) introducing `public.pack_counter_tags`, `public.pack_counter_day_seq`, `pk_internal.counter_base_tag`, `pk_internal.resolve_counter_tag`, and `pk_internal.next_box_no_for_counter`. Each counter numbers `001, 002, 003…` per Bangkok day (`PK-<TAG>-YYMMDD-###`, e.g. `PK-CLPD-261228-001`, `PK-HQPR-261228-001`, `PK-CLOM78-261228-001` for shared-code counters, `PK-X<5-HEX>-261228-001` for custom counters, `PK-GEN-261228-001` for blank `from`), serialized per `(day, counter_tag)` via advisory xact lock + atomic upsert.
 - **Full legacy backward compatibility:** Widens `boxes_box_no_check`, `save_box`, `CatalogCore.parsePackScan` / `parsePackBoxDeepLink`, and `product-info/index.html` (`parsePackScan`, `?box=` deep link, print label `.lb-no-long` + Code128 width) to support both legacy `PK-YYMMDD-###` and per-counter `PK-<TAG>-YYMMDD-###` seamlessly.

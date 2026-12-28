@@ -39,9 +39,9 @@ function feedBurst(buf, chars, startMs, stepMs, target, terminator) {
   return { midResults, end, lastMs: t };
 }
 
-test("pk-usb-wedge: VERSION lockstep 20261228b", () => {
-  assert.equal(WEDGE_VERSION, "20261228b");
-  assert.equal(CORE_VERSION, "20261228b");
+test("pk-usb-wedge: VERSION lockstep 20261228c", () => {
+  assert.equal(WEDGE_VERSION, "20261228c");
+  assert.equal(CORE_VERSION, "20261228c");
 });
 
 test("Packing unfocused + USB burst + Enter/Tab commits and prevents focused button click", () => {

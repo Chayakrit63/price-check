@@ -6,9 +6,10 @@ import {
   applyItemMasterToSohRow,
   rowTypeBucket,
   packingCounterCheckShortName,
+  formatDisplayBoxNo,
 } from "./catalog-core.mjs";
 
-export var VERSION = "20261228b";
+export var VERSION = "20261228c";
 
 var GRF_COL_HEADERS = [
   "GRF No.",
@@ -578,9 +579,13 @@ export function buildGrfPackingListSheet(boxes) {
   boxes = (boxes || []).filter(isActiveGrfBox);
   var aoa = [PACKING_LIST_HEADERS.slice()];
   var textCells = [];
+  var boxMap = {};
 
   boxes.forEach(function (b) {
     var items = b.items || b.lines || [];
+    var rawNo = String(b.boxNo || "").trim();
+    var dispNo = formatDisplayBoxNo(rawNo);
+    var fromStr = String(b.from || "");
     items.forEach(function (line, idx) {
       var qty = Number(line.qty) || 0;
       if (qty <= 0) return;
@@ -588,10 +593,10 @@ export function buildGrfPackingListSheet(boxes) {
       var sku = String(line.sku || "").trim();
       var ean = String(line.ean || line.barcode || "").trim();
       aoa.push([
-        String(b.boxNo || "").trim(),
+        dispNo,
         String(b.created || b.closed || ""),
         String(b.shipTo || ""),
-        String(b.from || ""),
+        fromStr,
         String(b.packedBy || ""),
         String(b.status || ""),
         line.line != null ? line.line : idx + 1,
@@ -603,16 +608,38 @@ export function buildGrfPackingListSheet(boxes) {
       ]);
       textCells.push({ r: r0, c: 7, v: sku });
       textCells.push({ r: r0, c: 8, v: ean });
+      if (rawNo) {
+        if (!boxMap[rawNo]) {
+          boxMap[rawNo] = {
+            fullNo: rawNo,
+            dispNo: dispNo,
+            from: fromStr,
+            qty: 0,
+          };
+        }
+        boxMap[rawNo].qty += qty;
+      }
     });
   });
 
   var lastLine0 = aoa.length - 1;
-  var boxTotals = {};
-  for (var r = 1; r < aoa.length; r++) {
-    var bn = String(aoa[r][0] || "").trim();
-    if (bn) boxTotals[bn] = (boxTotals[bn] || 0) + (Number(aoa[r][11]) || 0);
-  }
-  var sortedBoxes = Object.keys(boxTotals).sort();
+  var boxEntries = Object.keys(boxMap)
+    .map(function (k) {
+      return boxMap[k];
+    })
+    .sort(function (a, b) {
+      if (a.dispNo !== b.dispNo) return a.dispNo < b.dispNo ? -1 : 1;
+      if (a.from !== b.from) return a.from < b.from ? -1 : 1;
+      return a.fullNo < b.fullNo ? -1 : a.fullNo > b.fullNo ? 1 : 0;
+    });
+  var dispCount = {};
+  var dispFromCount = {};
+  boxEntries.forEach(function (entry) {
+    dispCount[entry.dispNo] = (dispCount[entry.dispNo] || 0) + 1;
+    var dfKey = entry.dispNo + "\u0000" + entry.from;
+    dispFromCount[dfKey] = (dispFromCount[dfKey] || 0) + 1;
+  });
+
   var firstSummary0 = -1;
   var gtRow0 = -1;
   var dataStart0 = 1;
@@ -622,39 +649,67 @@ export function buildGrfPackingListSheet(boxes) {
     while (aoa[r0].length < width) aoa[r0].push("");
   }
 
-  if (sortedBoxes.length) {
+  if (boxEntries.length) {
     ensureRowWidth(0, 16);
     aoa[0][14] = "Row Labels";
     aoa[0][15] = "Sum of Qty";
     firstSummary0 = 1;
     var grandTotal = 0;
-    sortedBoxes.forEach(function (bn, bi) {
+    boxEntries.forEach(function (entry, bi) {
       var r0 = 1 + bi;
-      var sumQty = boxTotals[bn] || 0;
+      var sumQty = entry.qty || 0;
       grandTotal += sumQty;
       ensureRowWidth(r0, 16);
-      aoa[r0][14] = bn;
-      aoa[r0][15] = {
-        f:
-          "=SUMIF($A$" +
-          (dataStart0 + 1) +
-          ":$A$" +
-          (lastLine0 + 1) +
-          ",O" +
-          (r0 + 1) +
-          ",$L$" +
-          (dataStart0 + 1) +
-          ":$L$" +
-          (lastLine0 + 1) +
-          ")",
-        v: sumQty,
-      };
+      aoa[r0][14] = entry.dispNo;
+      var dfKey = entry.dispNo + "\u0000" + entry.from;
+      if (dispCount[entry.dispNo] === 1) {
+        aoa[r0][15] = {
+          f:
+            "=SUMIF($A$" +
+            (dataStart0 + 1) +
+            ":$A$" +
+            (lastLine0 + 1) +
+            ",O" +
+            (r0 + 1) +
+            ",$L$" +
+            (dataStart0 + 1) +
+            ":$L$" +
+            (lastLine0 + 1) +
+            ")",
+          v: sumQty,
+        };
+      } else if (dispFromCount[dfKey] === 1) {
+        var escapedFrom = entry.from.replace(/"/g, '""');
+        aoa[r0][15] = {
+          f:
+            "=SUMIFS($L$" +
+            (dataStart0 + 1) +
+            ":$L$" +
+            (lastLine0 + 1) +
+            ",$A$" +
+            (dataStart0 + 1) +
+            ":$A$" +
+            (lastLine0 + 1) +
+            ",O" +
+            (r0 + 1) +
+            ",$D$" +
+            (dataStart0 + 1) +
+            ":$D$" +
+            (lastLine0 + 1) +
+            ',"' +
+            escapedFrom +
+            '")',
+          v: sumQty,
+        };
+      } else {
+        aoa[r0][15] = sumQty;
+      }
     });
-    gtRow0 = 1 + sortedBoxes.length;
+    gtRow0 = 1 + boxEntries.length;
     ensureRowWidth(gtRow0, 16);
     aoa[gtRow0][14] = "Grand Total";
     aoa[gtRow0][15] = {
-      f: "=SUM(P2:P" + (1 + sortedBoxes.length) + ")",
+      f: "=SUM(P2:P" + (1 + boxEntries.length) + ")",
       v: grandTotal,
     };
   }

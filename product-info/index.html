@@ -1989,6 +1989,14 @@ html[data-theme="dark"] .pk-rail-row.is-latest .pk-r-dot{background:#f0a8a8;box-
 html[data-theme="dark"] .pk-r-undone-tag{background:#3d342f;color:#cbb9a8}
 html[data-theme="dark"] .pk-r-qty{color:#6ee7a8}
 html[data-theme="dark"] .pk-rail-row.is-dup .pk-r-qty{color:#fbbf24}
+.app-ver-banner{display:flex;align-items:center;justify-content:center;gap:8px;padding:7px 12px;background:#fef3c7;color:#78350f;border-bottom:1px solid #f59e0b;font-size:13px;font-weight:500}
+.app-ver-banner.hidden{display:none}
+.app-ver-reload{background:none;border:0;color:inherit;font:inherit;font-weight:600;cursor:pointer;padding:2px 6px;text-decoration:underline;text-underline-offset:2px}
+.app-ver-dismiss{background:none;border:0;color:inherit;opacity:.75;font-size:15px;line-height:1;cursor:pointer;padding:4px 8px;border-radius:6px}
+.app-ver-dismiss:hover{opacity:1;background:rgba(120,53,15,.12)}
+html[data-theme="dark"] .app-ver-banner{background:#3b2b12;color:#fde68a;border-bottom-color:#b45309}
+html[data-theme="dark"] .app-ver-dismiss:hover{background:rgba(253,230,138,.14)}
+@media print{.app-ver-banner{display:none!important}}
 </style>
 </head>
 <body>
@@ -1999,6 +2007,10 @@ html[data-theme="dark"] .pk-rail-row.is-dup .pk-r-qty{color:#fbbf24}
     <div id="pk-backend-badge" class="pk-backend-badge" aria-live="polite"></div>
     <div id="app-ver-label" class="app-ver-label" aria-hidden="true"></div>
   </div>
+</div>
+<div id="app-ver-banner" class="app-ver-banner hidden" role="status" aria-live="polite">
+  <button type="button" id="app-ver-reload" class="app-ver-reload">มีเวอร์ชันใหม่ — แตะเพื่อรีเฟรช</button>
+  <button type="button" id="app-ver-dismiss" class="app-ver-dismiss" aria-label="ปิดการแจ้งเตือนเวอร์ชันใหม่">✕</button>
 </div>
 
 <div class="pk-h hidden" id="pk-head">
@@ -2529,23 +2541,23 @@ html[data-theme="dark"] .pk-rail-row.is-dup .pk-r-qty{color:#fbbf24}
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261228b"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261228b"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261228b"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261228b"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261228b"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261228b"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261228b"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261228b"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261228b"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261228b"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261228b"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261228b"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261228b"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261228b"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261228b"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261228c"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261228c"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261228c"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261228c"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261228c"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261228c"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261228c"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261228c"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261228c"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261228c"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261228c"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261228c"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261228c"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261228c"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261228c"></script>
 <script>
-var APP_VER="20261228b";
+var APP_VER="20261228c";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -4311,8 +4323,19 @@ function searchManual(){
   var q=$("q").value.trim();
   if(!q){$("q").focus();return;}
   if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
-  var pksc=parsePackScan(q);
-  if(pksc){hideSug();$("q").value="";$("q").blur();openBoxNo(pksc.boxNo, pksc.boxSeq||0);return;}
+  var pkRes=pkResolveTypedBoxEnter(q);
+  if(pkRes){
+    hideSug();$("q").value="";$("q").blur();
+    if(pkRes.action==="open"){openBoxNo(pkRes.boxNo, pkRes.boxSeq||0);return;}
+    var sq=pkRes.query||q;
+    if(MODE!=="pack") setTab("pack",true);
+    pkShow("home");
+    if($("pk-q")) $("pk-q").value=sq;
+    pkRenderList();
+    pkRefreshList(sq);
+    toast("เลือกกล่องจากรายการ · Select box from list","");
+    return;
+  }
   if(MODE==="count"&&SC.view==="work"&&scCur()&&SC.work==="rec"){hideSug();scRenderRec();return;}
   if(MODE==="count"&&SC.view==="work"&&scCur()){
     hideSug();
@@ -4799,7 +4822,40 @@ function boxNoOf(text){
 }
 function pkDisplayBoxNo(no){
   if(window.CatalogCore&&CatalogCore.formatDisplayBoxNo) return CatalogCore.formatDisplayBoxNo(no);
-  return String(no==null?"":no).trim();
+  var s=String(no==null?"":no).trim();
+  if(!s) return s;
+  return /^PK-[A-Z0-9]{2,12}-(\d{6}-\d{3,})$/i.test(s)
+    ? s.replace(/^PK-[A-Z0-9]{2,12}-(?=\d{6}-\d{3,}$)/i,"PK-").toUpperCase()
+    : s;
+}
+function pkResolveTypedBoxEnter(text){
+  var active=(typeof pkSavedActiveCounter==="function")?pkSavedActiveCounter():"";
+  var curFrom=(typeof curBox==="function"&&curBox()&&curBox().from)||"";
+  var opts={boxes:pkBoxes||[], drafts:(PK&&PK.drafts)||{}, activeCounter:active, currentBoxFrom:curFrom};
+  if(window.CatalogCore&&typeof CatalogCore.resolveShortPackBoxEnter==="function")
+    return CatalogCore.resolveShortPackBoxEnter(text, opts);
+  var raw=String(text==null?"":text).replace(/^\uFEFF/,"").trim();
+  var pksc=parsePackScan(raw);
+  if(!pksc||!pksc.boxNo) return null;
+  if(/^PK-[A-Z0-9]{2,12}-\d{6}-\d{3,}$/i.test(pksc.boxNo)||!/^PK-\d{6}-\d{3,}$/i.test(raw))
+    return {action:"open", boxNo:pksc.boxNo, boxSeq:pksc.boxSeq||0, reason:"full"};
+  var target=pkDisplayBoxNo(pksc.boxNo).toUpperCase();
+  var ctr=(active==="__ALL__"?"":active)||curFrom;
+  var ctrKey=String(ctr||"").trim().toLowerCase();
+  if(ctrKey){
+    var seen={}, hits=[];
+    var add=function(b){
+      if(!b||!b.boxNo||String(b.status||"").trim().toLowerCase()==="deleted") return;
+      var full=String(b.boxNo).trim().toUpperCase();
+      if(seen[full]||pkDisplayBoxNo(full).toUpperCase()!==target) return;
+      if(String(b.from||"").trim().toLowerCase()!==ctrKey) return;
+      seen[full]=1; hits.push(full);
+    };
+    Object.keys((PK&&PK.drafts)||{}).forEach(function(k){add(PK.drafts[k]);});
+    (pkBoxes||[]).forEach(add);
+    if(hits.length===1) return {action:"open", boxNo:hits[0], boxSeq:pksc.boxSeq||0, reason:"active-counter"};
+  }
+  return {action:"list", query:target, matches:[], reason:"fallback"};
 }
 function pkLoad(){
   try{
@@ -11693,7 +11749,8 @@ function downloadCsv(name,cols,rows){
 var CSV_COLS=["BoxNo","Created","Closed","ShipTo","From","RefNo","PackedBy","Status","BoxOf","Box","Line","SKU","EAN scanned","Description","Brand","Qty","Flag"];
 function boxCsv(b){
   var n=boxCountOf(b);
-  downloadCsv(b.boxNo+".csv",CSV_COLS,(b.items||b.lines||[]).map(function(l,i){var seq=boxSeqOf(l);return [b.boxNo,b.created,b.closed,b.shipTo,b.from,b.refNo,b.packedBy,b.status,seq+"/"+n,seq,l.line||i+1,l.sku,l.ean,l.desc,l.brand,l.qty,l.flag];}));
+  var dispNo=pkDisplayBoxNo(b.boxNo);
+  downloadCsv((dispNo||b.boxNo)+".csv",CSV_COLS,(b.items||b.lines||[]).map(function(l,i){var seq=boxSeqOf(l);return [dispNo,b.created,b.closed,b.shipTo,b.from,b.refNo,b.packedBy,b.status,seq+"/"+n,seq,l.line||i+1,l.sku,l.ean,l.desc,l.brand,l.qty,l.flag];}));
 }
 function pkIsExportableBoxStatus(status){
   var st=String(status||"").trim().toLowerCase();
@@ -11721,9 +11778,21 @@ function allCsv(){
   var btn=$("pk-csv-all"); btn.disabled=true; var old=btn.textContent; btn.textContent="กำลังโหลด… · Loading…";
   apiGet({api:"export"}).then(function(res){
     if(!res||!res.ok||!Array.isArray(res.rows)) throw new Error((res&&res.error)||"export failed");
-    var rows=pkFilterExportRows(res);
+    var cols=res.cols||CSV_COLS;
+    var boxIdx=-1;
+    cols.forEach(function(c,i){
+      var k=String(c||"").trim().toLowerCase();
+      if(k==="boxno"||k==="box no") boxIdx=i;
+    });
+    var fmt=typeof pkDisplayBoxNo==="function"?pkDisplayBoxNo:function(x){return x;};
+    var rows=pkFilterExportRows(res).map(function(r){
+      if(boxIdx<0) return r;
+      var copy=r.slice();
+      copy[boxIdx]=fmt(copy[boxIdx]);
+      return copy;
+    });
     var d=new Date();
-    downloadCsv("PackingList_"+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+"_"+pad(d.getHours())+pad(d.getMinutes())+".csv",res.cols||CSV_COLS,rows);
+    downloadCsv("PackingList_"+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+"_"+pad(d.getHours())+pad(d.getMinutes())+".csv",cols,rows);
     toast(rows.length+" แถว · rows exported","ok");
   }).catch(function(err){toast("Export ไม่สำเร็จ · "+((err&&err.message)||err),"err");}).then(function(){btn.disabled=false;btn.textContent=old;});
 }
@@ -11732,17 +11801,20 @@ function rowsFromExport(res){
   var cols=(res&&res.cols)||CSV_COLS, idx={};
   cols.forEach(function(c,i){idx[c]=i;});
   function cell(r,n){var i=idx[n];return i==null?"":r[i];}
+  var fmt=typeof pkDisplayBoxNo==="function"?pkDisplayBoxNo:function(x){return x;};
   return pkFilterExportRows(res).map(function(r){
-    return [cell(r,"BoxNo"),cell(r,"Box"),cell(r,"ShipTo"),cell(r,"From"),cell(r,"RefNo"),cell(r,"PackedBy"),cell(r,"Closed")||cell(r,"Created"),cell(r,"Status"),cell(r,"SKU"),cell(r,"EAN scanned"),cell(r,"Description"),cell(r,"Qty")];
+    return [fmt(cell(r,"BoxNo")),cell(r,"Box"),cell(r,"ShipTo"),cell(r,"From"),cell(r,"RefNo"),cell(r,"PackedBy"),cell(r,"Closed")||cell(r,"Created"),cell(r,"Status"),cell(r,"SKU"),cell(r,"EAN scanned"),cell(r,"Description"),cell(r,"Qty")];
   });
 }
 function rowsFromBoxes(boxes){
   var rows=[];
+  var fmt=typeof pkDisplayBoxNo==="function"?pkDisplayBoxNo:function(x){return x;};
   (boxes||[]).forEach(function(b){
     if(!b||!pkIsExportableBoxStatus(b.status)) return;
+    var dispNo=fmt(b.boxNo);
     (b.items||b.lines||[]).forEach(function(l){
       if(!(Number(l&&l.qty)>0)) return;
-      rows.push([b.boxNo,boxSeqOf(l),b.shipTo,b.from,b.refNo,b.packedBy,b.closed||b.created,b.status,l.sku,l.ean,l.desc,l.qty]);
+      rows.push([dispNo,boxSeqOf(l),b.shipTo,b.from,b.refNo,b.packedBy,b.closed||b.created,b.status,l.sku,l.ean,l.desc,l.qty]);
     });
   });
   return rows;
@@ -11768,7 +11840,11 @@ function fetchBoxesCsv(nos){
     });
   });
   return pend.then(function(boxes){
-    if(failed.length) throw new Error("โหลดข้อมูลกล่องไม่ครบ ("+failed.length+" กล่อง: "+failed.slice(0,5).join(", ")+(failed.length>5?"…":"")+") · Failed to load boxes: "+failed.join(", "));
+    if(failed.length){
+      var fmt=typeof pkDisplayBoxNo==="function"?pkDisplayBoxNo:function(x){return x;};
+      var failedDisp=failed.map(fmt);
+      throw new Error("โหลดข้อมูลกล่องไม่ครบ ("+failedDisp.length+" กล่อง: "+failedDisp.slice(0,5).join(", ")+(failedDisp.length>5?"…":"")+") · Failed to load boxes: "+failedDisp.join(", "));
+    }
     writeSelectedCsv(rowsFromBoxes(boxes));
   });
 }
@@ -15971,7 +16047,7 @@ function pkInit(){
   pkSohLoadLocalStore();
   $("pk-reload").onclick=function(){pkRefreshList($("pk-q").value.trim());};
   $("pk-q").addEventListener("input",function(){pkRenderList();clearTimeout(pkInit.qt);pkInit.qt=setTimeout(function(){pkRefreshList($("pk-q").value.trim());},600);});
-  $("pk-q").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();var v=$("pk-q").value.trim();var pksc=parsePackScan(v);if(pksc){pkOpenView(pksc.boxNo,pksc.boxSeq||0);return;}pkRefreshList(v);}});
+  $("pk-q").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();var v=$("pk-q").value.trim();var pkRes=pkResolveTypedBoxEnter(v);if(pkRes&&pkRes.action==="open"){pkOpenView(pkRes.boxNo,pkRes.boxSeq||0);return;}pkRenderList();pkRefreshList(v);}});
   if($("pk-csv-all")) $("pk-csv-all").onclick=function(){ pkCloseHomeMore(); allCsv(); };
   if($("pk-grf-all")) $("pk-grf-all").onclick=function(){ pkCloseHomeMore(); pkGrfAll(); };
   if($("pk-csv-sel")) $("pk-csv-sel").onclick=selectedCsv;
@@ -16083,6 +16159,45 @@ loadCatalog();
     location.replace(u.href);
   }
   setTimeout(tick,0);
+})();
+/* Non-intrusive stale-tab update check via ./version.json (never auto-reloads). */
+(function pkInitVersionCheck(){
+  var INTERVAL_MS=5*60*1000;
+  var lastCheckedAt=0;
+  var inFlight=false;
+  var latestSeen="";
+  var dismissedVer="";
+  var banner=$("app-ver-banner");
+  var reloadBtn=$("app-ver-reload");
+  var dismissBtn=$("app-ver-dismiss");
+  if(reloadBtn) reloadBtn.onclick=function(){ pkReloadFresh(); };
+  if(dismissBtn) dismissBtn.onclick=function(){
+    dismissedVer=latestSeen||dismissedVer;
+    if(banner) banner.classList.add("hidden");
+  };
+  function checkVersion(){
+    if(document.hidden||inFlight) return;
+    var now=Date.now();
+    if(lastCheckedAt&&(now-lastCheckedAt)<INTERVAL_MS) return;
+    if(typeof navigator!=="undefined"&&navigator.onLine===false) return;
+    if(typeof fetch!=="function") return;
+    inFlight=true;
+    lastCheckedAt=now;
+    fetch("./version.json?_="+now, {cache:"no-store"})
+      .then(function(res){ return (res&&res.ok)?res.json():null; })
+      .then(function(data){
+        var ver=String((data&&data.ver)||"").trim();
+        if(!ver||ver===APP_VER) return;
+        latestSeen=ver;
+        if(ver===dismissedVer) return;
+        if(banner) banner.classList.remove("hidden");
+      })
+      .catch(function(){})
+      .then(function(){ inFlight=false; });
+  }
+  document.addEventListener("visibilitychange", function(){
+    if(!document.hidden) checkVersion();
+  });
 })();
 </script>
 </body></html>

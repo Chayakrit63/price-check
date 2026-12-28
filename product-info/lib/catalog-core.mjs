@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261228b";
+export var VERSION = "20261228c";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -5993,11 +5993,11 @@ export function formatCounterCheckCopyReport(mode, opts) {
     if (pks && pks.length) {
       return pks
         .map(function (p) {
-          return p.boxNo + " ×" + p.qty;
+          return formatDisplayBoxNo(p.boxNo) + " ×" + p.qty;
         })
         .join(", ");
     }
-    return (r.boxNos || []).join(", ");
+    return (r.boxNos || []).map(formatDisplayBoxNo).join(", ");
   }
 
   function skuDisp(r) {
@@ -6397,7 +6397,7 @@ export function buildCounterCheckExcelData(opts) {
     ["SOH as-of", asOf || "—"],
     ["Export time", stamp],
     ["PK count", t.pkCount],
-    ["PK numbers", pkNos.join(", ")],
+    ["PK numbers", pkNos.map(formatDisplayBoxNo).join(", ")],
     ["Included open draft", includedOpen ? "Yes" : "No"],
     ["SOH SKU", t.sohSkuCount],
     ["SOH pcs", t.sohPcs],
@@ -6486,14 +6486,14 @@ export function buildCounterCheckExcelData(opts) {
     if (r.swapped && String(r.status) !== "done") {
       issue = issue + " · สลับ";
     }
-    var pkStr = (r.boxNos || []).join(", ");
+    var pkStr = (r.boxNos || []).map(formatDisplayBoxNo).join(", ");
     if (enhanced && rowPkMap) {
       var rk = counterCheckRowKey(r);
       var pks = rk && rowPkMap[rk];
       if (pks && pks.length) {
         pkStr = pks
           .map(function (p) {
-            return p.boxNo + " (" + p.qty + ")";
+            return formatDisplayBoxNo(p.boxNo) + " (" + p.qty + ")";
           })
           .join(", ");
       }
@@ -6621,8 +6621,9 @@ export function buildCounterCheckExcelData(opts) {
   var byPkPacked = 0;
   var byPkIssuesPacked = 0;
   bundles.forEach(function (b) {
-    var no = String((b && b.boxNo) || "").trim() || "(เปิดอยู่)";
-    if (no === "__open__") no = "(เปิดอยู่)";
+    var rawNo = String((b && b.boxNo) || "").trim() || "(เปิดอยู่)";
+    if (rawNo === "__open__") rawNo = "(เปิดอยู่)";
+    var no = rawNo === "(เปิดอยู่)" ? rawNo : formatDisplayBoxNo(rawNo);
     (b.lines || []).forEach(function (l) {
       if (!counterCheckLineCountable(l)) return;
       var qty = Number(l.qty) || 0;
@@ -8328,6 +8329,99 @@ export function parsePackScan(text) {
   };
 }
 
+var PACK_SHORT_BOX_NO_RE = /^PK-\d{6}-\d{3,}$/i;
+var PACK_TAGGED_BOX_NO_RE = /^PK-[A-Z0-9]{2,12}-\d{6}-\d{3,}$/i;
+
+/**
+ * Safely resolve a typed/Enter Packing box number without opening another counter's box.
+ * - Full tagged boxNo (PK-HQPR-261228-006) or multi-line QR / "BOX k/n" scan -> open directly.
+ * - Short boxNo (PK-261228-014 / PK-261229-001):
+ *   1) Search active counter (`from_counter`) first by `formatDisplayBoxNo(boxNo)` — open only if exactly 1 matches.
+ *   2) Otherwise (no active counter / "__ALL__", multiple matches, or only other counters match) ->
+ *      return `{ action: "list" }` so staff pick from the list instead of guessing.
+ * @param {unknown} input
+ * @param {{ boxes?: Array, drafts?: Array|Object, activeCounter?: string, currentBoxFrom?: string }} [opts]
+ * @returns {{ action: "open"|"list", boxNo?: string, boxSeq?: number, query?: string, matches?: Array, reason: string }|null}
+ */
+export function resolveShortPackBoxEnter(input, opts) {
+  opts = opts || {};
+  var raw = String(input == null ? "" : input)
+    .replace(/^\uFEFF/, "")
+    .trim();
+  if (!raw) return null;
+  var parsed = parsePackScan(raw);
+  if (!parsed || !parsed.boxNo) return null;
+  var boxNo = String(parsed.boxNo).trim().toUpperCase();
+  var boxSeq = Number(parsed.boxSeq) || 0;
+  if (PACK_TAGGED_BOX_NO_RE.test(boxNo) || !PACK_SHORT_BOX_NO_RE.test(raw)) {
+    return { action: "open", boxNo: boxNo, boxSeq: boxSeq, reason: "full" };
+  }
+  var targetDisp = formatDisplayBoxNo(boxNo).toUpperCase();
+  var seen = Object.create(null);
+  var allMatches = [];
+  function addCandidate(b) {
+    if (!b || !b.boxNo) return;
+    var st = String(b.status || "").trim().toLowerCase();
+    if (st === "deleted") return;
+    var full = String(b.boxNo).trim().toUpperCase();
+    if (!full || seen[full]) return;
+    if (formatDisplayBoxNo(full).toUpperCase() !== targetDisp) return;
+    seen[full] = 1;
+    allMatches.push({
+      boxNo: full,
+      from: String(b.from || b.from_counter || "").trim(),
+      status: String(b.status || "").trim(),
+    });
+  }
+  var drafts = opts.drafts;
+  if (Array.isArray(drafts)) {
+    drafts.forEach(addCandidate);
+  } else if (drafts && typeof drafts === "object") {
+    Object.keys(drafts).forEach(function (k) {
+      addCandidate(drafts[k]);
+    });
+  }
+  (Array.isArray(opts.boxes) ? opts.boxes : []).forEach(addCandidate);
+
+  var activeRaw = String(opts.activeCounter || "").trim();
+  if (activeRaw === "__ALL__") activeRaw = "";
+  var effCounter = activeRaw || String(opts.currentBoxFrom || "").trim();
+  if (effCounter === "__ALL__") effCounter = "";
+  var ctrKey = effCounter.toLowerCase();
+
+  if (ctrKey) {
+    var ctrMatches = allMatches.filter(function (m) {
+      return m.from.toLowerCase() === ctrKey;
+    });
+    if (ctrMatches.length === 1) {
+      return {
+        action: "open",
+        boxNo: ctrMatches[0].boxNo,
+        boxSeq: boxSeq,
+        reason: "active-counter",
+      };
+    }
+    return {
+      action: "list",
+      query: targetDisp,
+      matches: ctrMatches.length ? ctrMatches : allMatches,
+      reason:
+        ctrMatches.length > 1
+          ? "ambiguous-in-counter"
+          : allMatches.length
+          ? "other-counter"
+          : "not-found",
+    };
+  }
+
+  return {
+    action: "list",
+    query: targetDisp,
+    matches: allMatches,
+    reason: allMatches.length > 1 ? "ambiguous" : "no-counter",
+  };
+}
+
 /**
  * Extract a valid Packing box number from a URL query string (?box=...).
  * Supports legacy PK-YYMMDD-### and per-counter PK-<TAG>-YYMMDD-###.
@@ -8977,6 +9071,7 @@ if (typeof window !== "undefined") {
     isPackBoxNo: isPackBoxNo,
     formatDisplayBoxNo: formatDisplayBoxNo,
     parsePackScan: parsePackScan,
+    resolveShortPackBoxEnter: resolveShortPackBoxEnter,
     parsePackBoxDeepLink: parsePackBoxDeepLink,
     packingCounterBaseTag: packingCounterBaseTag,
     packingResolveCounterTags: packingResolveCounterTags,
