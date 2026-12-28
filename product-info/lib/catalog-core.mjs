@@ -8384,9 +8384,9 @@ export function resolveShortPackBoxEnter(input, opts) {
   (Array.isArray(opts.boxes) ? opts.boxes : []).forEach(addCandidate);
 
   var activeRaw = String(opts.activeCounter || "").trim();
-  if (activeRaw === "__ALL__") activeRaw = "";
-  var effCounter = activeRaw || String(opts.currentBoxFrom || "").trim();
-  if (effCounter === "__ALL__") effCounter = "";
+  // Never fall back to currentBoxFrom (e.g. stale PK.cur after pkBackToMain) when
+  // activeCounter is "__ALL__" or empty — always route to list instead of auto-opening.
+  var effCounter = activeRaw && activeRaw !== "__ALL__" ? activeRaw : "";
   var ctrKey = effCounter.toLowerCase();
 
   if (ctrKey) {

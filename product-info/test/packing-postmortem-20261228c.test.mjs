@@ -163,6 +163,83 @@ test("resolveShortPackBoxEnter: active counter vs other counter vs ambiguous vs 
   });
   assert.equal(rDraft.action, "open");
   assert.equal(rDraft.boxNo, "PK-CLPD-261229-009");
+
+  // 9) __ALL__ (or empty activeCounter) with stale currentBoxFrom from PK.cur MUST NOT auto-open
+  const rAllWithStaleCur = resolveShortPackBoxEnter("PK-261229-001", {
+    boxes,
+    activeCounter: "__ALL__",
+    currentBoxFrom: "CENTRAL CHIDLOM - PRADA",
+  });
+  assert.equal(rAllWithStaleCur.action, "list");
+  assert.equal(rAllWithStaleCur.reason, "ambiguous");
+
+  const rEmptyWithStaleCur = resolveShortPackBoxEnter("PK-261229-001", {
+    boxes,
+    activeCounter: "",
+    currentBoxFrom: "CENTRAL CHIDLOM - PRADA",
+  });
+  assert.equal(rEmptyWithStaleCur.action, "list");
+  assert.equal(rEmptyWithStaleCur.reason, "ambiguous");
+});
+
+test("pkResolveTypedBoxEnter fallback shim: __ALL__ or empty activeCounter with stale PK.cur returns list", () => {
+  const dispSrc = extractBetween(HTML, "function pkDisplayBoxNo(no){", "\nfunction pkResolveTypedBoxEnter");
+  const resolveSrc = extractBetween(HTML, "function pkResolveTypedBoxEnter(text){", "\nfunction pkLoad");
+  const parseSrc = extractBetween(HTML, "function parsePackScan(text){", "\nfunction boxNoOf");
+  const makeHarness = ({ activeCounter, mode, pkView, curFrom }) =>
+    new Function(
+      "deps",
+      `
+      var window = {};
+      var MODE = deps.mode;
+      var PKVIEW = deps.pkView;
+      var PK = { drafts: { d1: { boxNo: "PK-CLPD-261229-001", from: deps.curFrom, status: "Open" } } };
+      var pkBoxes = [
+        { boxNo: "PK-CLPD-261229-001", from: "CENTRAL CHIDLOM - PRADA", status: "Open" },
+        { boxNo: "PK-HQPR-261229-001", from: "SIAM PARAGON - PRADA", status: "Open" },
+      ];
+      var pkSavedActiveCounter = function(){ return deps.activeCounter; };
+      var curBox = function(){ return { boxNo: "PK-CLPD-261229-001", from: deps.curFrom }; };
+      ${parseSrc}
+      ${dispSrc}
+      ${resolveSrc}
+      return pkResolveTypedBoxEnter;
+      `
+    )({ activeCounter, mode, pkView, curFrom });
+
+  const fnAllHome = makeHarness({
+    activeCounter: "__ALL__",
+    mode: "pack",
+    pkView: "home",
+    curFrom: "CENTRAL CHIDLOM - PRADA",
+  });
+  assert.equal(fnAllHome("PK-261229-001").action, "list");
+
+  const fnAllBox = makeHarness({
+    activeCounter: "__ALL__",
+    mode: "pack",
+    pkView: "box",
+    curFrom: "CENTRAL CHIDLOM - PRADA",
+  });
+  assert.equal(fnAllBox("PK-261229-001").action, "list");
+
+  const fnEmpty = makeHarness({
+    activeCounter: "",
+    mode: "pack",
+    pkView: "home",
+    curFrom: "CENTRAL CHIDLOM - PRADA",
+  });
+  assert.equal(fnEmpty("PK-261229-001").action, "list");
+
+  const fnScoped = makeHarness({
+    activeCounter: "CENTRAL CHIDLOM - PRADA",
+    mode: "pack",
+    pkView: "home",
+    curFrom: "SIAM PARAGON - PRADA",
+  });
+  const resScoped = fnScoped("PK-261229-001");
+  assert.equal(resScoped.action, "open");
+  assert.equal(resScoped.boxNo, "PK-CLPD-261229-001");
 });
 
 test("GRF Packing list sheet strips 4-char tag without merging multi-counter boxes that share display number", () => {
