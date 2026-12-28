@@ -5638,7 +5638,13 @@ export function filterCounterCheckRows(rows, opts) {
       " " +
       String(r.swapWith || "") +
       " " +
-      (Array.isArray(r.boxNos) ? r.boxNos.join(" ") : "");
+      (Array.isArray(r.boxNos)
+        ? r.boxNos
+            .map(function (no) {
+              return String(no) + " " + formatDisplayBoxNo(no);
+            })
+            .join(" ")
+        : "");
     return textMatchesQuery(hay, q);
   });
 }

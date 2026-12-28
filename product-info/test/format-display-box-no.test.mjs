@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatDisplayBoxNo } from "../lib/catalog-core.mjs";
+import { formatDisplayBoxNo, filterCounterCheckRows } from "../lib/catalog-core.mjs";
 
 test("formatDisplayBoxNo: strips per-counter tag", () => {
   assert.equal(formatDisplayBoxNo("PK-CLPD-261228-001"), "PK-261228-001");
@@ -32,4 +32,10 @@ test("filterPackingRecentBoxes matches display and full box no", async () => {
   assert.equal(filterPackingRecentBoxes(boxes, { q: "PK-261228-005" }).length, 1);
   assert.equal(filterPackingRecentBoxes(boxes, { q: "005" }).length, 1);
   assert.equal(filterPackingRecentBoxes(boxes, { q: "HQPR" }).length, 1);
+});
+
+test("filterCounterCheckRows matches display box no in boxNos", () => {
+  var rows = [{ sku: "SKU1", boxNos: ["PK-HQPR-261228-005"], packed: 1, soh: 1 }];
+  assert.equal(filterCounterCheckRows(rows, { q: "PK-261228-005" }).length, 1);
+  assert.equal(filterCounterCheckRows(rows, { q: "NOTFOUND" }).length, 0);
 });
