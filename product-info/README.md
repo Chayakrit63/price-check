@@ -4,7 +4,12 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261226g`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+Client version string: **`20261228a`** (`APP_VER` in `index.html`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+
+### Per-Counter Daily Packing Box Numbering (`20261228a`)
+
+- **Per-counter daily sequence (SQL migration `packing_015`):** Adds `product-info/supabase/migrations/20261228040000_packing_015_per_counter_box_seq.sql` (not applied automatically — review and run on Supabase after packing hours) introducing `public.pack_counter_tags`, `public.pack_counter_day_seq`, `pk_internal.counter_base_tag`, `pk_internal.resolve_counter_tag`, and `pk_internal.next_box_no_for_counter`. Each counter numbers `001, 002, 003…` per Bangkok day (`PK-<TAG>-YYMMDD-###`, e.g. `PK-CLPD-261228-001`, `PK-HQPR-261228-001`, `PK-CLOM78-261228-001` for shared-code counters, `PK-X<5-HEX>-261228-001` for custom counters, `PK-GEN-261228-001` for blank `from`), serialized per `(day, counter_tag)` via advisory xact lock + atomic upsert.
+- **Full legacy backward compatibility:** Widens `boxes_box_no_check`, `save_box`, `CatalogCore.parsePackScan` / `parsePackBoxDeepLink`, and `product-info/index.html` (`parsePackScan`, `?box=` deep link, print label `.lb-no-long` + Code128 width) to support both legacy `PK-YYMMDD-###` and per-counter `PK-<TAG>-YYMMDD-###` seamlessly.
 
 ### Packing Export Filtering, Strict Validation, Multi-Draft Merge & QC — Phase 4 (`20261226g`)
 
