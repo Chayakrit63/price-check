@@ -1057,8 +1057,10 @@ html[data-theme="dark"] .pk-combo-clear:active{background:rgba(255,255,255,.08);
 .ctr-pk-filter-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;flex-wrap:wrap}
 .ctr-pk-card{border:1px solid var(--border);border-radius:14px;background:var(--surface);margin-bottom:8px;overflow:hidden}
 .ctr-pk-card.has-alert{border-left:4px solid #7c3aed}
-.ctr-pk-card-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:0;background:transparent;padding:11px 14px;cursor:pointer;text-align:left;color:var(--text);font:inherit;flex-wrap:wrap}
+.ctr-pk-card-hd-row{display:flex;align-items:center;gap:6px;padding-right:10px}
+.ctr-pk-card-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:1;min-width:0;border:0;background:transparent;padding:11px 10px 11px 14px;cursor:pointer;text-align:left;color:var(--text);font:inherit;flex-wrap:wrap}
 .ctr-pk-card-hd:hover{background:rgba(139,15,20,.03)}
+.ctr-pk-hd-open{flex:none;padding:5px 10px}
 .ctr-pk-no{font:700 13.5px ui-monospace,Menlo,Consolas,monospace;color:var(--primary)}
 .ctr-pk-card-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font:500 12px Prompt,sans-serif;color:var(--muted)}
 .ctr-pk-tbl-wrap{border-top:1px solid var(--border);overflow-x:auto}
@@ -1185,6 +1187,10 @@ html[data-theme="dark"] .pk-combo-clear:active{background:rgba(255,255,255,.08);
 .vt td{border-top:1px solid var(--soft);padding:7px 8px;vertical-align:top;word-break:break-word}
 .vt td.q,.vt th.q{text-align:right;white-space:nowrap}
 .vt td.c{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;word-break:break-all}
+.vt tr.vt-focus td{background:#fef3c7;box-shadow:inset 0 1px 0 #f59e0b,inset 0 -1px 0 #f59e0b;animation:vtFocusFlash 1.6s ease-out}
+.vt tr.vt-focus td:first-child{box-shadow:inset 4px 0 0 var(--primary),inset 0 1px 0 #f59e0b,inset 0 -1px 0 #f59e0b}
+@keyframes vtFocusFlash{0%{background:#fde68a}100%{background:#fef3c7}}
+@media (prefers-reduced-motion:reduce){.vt tr.vt-focus td{animation:none}}
 .kv2{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:6px 14px;margin-bottom:12px}
 .kv2 .r{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #f4ead9;font-size:14px}
 .kv2 .r:last-child{border-bottom:0}
@@ -1593,6 +1599,8 @@ html[data-theme="dark"] .kv2 .k{color:#cbb9a8}
 html[data-theme="dark"] .kv2 .v{color:#f3ebe4}
 html[data-theme="dark"] .vt th{background:#3d342f;color:#f3ebe4}
 html[data-theme="dark"] .vt td{border-top-color:#3d342f;color:#f3ebe4}
+html[data-theme="dark"] .vt tr.vt-focus td{background:rgba(245,158,11,.22);color:#fef3c7;box-shadow:inset 0 1px 0 #d97706,inset 0 -1px 0 #d97706;animation:none}
+html[data-theme="dark"] .vt tr.vt-focus td:first-child{box-shadow:inset 4px 0 0 #f59e0b,inset 0 1px 0 #d97706,inset 0 -1px 0 #d97706}
 html[data-theme="dark"] .pk-back{
   color:#f0a8a8;border-color:#f0a8a8;
   background:rgba(240,168,168,.12);
@@ -2541,23 +2549,23 @@ html[data-theme="dark"] .app-ver-dismiss:hover{background:rgba(253,230,138,.14)}
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261228c"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261228c"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261228c"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261228c"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261228c"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261228c"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261228c"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261228c"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261228c"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261228c"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261228c"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261228c"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261228c"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261228c"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261228c"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261228d"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261228d"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261228d"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261228d"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261228d"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261228d"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261228d"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261228d"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261228d"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261228d"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261228d"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261228d"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261228d"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261228d"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261228d"></script>
 <script>
-var APP_VER="20261228c";
+var APP_VER="20261228d";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -4678,7 +4686,7 @@ var MODE="info", PKVIEW="home";
 var PKKEY="productInfo.pack.v1", PKNAME="productInfo.pack.name", PKSHIP="productInfo.pack.shipTos", PKFROM="productInfo.pack.from", PKFROMS="productInfo.pack.froms", PKLIST="productInfo.pack.list", TABKEY="productInfo.tab", PKTYPEKEY="productInfo.pack.typeCat", PKRECENTKEY="productInfo.pack.recent", INFOTYPEKEY="productInfo.info.typeCat", INFORECENTKEY="productInfo.info.recent", PKSOHTYPEKEY="productInfo.sohLeft.typeCat";
 var INFO={typeCat:"ALL"};
 var PK={drafts:{},cur:""};
-var pkResumeAt=0, pkTouched="", pkSheetOpen=false, pkViewBox=null, pkLabelBox=null, pkBoxes=[], pkServerShip=[], pkFormEdit=false, pkSaving=false, pkSaveAttempt=0, pkSaveAttemptMax=0, pkListQ="", pkSel={}, pkSelMode=false, pkCounters=[];
+var pkResumeAt=0, pkTouched="", pkSheetOpen=false, pkViewBox=null, pkViewFocusSku="", pkLabelBox=null, pkBoxes=[], pkServerShip=[], pkFormEdit=false, pkSaving=false, pkSaveAttempt=0, pkSaveAttemptMax=0, pkListQ="", pkSel={}, pkSelMode=false, pkCounters=[];
 /** True after a successful Supabase api=counters load — blocks Google Sheets onCat overwrite. */
 var pkCountersFromSupabase=false;
 var pkCountersLoadInflight=null;
@@ -7998,7 +8006,7 @@ function pkMergeOpenDraftIntoBundles(counter, byBox){
     var lines=(packItemList(d)||[]).map(function(l){
       return {sku:l.sku, qty:l.qty, ean:l.ean, barcode:l.ean, desc:l.desc, brand:l.brand, flag:l.flag, boxSeq:boxSeqOf(l)};
     });
-    var local={boxNo:rawNo||(openSeq?"(เปิดอยู่ #"+(openSeq+1)+")":"(เปิดอยู่)"), lines:lines};
+    var local={boxNo:rawNo||(openSeq?"(เปิดอยู่ #"+(openSeq+1)+")":"(เปิดอยู่)"), draftId:rawNo?"":String(d.id||""), lines:lines};
     if(isUnsaved){
       if(normNo){
         normMap[normNo]=local;
@@ -8292,6 +8300,41 @@ function pkOpenCounterCheck(seedCounter){
     hideSug();
     runSuggest();
   }
+  function openPkBoxFromCounterCheck(boxNo, focusSku, draftId){
+    var rawNo=String(boxNo||"").trim();
+    var skuTarget=String(focusSku||"").trim();
+    var did=String(draftId||"").trim();
+    closeSheet(false);
+    if(MODE!=="pack") setTab("pack", true);
+    var isVirtualOpen=!rawNo||rawNo==="__open__"||rawNo.indexOf("(เปิดอยู่")===0;
+    if(isVirtualOpen){
+      var ctrKey=String(state.counter||"").trim().toLowerCase();
+      function isMatchingUnsavedDraft(d){
+        if(!d||typeof d!=="object"||d.boxNo) return false;
+        var st=String(d.status||"").trim().toLowerCase();
+        if(st==="deleted"||st==="cancelled"||st==="canceled") return false;
+        return !ctrKey||String(d.from||"").trim().toLowerCase()===ctrKey;
+      }
+      var draft=null;
+      if(did){
+        var exact=(PK&&PK.drafts&&PK.drafts[did])||null;
+        if(isMatchingUnsavedDraft(exact)) draft=exact;
+      }else{
+        var ordMatch=/^\(เปิดอยู่(?:\s+#(\d+))?\)$/.exec(rawNo);
+        var wantIdx=ordMatch&&ordMatch[1]?Math.max(0, Number(ordMatch[1])-1):0;
+        var unsaved=Object.keys((PK&&PK.drafts)||{}).map(function(id){return PK.drafts[id];}).filter(isMatchingUnsavedDraft);
+        draft=unsaved[wantIdx]||null;
+      }
+      if(draft){
+        PK.cur=draft.id; pkPersist(); pkShow("box");
+      }else{
+        toast("ไม่พบร่างกล่องนี้แล้ว (อาจบันทึกหรือปิดไปแล้ว) · Draft no longer available","");
+        pkShow("home");
+      }
+      return;
+    }
+    pkOpenView(rawNo, 0, skuTarget?{focusSku:skuTarget}:null);
+  }
   function ensureCtrResultShell(host, totalsHtml){
     if(host.querySelector("#ctr-check-q")&&host.querySelector("#ctr-check-list")){
       var tot=host.querySelector(".ctr-check-tot"); if(tot) tot.innerHTML=totalsHtml;
@@ -8451,6 +8494,16 @@ function pkOpenCounterCheck(seedCounter){
     // Bind taps on the results div inside host (not getElementById — avoids any stray id clash)
     var list=host.querySelector("#ctr-check-list");
     if(list) list.onclick=function(ev){
+      var openPkBtn=ev.target&&ev.target.closest("[data-open-pk-box]");
+      if(openPkBtn&&list.contains(openPkBtn)){
+        ev.stopPropagation();
+        openPkBoxFromCounterCheck(
+          openPkBtn.getAttribute("data-open-pk-box")||"",
+          openPkBtn.getAttribute("data-open-pk-sku")||"",
+          openPkBtn.getAttribute("data-open-pk-draft-id")||""
+        );
+        return;
+      }
       var pkTog=ev.target&&ev.target.closest("[data-pk-toggle]");
       if(pkTog&&list.contains(pkTog)){
         var pid=pkTog.getAttribute("data-pk-toggle")||"";
@@ -8650,6 +8703,7 @@ function pkOpenCounterCheck(seedCounter){
       if(b.nimCount) badges.push('<span class="ctr-pill ctr-pill--nim">NIM '+b.nimCount+'</span>');
       if(b.swappedCount) badges.push('<span class="ctr-pill ctr-pill--swap">สลับ '+b.swappedCount+'</span>');
       if(!badges.length) badges.push('<span class="ctr-pill ctr-pill--done">✓ ปกติ</span>');
+      var draftAttr=(b.isOpen&&b.draftId)?(' data-open-pk-draft-id="'+esc(b.draftId)+'"'):"";
       var tblHtml="";
       if(isOpen){
         var visItems=(b.items||[]).filter(function(it){
@@ -8667,6 +8721,7 @@ function pkOpenCounterCheck(seedCounter){
           visItems.map(function(it){
             var stm=ctrCheckRowStatusMeta(it);
             var codeCell=esc(it.sku||"-")+(it.barcode?('<br><span style="color:var(--muted)">'+esc(it.barcode)+'</span>'):"");
+            var openSku=String((it.sku&&it.sku!=="-"?it.sku:"")||it.barcode||"").trim();
             return '<tr>'+
               '<td><span class="ctr-pill '+stm.pill+'">'+esc(stm.label)+'</span>'+(it.notInMaster?' <span class="ctr-pill ctr-pill--nim">NIM</span>':'')+'</td>'+
               '<td class="mono">'+codeCell+'</td>'+
@@ -8676,15 +8731,18 @@ function pkOpenCounterCheck(seedCounter){
               '<td class="num">'+esc(String(it.soh))+'</td>'+
               '<td class="num">'+esc(String(it.packed))+'</td>'+
               '<td class="num">'+ctrCheckDiffHtml(it.diff, it.status)+'</td>'+
-              '<td class="num"><button type="button" class="ctr-pack-go" data-pack-go="'+esc(it.rowKey)+'">ไปค้นหา</button></td>'+
+              '<td class="num"><button type="button" class="ctr-pack-go ctr-pk-open-btn" data-open-pk-box="'+esc(b.boxNo)+'" data-open-pk-sku="'+esc(openSku)+'"'+draftAttr+'>เปิดกล่อง</button></td>'+
               '</tr>';
           }).join("")+'</tbody></table></div>';
       }
       return '<div class="ctr-pk-card'+(b.issueCount>0?" has-alert":"")+'">'+
-        '<button type="button" class="ctr-pk-card-hd" data-pk-card-tog="'+esc(b.boxNo)+'">'+
-          '<span class="ctr-pk-no">📦 '+esc(pkDisplayBoxNo(b.boxNo))+'</span>'+
-          '<span class="ctr-pk-card-meta">'+badges.join("")+'<span>'+b.lineCount+' รายการ · <b>'+b.totalPcs+'</b> ชิ้น</span><span>'+(isOpen?"▴":"▾")+'</span></span>'+
-        '</button>'+tblHtml+'</div>';
+        '<div class="ctr-pk-card-hd-row">'+
+          '<button type="button" class="ctr-pk-card-hd" data-pk-card-tog="'+esc(b.boxNo)+'">'+
+            '<span class="ctr-pk-no">📦 '+esc(pkDisplayBoxNo(b.boxNo))+'</span>'+
+            '<span class="ctr-pk-card-meta">'+badges.join("")+'<span>'+b.lineCount+' รายการ · <b>'+b.totalPcs+'</b> ชิ้น</span><span>'+(isOpen?"▴":"▾")+'</span></span>'+
+          '</button>'+
+          '<button type="button" class="ctr-pack-go ctr-pk-hd-open" data-open-pk-box="'+esc(b.boxNo)+'"'+draftAttr+' aria-label="เปิดกล่อง '+esc(pkDisplayBoxNo(b.boxNo))+'">เปิดกล่อง</button>'+
+        '</div>'+tblHtml+'</div>';
     }).join("");
   }
   function paintResult(){
@@ -11102,21 +11160,36 @@ function openBoxNo(no, seq){
   pkOpenView(no, seq);
 }
 function localDraftByNo(no){var ids=Object.keys(PK.drafts);for(var i=0;i<ids.length;i++) if(pkSameBoxNo(PK.drafts[ids[i]].boxNo, no)) return PK.drafts[ids[i]];return null;}
-function pkOpenView(no, seq){
+function pkLineMatchesFocusSku(line, focusSku){
+  var target=String(focusSku||"").trim().toUpperCase();
+  if(!target||target==="-"||!line) return false;
+  var sku=String(line.sku||"").trim().toUpperCase();
+  var ean=String(line.ean||line.barcode||"").trim().toUpperCase();
+  return (!!sku&&sku!=="-"&&sku===target)||(!!ean&&ean===target);
+}
+function pkOpenView(no, seq, opts){
+  var mySeq=(pkOpenView._seq=(pkOpenView._seq||0)+1);
   pkViewBox=null;
+  pkViewFocusSku=String((opts&&opts.focusSku)||"").trim();
   pkShow("view");
   $("v-title").textContent=pkDisplayBoxNo(no);
   $("v-body").innerHTML='<div class="pk-empty">กำลังโหลด… / Loading…</div>';
   show($("v-act"),false);
   apiGet({api:"box",no:no}).then(function(res){
-    if(PKVIEW!=="view") return;
+    if(PKVIEW!=="view"||mySeq!==pkOpenView._seq) return;
     var vBox=pkNormalizeServerBox(res)||(res&&res.box)||null;
     if(!res||!res.ok||!vBox) throw new Error((res&&res.error)||"not found");
     pkViewBox=normalizeDoc(vBox);
-    if(seq) pkViewBox.activeBox=seq;
+    if(seq){
+      pkViewBox.activeBox=seq;
+    }else if(pkViewFocusSku&&boxCountOf(pkViewBox)>1){
+      var hit=(pkViewBox.items||pkViewBox.lines||[]).find(function(l){return pkLineMatchesFocusSku(l, pkViewFocusSku);});
+      if(hit) pkViewBox.activeBox=boxSeqOf(hit);
+    }
     pkRenderView();
   }).catch(function(err){
-    if(PKVIEW!=="view") return;
+    if(PKVIEW!=="view"||mySeq!==pkOpenView._seq) return;
+    pkViewFocusSku="";
     var d=localDraftByNo(no);
     var msg=esc((err&&err.message)||String(err));
     $("v-body").innerHTML='<div class="pk-empty">โหลดใบแพ็คไม่ได้ · '+msg+(d?'<br><br><button type="button" class="btn2" id="v-draft">เปิดร่างในเครื่อง · Open local draft</button>':"")+'</div><div class="pk-act"><button type="button" class="btn2" id="v-back2">← รายการทั้งหมด · All lists</button></div>';
@@ -11127,6 +11200,7 @@ function pkOpenView(no, seq){
 function kvRow(k,v){return '<div class="r"><div class="k">'+k+'</div><div class="v">'+v+"</div></div>";}
 function pkRenderView(){
   var b=normalizeDoc(pkViewBox), n=boxCountOf(b), k=activeBoxOf(b), all=pkTotals(b), t=pkTotals(b,k);
+  var focusKey=pkViewFocusSku;
   $("v-title").textContent=pkDisplayBoxNo(b.boxNo);
   var items=linesOfBox(b,k);
   var h='<div class="kv2">'+kvRow("สถานะ",statusChip(b.status))+kvRow("Ship To",esc(b.shipTo||"—"))+(b.from?kvRow("From",esc(b.from)):"")+(b.refNo?kvRow("Ref No. / GRF No.",esc(b.refNo)):"")+
@@ -11145,10 +11219,20 @@ function pkRenderView(){
   items.forEach(function(l,i){
     var sku=(l.flag==="NOT IN MASTER"||!String(l.sku||"").trim())?"-":l.sku;
     var ean=l.ean||"";
-    h+='<tr><td>'+(i+1)+'</td><td class="c">'+esc(sku)+'</td><td class="c">'+esc(ean)+"</td><td>"+esc(l.desc)+(l.flag?' <span class="ln-f">⚠ '+esc(l.flag)+"</span>":"")+'</td><td class="q"><b>'+(l.qty||0)+"</b></td></tr>";
+    var isFocus=focusKey&&pkLineMatchesFocusSku(l, focusKey);
+    h+='<tr'+(isFocus?' class="vt-focus" data-vt-focus="1"':'')+'><td>'+(i+1)+'</td><td class="c">'+esc(sku)+'</td><td class="c">'+esc(ean)+"</td><td>"+esc(l.desc)+(l.flag?' <span class="ln-f">⚠ '+esc(l.flag)+"</span>":"")+'</td><td class="q"><b>'+(l.qty||0)+"</b></td></tr>";
   });
   h+="</tbody></table>";
   $("v-body").innerHTML=h;
+  if(focusKey){
+    pkViewFocusSku="";
+    var focusRow=$("v-body").querySelector("tr.vt-focus");
+    if(focusRow&&typeof focusRow.scrollIntoView==="function"){
+      var reduceMotion=false;
+      try{ reduceMotion=!!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches); }catch(e){}
+      try{ focusRow.scrollIntoView({behavior:reduceMotion?"auto":"smooth", block:"center"}); }catch(e){ try{ focusRow.scrollIntoView(); }catch(e2){} }
+    }
+  }
   var tabs=$("v-tabs");
   if(tabs) tabs.onclick=function(ev){
     var btn=ev.target.closest("[data-seq]"); if(!btn) return;
