@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261228d";
+export var VERSION = "20261229a";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -3480,9 +3480,37 @@ export function smartSplitAlnumQuery(q) {
 function smartFuzzyOk(a, b) {
   a = String(a || "");
   b = String(b || "");
-  if (a.length < 4 || b.length < 4) return false;
-  if (Math.abs(a.length - b.length) > 2) return false;
-  var maxDist = a.length >= 6 || b.length >= 6 ? 2 : 1;
+  var la = a.length;
+  var lb = b.length;
+  if (la < 4 || lb < 4) return false;
+  var maxDist = la >= 6 || lb >= 6 ? 2 : 1;
+  if (Math.abs(la - lb) > maxDist) return false;
+  // Exact pigeonhole pre-checks (prefix + suffix): in any alignment with <= maxDist edits,
+  // both the first (maxDist+1) chars and the last (maxDist+1) chars must share at least one char.
+  var lim = maxDist + 1;
+  var shared = false;
+  var i, j;
+  for (i = 0; i < lim && !shared; i++) {
+    var ca = a.charCodeAt(i);
+    for (j = 0; j < lim; j++) {
+      if (ca === b.charCodeAt(j)) {
+        shared = true;
+        break;
+      }
+    }
+  }
+  if (!shared) return false;
+  shared = false;
+  for (i = 1; i <= lim && !shared; i++) {
+    var cb = a.charCodeAt(la - i);
+    for (j = 1; j <= lim; j++) {
+      if (cb === b.charCodeAt(lb - j)) {
+        shared = true;
+        break;
+      }
+    }
+  }
+  if (!shared) return false;
   return editDistance(a, b) <= maxDist;
 }
 
@@ -3929,13 +3957,116 @@ function smartMatchKindRank(kind) {
   return 2; // exact token / product-prefix
 }
 
+var SMART_SHADE_HINT_RE = /(?:^|\s)(?:ln|lw|lc|mn|mw|mc|dn|dw)(?:[\s\-]?\d{1,3})?(?:$|\s)/i;
+
+function smartMatchShadePlan(index, shadePlan, tokenCache, noFuzzy, idRanks) {
+  var shadeClauses = [];
+  var wordClauses = [];
+  var shadeExactTokens = [];
+  shadePlan.expanded.forEach(function (c) {
+    if (c.kind === "shade") {
+      shadeClauses.push(c);
+      smartTokens(c.phrase).forEach(function (pt) {
+        if (shadeExactTokens.indexOf(pt) < 0) shadeExactTokens.push(pt);
+      });
+      if (c.num != null && c.num !== "") {
+        var nt = String(c.num).toLowerCase();
+        if (shadeExactTokens.indexOf(nt) < 0) shadeExactTokens.push(nt);
+      }
+    } else if (c.kind === "word" && c.text) {
+      var wt = smartTokens(c.text);
+      var wSplit = smartTokens(smartSplitAlnumQuery(c.text));
+      if (wt.length) {
+        wordClauses.push({
+          raw: wt,
+          split: wSplit.length && wSplit.join("\0") !== wt.join("\0") ? wSplit : null,
+        });
+      }
+    }
+  });
+  if (!shadeClauses.length || !shadeExactTokens.length) return;
+  var postingLists = [];
+  var missingExact = false;
+  shadeExactTokens.forEach(function (st) {
+    var list = index.tokenToIds[st];
+    if (!list || !list.length) missingExact = true;
+    else postingLists.push(list);
+  });
+  if (missingExact || !postingLists.length) return;
+  postingLists.sort(function (a, b) {
+    return a.length - b.length;
+  });
+  wordClauses.forEach(function (wc) {
+    wc.raw.forEach(function (t) {
+      if (!tokenCache[t]) tokenCache[t] = smartMatchTokenIds(index, t, noFuzzy);
+    });
+    if (wc.split) {
+      wc.split.forEach(function (t) {
+        if (!tokenCache[t]) tokenCache[t] = smartMatchTokenIds(index, t, noFuzzy);
+      });
+    }
+  });
+  var extraSets = [];
+  var pi;
+  for (pi = 1; pi < postingLists.length; pi++) {
+    var sMap = Object.create(null);
+    postingLists[pi].forEach(function (id) {
+      sMap[id] = 1;
+    });
+    extraSets.push(sMap);
+  }
+  function wordTokensRankForId(toks, idStr) {
+    var rk = 2;
+    var ti;
+    for (ti = 0; ti < toks.length; ti++) {
+      var m = tokenCache[toks[ti]].ids[idStr];
+      if (!m) return 99;
+      var mr = smartMatchKindRank(m);
+      if (mr > rk) rk = mr;
+    }
+    return rk;
+  }
+  postingLists[0].forEach(function (id) {
+    var si;
+    for (si = 0; si < extraSets.length; si++) {
+      if (!extraSets[si][id]) return;
+    }
+    var idStr = String(id);
+    var rkWord = 2;
+    var wi;
+    for (wi = 0; wi < wordClauses.length; wi++) {
+      var wc = wordClauses[wi];
+      var wr = wordTokensRankForId(wc.raw, idStr);
+      if (wc.split) {
+        var wrSplit = wordTokensRankForId(wc.split, idStr);
+        if (wrSplit < wr) wr = wrSplit;
+      }
+      if (wr >= 99) return;
+      if (wr > rkWord) rkWord = wr;
+    }
+    if (noFuzzy && rkWord >= 3) return;
+    var entry = index.byId && index.byId[id];
+    if (!entry) return;
+    var hay = [entry.sku, entry.brand, entry.desc, entry.line, entry.cat].join(" ");
+    var allShadeOk = shadeClauses.every(function (sc) {
+      return shadePhraseInHay(hay, sc.phrase, sc.num);
+    });
+    if (!allShadeOk) return;
+    // Verified shade match ranks above generic/fuzzy hits while exact/prefix SKU (0/1) still wins first
+    var rkShade = rkWord - 0.5;
+    if (idRanks[id] == null || rkShade < idRanks[id]) idRanks[id] = rkShade;
+  });
+}
+
 /**
  * Fast type-ahead over a prebuilt smart index.
  * Exact SKU/barcode pinned at top; then on-hand > 0; then match quality; neg last.
  * opts.typeCat / opts.bucketFn — filter by type BEFORE limit cut.
  * opts.limit === 0 — no cut (return all matches after type filter).
  * opts.noFuzzy — exact/prefix/substring only (no fuzzy/stem); for Enter lists.
+ * opts.ignorePos — ignore index SOH (skip sohShell entries & POS tie-breaking); for isolated Packing SOH ranking.
  * Joined letter+digit queries (edp100) also match split tokens (edp + 100).
+ * Shade abbreviations (lw20, lw 20, LW-20, mw40) reuse buildShadeMatchPlan + shadePhraseInHay.
  */
 export function smartSearch(index, query, opts) {
   opts = opts || {};
@@ -3943,6 +4074,7 @@ export function smartSearch(index, query, opts) {
   var typeCat = opts.typeCat || "ALL";
   var bucketFn = opts.bucketFn || rowTypeBucket;
   var noFuzzy = !!opts.noFuzzy;
+  var ignorePos = !!opts.ignorePos;
   if (!index || !index.entries || !index.entries.length) return [];
   var qRaw = String(query || "").trim();
   if (qRaw.length < 1) return [];
@@ -3953,6 +4085,7 @@ export function smartSearch(index, query, opts) {
   var scored = Object.create(null); // skuUpper -> {entry, rank}
   function consider(entry, rank) {
     if (!entry || rank >= 99) return;
+    if (ignorePos && entry.sohShell) return;
     if (noFuzzy && rank >= 3) return;
     if (typeCat && typeCat !== "ALL" && bucketFn(entry) !== typeCat) return;
     var key = String(entry.sku || "").toUpperCase();
@@ -4016,10 +4149,16 @@ export function smartSearch(index, query, opts) {
   }
 
   // Primary tokens + letter/digit-split form (edp100 → edp + 100; keep 50ml prefix too)
+  var shadePlan = SMART_SHADE_HINT_RE.test(qRaw) ? buildShadeMatchPlan(qRaw) : null;
+  var hasShade = !!(shadePlan && shadePlan.hasShade);
   matchTokenGroup(qTokens);
-  var splitTokens = smartTokens(smartSplitAlnumQuery(qRaw));
-  if (splitTokens.length && splitTokens.join("\0") !== qTokens.join("\0")) {
-    matchTokenGroup(splitTokens);
+  if (!hasShade) {
+    var splitTokens = smartTokens(smartSplitAlnumQuery(qRaw));
+    if (splitTokens.length && splitTokens.join("\0") !== qTokens.join("\0")) {
+      matchTokenGroup(splitTokens);
+    }
+  } else {
+    smartMatchShadePlan(index, shadePlan, tokenCache, noFuzzy, idRanks);
   }
 
   Object.keys(idRanks).forEach(function (idStr) {
@@ -4041,17 +4180,23 @@ export function smartSearch(index, query, opts) {
       var bOwn = b.entry.skuUpper === qUpper ? 0 : 1;
       if (aOwn !== bOwn) return aOwn - bOwn;
     }
-    var ta = smartStockTier(a.entry.pos, a.entry.hasPos);
-    var tb = smartStockTier(b.entry.pos, b.entry.hasPos);
-    if (ta !== tb) return ta - tb;
+    if (!ignorePos) {
+      var ta = smartStockTier(a.entry.pos, a.entry.hasPos);
+      var tb = smartStockTier(b.entry.pos, b.entry.hasPos);
+      if (ta !== tb) return ta - tb;
+    }
     if (a.rank !== b.rank) return a.rank - b.rank;
-    var pa = a.entry.hasPos ? Math.abs(Number(a.entry.pos) || 0) : -1;
-    var pb = b.entry.hasPos ? Math.abs(Number(b.entry.pos) || 0) : -1;
-    if (pa !== pb) return pb - pa;
+    if (!ignorePos) {
+      var pa = a.entry.hasPos ? Math.abs(Number(a.entry.pos) || 0) : -1;
+      var pb = b.entry.hasPos ? Math.abs(Number(b.entry.pos) || 0) : -1;
+      if (pa !== pb) return pb - pa;
+    }
     return String(a.entry.sku).localeCompare(String(b.entry.sku));
   });
   var sliced = limit === 0 ? hits : hits.slice(0, limit);
   return sliced.map(function (h) {
+    var hasPos = !ignorePos && !!h.entry.hasPos;
+    var pos = hasPos ? h.entry.pos : null;
     return {
       sku: h.entry.sku,
       barcode: h.entry.barcode || "",
@@ -4060,11 +4205,75 @@ export function smartSearch(index, query, opts) {
       group: h.entry.group || "",
       line: h.entry.line || "",
       cat: h.entry.cat || "",
-      pos: h.entry.hasPos ? h.entry.pos : null,
-      hasPos: !!h.entry.hasPos,
+      pos: pos,
+      hasPos: hasPos,
       rank: h.rank,
-      stockTier: smartStockTier(h.entry.pos, h.entry.hasPos),
+      stockTier: hasPos ? smartStockTier(pos, true) : 1,
     };
+  });
+}
+
+/**
+ * Re-rank smartSearch hits using an isolated SOH map (e.g. Packing counter's pkActiveSohMap)
+ * without mutating the shared smart index or leaking Info tab SOH.
+ * - Exact SKU/barcode (rank === 0) stays pinned at top (own SKU before alt barcode).
+ * - If sohMap is null/empty: keeps exact query-match relevance order.
+ * - If sohMap is present: stockTier (qty > 0 first, 0/missing next, qty < 0 last),
+ *   preserving query-match relevance order within each stock tier.
+ */
+export function smartSearchRankBySohMap(hits, sohMap, query) {
+  var list = Array.isArray(hits) ? hits : [];
+  if (!list.length) return [];
+  var qUpper = String(query || "").trim().toUpperCase();
+  var hasMap = !!(sohMap && typeof sohMap === "object" && Object.keys(sohMap).length > 0);
+  var wrapped = list.map(function (h, idx) {
+    var skuU = String((h && (h.sku || (h.row && h.row.sku))) || "")
+      .trim()
+      .toUpperCase();
+    var pos = null;
+    var hasPos = false;
+    var tier = 1;
+    if (hasMap && skuU) {
+      var rec = sohMap[skuU];
+      if (rec != null) {
+        var q = typeof rec === "number" ? rec : Number(rec.qty);
+        if (isFinite(q) && q !== 0) {
+          pos = q;
+          hasPos = true;
+          tier = smartStockTier(q, true);
+        }
+      }
+    }
+    return {
+      hit: h,
+      idx: idx,
+      skuU: skuU,
+      rank: h && h.rank != null ? Number(h.rank) : 99,
+      pos: pos,
+      hasPos: hasPos,
+      tier: tier,
+    };
+  });
+  if (hasMap) {
+    wrapped.sort(function (a, b) {
+      var ea = a.rank === 0 ? 0 : 1;
+      var eb = b.rank === 0 ? 0 : 1;
+      if (ea !== eb) return ea - eb;
+      if (a.rank === 0 && b.rank === 0 && qUpper) {
+        var aOwn = a.skuU === qUpper ? 0 : 1;
+        var bOwn = b.skuU === qUpper ? 0 : 1;
+        if (aOwn !== bOwn) return aOwn - bOwn;
+      }
+      if (a.tier !== b.tier) return a.tier - b.tier;
+      return a.idx - b.idx;
+    });
+  }
+  return wrapped.map(function (w) {
+    var out = Object.assign({}, w.hit);
+    out.pos = w.pos;
+    out.hasPos = w.hasPos;
+    out.stockTier = w.tier;
+    return out;
   });
 }
 
@@ -8920,6 +9129,7 @@ if (typeof window !== "undefined") {
     smartSearchApplySoh: smartSearchApplySoh,
     smartExactIdHit: smartExactIdHit,
     smartSearch: smartSearch,
+    smartSearchRankBySohMap: smartSearchRankBySohMap,
     smartSearchFilterByType: smartSearchFilterByType,
     isBarcodeShapedQuery: isBarcodeShapedQuery,
     isCodeLikeSearchQuery: isCodeLikeSearchQuery,
