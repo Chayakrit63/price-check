@@ -281,3 +281,191 @@ test("packing-smart-search: index.html wires Packing smartSearch, no auto-Recent
   assert.equal(packingLookupAction(2), "pick");
   assert.equal(packingLookupAction(0), "miss");
 });
+
+test("packing-smart-search: placeSug matches origin/main exactly for Info, Stock Count, and non-Recent Packing; opens down only for Packing Recent", () => {
+  const start = HTML.indexOf("function placeSug(){");
+  const end = HTML.indexOf("function renderSug(q){", start);
+  assert.ok(start > 0 && end > start, "placeSug function must exist");
+  const fnSrc = HTML.slice(start, end);
+
+  function evalPlaceSug({ packActive, isRecent, spaceBelow, spaceAbove, scrollHeight }) {
+    // Geometry: top=0, r.top = spaceAbove + 8, r.bottom = r.top + 44, vh = r.bottom + spaceBelow + 8
+    const rTop = spaceAbove + 8;
+    const rBottom = rTop + 44;
+    const vh = rBottom + spaceBelow + 8;
+    const box = {
+      classList: { contains: () => false },
+      style: {},
+      scrollHeight,
+    };
+    const input = {
+      getBoundingClientRect: () => ({ top: rTop, bottom: rBottom }),
+    };
+    const runner = new Function(
+      "$",
+      "window",
+      "pkPackBoxActive",
+      "sugIsRecent",
+      fnSrc + "\nplaceSug();",
+    );
+    runner(
+      (id) => (id === "sug" ? box : input),
+      { visualViewport: { height: vh, offsetTop: 0 }, innerHeight: vh },
+      () => packActive,
+      isRecent,
+    );
+    return {
+      direction: box.style.bottom === "100%" ? "up" : "down",
+      top: box.style.top,
+      bottom: box.style.bottom,
+      maxHeight: box.style.maxHeight,
+    };
+  }
+
+  const cases = [
+    { spaceBelow: 90, spaceAbove: 200, scrollHeight: 80, wantDir: "up", wantMax: "200px" },
+    { spaceBelow: 50, spaceAbove: 40, scrollHeight: 200, wantDir: "down", wantMax: "120px" },
+    { spaceBelow: 100, spaceAbove: 80, scrollHeight: 90, wantDir: "down", wantMax: "120px" },
+  ];
+
+  // Non-Packing-Recent contexts: Info (normal & Recent), Stock Count, Packing typing search
+  const nonPackRecentContexts = [
+    { label: "MODE=info typing", packActive: false, isRecent: false },
+    { label: "MODE=info recent", packActive: false, isRecent: true },
+    { label: "MODE=count", packActive: false, isRecent: false },
+    { label: "MODE=pack typing", packActive: true, isRecent: false },
+  ];
+  for (const ctx of nonPackRecentContexts) {
+    for (const c of cases) {
+      const res = evalPlaceSug({ ...ctx, ...c });
+      assert.equal(
+        res.direction,
+        c.wantDir,
+        `${ctx.label} (${c.spaceBelow},${c.spaceAbove},${c.scrollHeight}) direction`,
+      );
+      assert.equal(
+        res.maxHeight,
+        c.wantMax,
+        `${ctx.label} (${c.spaceBelow},${c.spaceAbove},${c.scrollHeight}) maxHeight`,
+      );
+    }
+  }
+
+  // Packing Recent ONLY: stays downward below #q so it never occludes #pk-recent-btn / camera
+  const packRecentRes = evalPlaceSug({
+    packActive: true,
+    isRecent: true,
+    spaceBelow: 90,
+    spaceAbove: 200,
+    scrollHeight: 80,
+  });
+  assert.equal(packRecentRes.direction, "down");
+  assert.equal(packRecentRes.top, "100%");
+  assert.equal(packRecentRes.bottom, "auto");
+  assert.equal(packRecentRes.maxHeight, "180px");
+});
+
+test("packing-smart-search: ArrowUp/ArrowDown on open Recent dropdown preserves sugIsRecent, header, and highlight", () => {
+  // Wiring check in HTML
+  assert.match(HTML, /function renderRecentSug\(\)\{/);
+  const arrowStart = HTML.indexOf('if(e.key==="ArrowDown"||e.key==="ArrowUp"){');
+  assert.ok(arrowStart > 0);
+  const arrowBlock = HTML.slice(arrowStart, arrowStart + 500);
+  assert.match(arrowBlock, /if\(sugIsRecent\) renderRecentSug\(\);\s*else renderSug\(\$\("q"\)\.value\.trim\(\)\);/);
+
+  // Behavioral check by executing renderRecentSug extracted from index.html
+  const rrStart = HTML.indexOf("function renderRecentSug(){");
+  const rrEnd = HTML.indexOf("function showRecentSuggest(){", rrStart);
+  assert.ok(rrStart > 0 && rrEnd > rrStart);
+  const rrSrc = HTML.slice(rrStart, rrEnd);
+
+  const children = [];
+  const box = {
+    innerHTML: "",
+    appendChild(el) {
+      children.push(el);
+    },
+  };
+  const qEl = {
+    attrs: {},
+    setAttribute(k, v) {
+      this.attrs[k] = v;
+    },
+  };
+  let placeCalls = 0;
+  let btnUpdateCalls = 0;
+
+  const env = new Function(
+    "state",
+    "box",
+    "qEl",
+    "children",
+    "onPlace",
+    "onBtnUpdate",
+    `
+    var SUGS = state.SUGS;
+    var sugIndex = state.sugIndex;
+    var sugIsRecent = state.sugIsRecent;
+    function $(id){ return id === "sug" ? box : qEl; }
+    function pkPackBoxActive(){ return true; }
+    function show(){}
+    function pkUpdateRecentBtn(){ onBtnUpdate(); }
+    function placeSug(){ onPlace(); }
+    function pickSug(){}
+    function sugButton(row){
+      var cls = new Set();
+      return { sku: row.sku, classList: { add(c){ cls.add(c); }, has(c){ return cls.has(c); } } };
+    }
+    var document = { createElement(tag){ return { tag, className: "", textContent: "" }; } };
+    ${rrSrc}
+    // Simulate ArrowDown from 0 -> 1, then ArrowUp 1 -> 0
+    sugIndex = Math.min(SUGS.length - 1, sugIndex + 1);
+    children.length = 0;
+    renderRecentSug();
+    var afterDown = {
+      sugIsRecent: sugIsRecent,
+      headerClass: children[0] && children[0].className,
+      headerText: children[0] && children[0].textContent,
+      onSkus: children.slice(1).filter(function(b){ return b.classList.has("on"); }).map(function(b){ return b.sku; })
+    };
+    sugIndex = Math.max(0, sugIndex - 1);
+    children.length = 0;
+    renderRecentSug();
+    var afterUp = {
+      sugIsRecent: sugIsRecent,
+      headerClass: children[0] && children[0].className,
+      headerText: children[0] && children[0].textContent,
+      onSkus: children.slice(1).filter(function(b){ return b.classList.has("on"); }).map(function(b){ return b.sku; })
+    };
+    return { afterDown: afterDown, afterUp: afterUp };
+    `,
+  );
+
+  const out = env(
+    {
+      SUGS: [{ row: { sku: "PR101" } }, { row: { sku: "VR001" } }],
+      sugIndex: 0,
+      sugIsRecent: true,
+    },
+    box,
+    qEl,
+    children,
+    () => {
+      placeCalls++;
+    },
+    () => {
+      btnUpdateCalls++;
+    },
+  );
+
+  assert.equal(out.afterDown.sugIsRecent, true);
+  assert.equal(out.afterDown.headerClass, "sug-empty sug-recent");
+  assert.match(out.afterDown.headerText, /ล่าสุดที่ใส่ในกล่อง/);
+  assert.deepEqual(out.afterDown.onSkus, ["VR001"]);
+
+  assert.equal(out.afterUp.sugIsRecent, true);
+  assert.equal(out.afterUp.headerClass, "sug-empty sug-recent");
+  assert.deepEqual(out.afterUp.onSkus, ["PR101"]);
+  assert.equal(placeCalls, 2);
+  assert.equal(btnUpdateCalls, 2);
+});

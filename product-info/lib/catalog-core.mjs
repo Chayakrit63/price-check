@@ -3480,37 +3480,9 @@ export function smartSplitAlnumQuery(q) {
 function smartFuzzyOk(a, b) {
   a = String(a || "");
   b = String(b || "");
-  var la = a.length;
-  var lb = b.length;
-  if (la < 4 || lb < 4) return false;
-  var maxDist = la >= 6 || lb >= 6 ? 2 : 1;
-  if (Math.abs(la - lb) > maxDist) return false;
-  // Exact pigeonhole pre-checks (prefix + suffix): in any alignment with <= maxDist edits,
-  // both the first (maxDist+1) chars and the last (maxDist+1) chars must share at least one char.
-  var lim = maxDist + 1;
-  var shared = false;
-  var i, j;
-  for (i = 0; i < lim && !shared; i++) {
-    var ca = a.charCodeAt(i);
-    for (j = 0; j < lim; j++) {
-      if (ca === b.charCodeAt(j)) {
-        shared = true;
-        break;
-      }
-    }
-  }
-  if (!shared) return false;
-  shared = false;
-  for (i = 1; i <= lim && !shared; i++) {
-    var cb = a.charCodeAt(la - i);
-    for (j = 1; j <= lim; j++) {
-      if (cb === b.charCodeAt(lb - j)) {
-        shared = true;
-        break;
-      }
-    }
-  }
-  if (!shared) return false;
+  if (a.length < 4 || b.length < 4) return false;
+  if (Math.abs(a.length - b.length) > 2) return false;
+  var maxDist = a.length >= 6 || b.length >= 6 ? 2 : 1;
   return editDistance(a, b) <= maxDist;
 }
 
