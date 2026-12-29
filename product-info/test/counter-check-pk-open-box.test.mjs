@@ -25,15 +25,15 @@ function extractBetween(src, startNeedle, endNeedle) {
   return src.slice(s, e);
 }
 
-test("counter-check-pk-open-box: lockstep 20261228d", () => {
-  assert.equal(VERSION_JSON.ver, "20261228d");
-  assert.equal(CORE_VERSION, "20261228d");
-  assert.equal(GRF_VERSION, "20261228d");
-  assert.match(HTML, /var APP_VER="20261228d";/);
-  assert.match(ROOT_HTML, /var APP_VER="20261228d";/);
+test("counter-check-pk-open-box: lockstep 20261229a", () => {
+  assert.equal(VERSION_JSON.ver, "20261229a");
+  assert.equal(CORE_VERSION, "20261229a");
+  assert.equal(GRF_VERSION, "20261229a");
+  assert.match(HTML, /var APP_VER="20261229a";/);
+  assert.match(ROOT_HTML, /var APP_VER="20261229a";/);
   const queryVers = [...HTML.matchAll(/lib\/[a-z0-9-]+\.mjs\?v=([0-9a-z]+)/g)].map((m) => m[1]);
   assert.ok(queryVers.length >= 15);
-  for (const v of queryVers) assert.equal(v, "20261228d");
+  for (const v of queryVers) assert.equal(v, "20261229a");
 });
 
 test("By-PK view binds full box_no on data-open-pk-box (header + row) and keeps SKU view untouched", () => {
