@@ -1,6 +1,8 @@
 /**
- * TDD regression tests for Camera Stability Fixes (Bugs #1 and #8):
+ * TDD regression tests for Scan & Search Stability Fixes (Bugs #1, #5, #6, #8):
  * - Bug #1: Stock Count camera freezes after closing Batch / Shared-EAN picker
+ * - Bug #5: Root searchManual & product-info pickSug clearing SUGS before use
+ * - Bug #6: catalog-core skuNumericLoose two-way short-digit false matches
  * - Bug #8: Camera stays dead after returning from background when MediaStreamTrack ended
  */
 import test from "node:test";
@@ -12,6 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import * as ScBatchMod from "../lib/sc-batch.mjs";
 import { createCamController } from "../lib/cam-scan.mjs";
+import { searchCatalog } from "../lib/catalog-core.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WORKTREE = path.resolve(__dirname, "../..");
@@ -747,3 +750,436 @@ test("Review #3: resume() while already scanning with live track is a no-op (no 
     await cam.stop();
   }
 });
+
+/* ====================== BUG #5 & BUG #6 ====================== */
+
+test("Bug #5a: Root index.html searchManual picks fresh suggestion on Enter, prevents stale SUGS race, guards 8+ digit barcodes & Item-Master-only SKUs", () => {
+  const normSrc = extractFunction(ROOT_HTML, "norm");
+  const hideSugSrc = extractFunction(ROOT_HTML, "hideSug");
+  const runSuggestSrc = extractFunction(ROOT_HTML, "runSuggest");
+  const searchManualSrc = extractFunction(ROOT_HTML, "searchManual");
+
+  const r0 = { sku: "LE883300", name: "PRADA PARADOXE EDP 90ML", barcode: "3614273667562" };
+  const r1 = { sku: "LE883301", name: "PRADA LUNA ROSSA 100ML", barcode: "8435137700011" };
+  const rDior = { sku: "D10001", name: "DIOR SAUVAGE EDP 100ML", barcode: "3348901368247" };
+  const rTester = { sku: "T-EXT0029", name: "NISHANE HACIVAT TESTER", barcode: "8681008055364" };
+
+  function makeRootHarness(opts = {}) {
+    const shown = [];
+    const resolved = [];
+    const logged = [];
+    let stopped = 0;
+    const qEl = {
+      value: opts.q || "",
+      focused: false,
+      attrs: {},
+      focus() { this.focused = true; },
+      setAttribute(k, v) { this.attrs[k] = v; },
+    };
+    const sugEl = { innerHTML: "<div>old</div>", visible: true };
+    const defaultSuggest = (q) => {
+      const ql = String(q || "").toLowerCase();
+      if (ql.includes("prada")) return [{ row: r0 }, { row: r1 }];
+      if (ql.includes("dior")) return [{ row: rDior }];
+      if (ql === "ext0029") return [{ row: rTester }];
+      return [];
+    };
+    const sb = {
+      SUGS: (opts.sugs || []).slice(),
+      sugQuery: opts.sugQuery !== undefined ? opts.sugQuery : (opts.sugs && opts.sugs.length ? (opts.q || "") : ""),
+      sugIndex: opts.sugIndex !== undefined ? opts.sugIndex : 0,
+      sugTimer: opts.sugTimer || null,
+      document: { activeElement: qEl },
+      $: (id) => (id === "q" ? qEl : id === "sug" ? sugEl : null),
+      show: (el, on) => { if (el) el.visible = !!on; },
+      setTyping: () => {},
+      clearTimeout: () => {},
+      renderSug: () => {},
+      suggest: opts.suggest || defaultSuggest,
+      lookup: opts.lookup || (() => null),
+      lookupItemMaster: opts.lookupItemMaster || (() => null),
+      showResult: (row, q) => { shown.push({ row, q }); },
+      resolveAndShow: (q) => { resolved.push(q); },
+      logScan: (q, sku) => { logged.push({ q, sku }); },
+      stopCam: () => { stopped++; },
+    };
+    vm.createContext(sb);
+    vm.runInContext(`${normSrc}\n${hideSugSrc}\n${runSuggestSrc}\n${searchManualSrc}`, sb);
+    return { sb, qEl, shown, resolved, logged, getStopped: () => stopped };
+  }
+
+  // 1) Partial name + runSuggest + Enter -> uses SUGS[0] (captured BEFORE hideSug clears SUGS)
+  {
+    const h = makeRootHarness({ q: "prada" });
+    h.sb.runSuggest();
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 1, "partial name + Enter must show top suggestion");
+    assert.equal(h.shown[0].row.sku, "LE883300");
+    assert.equal(h.shown[0].q, "prada");
+    assert.equal(h.resolved.length, 0, "must not fall through to resolveAndShow when top suggestion matched");
+    assert.equal(h.sb.SUGS.length, 0, "hideSug must still clear SUGS");
+  }
+
+  // 2) ArrowDown highlight (sugIndex = 1) + Enter -> uses highlighted suggestion; sugIndex = -1 -> falls back to SUGS[0]
+  {
+    const h = makeRootHarness({ q: "prada", sugs: [{ row: r0 }, { row: r1 }], sugQuery: "prada", sugIndex: 1 });
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 1);
+    assert.equal(h.shown[0].row.sku, "LE883301");
+  }
+  {
+    const h = makeRootHarness({ q: "prada", sugs: [{ row: r0 }, { row: r1 }], sugQuery: "prada", sugIndex: -1 });
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 1);
+    assert.equal(h.shown[0].row.sku, "LE883300");
+  }
+
+  // 3) Stale SUGS race (Critical): typed "prada" (>120ms), edited to "L999999" / "dior" / "p" and hit Enter BEFORE 120ms debounce
+  {
+    const h = makeRootHarness({ q: "prada" });
+    h.sb.runSuggest(); // populates SUGS=[r0, r1], sugQuery="prada"
+    h.qEl.value = "L999999";
+    h.sb.sugTimer = 99;
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 0, "stale SUGS from 'prada' must NEVER show wrong product for missing 'L999999'");
+    assert.deepEqual(h.resolved, ["L999999"]);
+  }
+  {
+    const h = makeRootHarness({ q: "prada" });
+    h.sb.runSuggest();
+    h.qEl.value = "dior";
+    h.sb.sugTimer = 99;
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 1, "editing to 'dior' + Enter before debounce must recompute fresh suggestion");
+    assert.equal(h.shown[0].row.sku, "D10001");
+  }
+  {
+    const h = makeRootHarness({ q: "prada" });
+    h.sb.runSuggest();
+    h.qEl.value = "p";
+    h.sb.sugTimer = 99;
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 0, "backspacing to 1 char 'p' must NOT pick stale 'prada' suggestion");
+    assert.deepEqual(h.resolved, ["p"]);
+  }
+
+  // 4) Fast-type Enter from empty SUGS (before 120ms debounce fires) -> synchronously finds top suggestion
+  {
+    const h = makeRootHarness({ q: "prada", sugs: [], sugQuery: "", sugTimer: 42 });
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 1, "fast-type Enter before 120ms debounce must still find top suggestion");
+    assert.equal(h.shown[0].row.sku, "LE883300");
+  }
+
+  // 5) Missing 8 / 13 / 14 / 15+ digit barcodes -> must NOT pick suggestion; must call resolveAndShow
+  for (const missingBc of ["8850000000001", "12345678", "12345678901234", "0123456789012345"]) {
+    const h = makeRootHarness({ q: missingBc, sugs: [{ row: r0 }], sugQuery: missingBc, sugIndex: 0 });
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 0, `missing barcode ${missingBc} must NOT pick suggestion`);
+    assert.deepEqual(h.resolved, [missingBc], `missing barcode ${missingBc} must go to resolveAndShow`);
+  }
+
+  // 6) Exact Item-Master-only SKU (EXT0029) must NOT be shadowed by PriceList partial match (T-EXT0029)
+  {
+    const h = makeRootHarness({
+      q: "EXT0029",
+      sugs: [{ row: rTester }],
+      sugQuery: "EXT0029",
+      lookupItemMaster: (code) => (code === "EXT0029" ? { sku: "EXT0029", notOnPriceList: true } : null),
+    });
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 0, "Item-Master-only SKU must route to resolveAndShow instead of showing Tester sale price");
+    assert.deepEqual(h.resolved, ["EXT0029"]);
+  }
+
+  // 7) Exact 13-digit barcode hit via lookup() -> still shows exact hit directly
+  {
+    const h = makeRootHarness({
+      q: "3614273667562",
+      sugs: [{ row: r1 }],
+      sugQuery: "3614273667562",
+      lookup: (code) => (code === "3614273667562" ? r0 : null),
+    });
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 1);
+    assert.equal(h.shown[0].row.sku, "LE883300");
+    assert.equal(h.resolved.length, 0);
+  }
+});
+
+test("Bug #5b: product-info pickSug snapshots search SUGS before hideSug, ignores sugIsRecent, and leaves Packing untouched", () => {
+  const hideSugSrc = extractFunction(PI_HTML, "hideSug");
+  const pickSugSrc = extractFunction(PI_HTML, "pickSug");
+
+  const r0 = { sku: "LE883300", desc: "PRADA PARADOXE EDP 90ML" };
+  const r1 = { sku: "LE883301", desc: "PRADA LUNA ROSSA 100ML" };
+
+  function makePiHarness(opts = {}) {
+    const remembered = [];
+    let clearedList = 0;
+    const shown = [];
+    const pkAdded = [];
+    let pkAfterCalls = 0;
+    let pkRefocusCalls = 0;
+    const qEl = {
+      value: opts.q !== undefined ? opts.q : "prada",
+      attrs: {},
+      setAttribute(k, v) { this.attrs[k] = v; },
+    };
+    const sugEl = { innerHTML: "<div>old</div>", visible: true };
+    const sb = {
+      MODE: opts.mode || "info",
+      PKVIEW: opts.pkView || "home",
+      SUGS: (opts.sugs || []).slice(),
+      sugIndex: 0,
+      sugIsRecent: !!opts.sugIsRecent,
+      LASTLIST: opts.lastList || null,
+      document: { activeElement: qEl },
+      $: (id) => (id === "q" ? qEl : id === "sug" ? sugEl : null),
+      show: (el, on) => { if (el) el.visible = !!on; },
+      setTyping: () => {},
+      pkUpdateRecentBtn: () => {},
+      parsePkSearchQty: (raw) => ({ query: raw, qty: 1 }),
+      searchQueryText: (raw) => String(raw || "").trim(),
+      searchTypeGet: () => "ALL",
+      curBox: () => (opts.hasBox ? { id: "B1" } : null),
+      pkAdd: (row, raw, qty, meta) => { pkAdded.push({ row, raw, qty, meta }); return true; },
+      pkAfter: () => { pkAfterCalls++; },
+      refocusPackScanInput: () => { pkRefocusCalls++; },
+      rememberInfoList: (rows, q, cat) => { remembered.push({ rows, q, cat }); },
+      clearInfoList: () => { clearedList++; },
+      showResult: (row, q, fromList) => { shown.push({ row, q, fromList }); },
+      logScan: () => {},
+      stopCam: () => {},
+    };
+    vm.createContext(sb);
+    vm.runInContext(`${hideSugSrc}\n${pickSugSrc}`, sb);
+    return { sb, remembered, getClearedList: () => clearedList, shown, pkAdded, getPkAfter: () => pkAfterCalls, getPkRefocus: () => pkRefocusCalls };
+  }
+
+  // 1) Info tab: pickSug with 2 search suggestions snapshots listRows BEFORE hideSug -> rememberInfoList + fromList=true
+  {
+    const h = makePiHarness({ mode: "info", q: "prada", sugs: [{ row: r0 }, { row: r1 }] });
+    h.sb.pickSug(r0);
+    assert.equal(h.sb.SUGS.length, 0, "hideSug must still clear SUGS");
+    assert.equal(h.remembered.length, 1, "rememberInfoList must be called with snapshotted SUGS");
+    assert.deepEqual(h.remembered[0].rows.map((r) => r.sku), ["LE883300", "LE883301"]);
+    assert.equal(h.remembered[0].q, "prada");
+    assert.equal(h.shown.length, 1);
+    assert.equal(h.shown[0].fromList, true, "showResult must receive fromList=true so back-to-list button shows");
+    assert.equal(h.getClearedList(), 0);
+  }
+
+  // 2) Info tab: pickSug from Recently Viewed dropdown (sugIsRecent = true) must NOT snapshot unrelated recents into LASTLIST
+  {
+    const h = makePiHarness({
+      mode: "info",
+      q: "",
+      sugs: [{ row: r0 }, { row: r1 }],
+      sugIsRecent: true,
+      lastList: { hits: [r0, r1] },
+    });
+    h.sb.pickSug(r0);
+    assert.equal(h.remembered.length, 0, "recent dropdown pick must NOT remember recents as multi-SKU match list");
+    assert.equal(h.getClearedList(), 1, "recent dropdown pick must clear stale LASTLIST");
+    assert.equal(h.shown[0].fromList, false, "recent dropdown pick must NOT show Back-to-list button");
+  }
+
+  // 3) Info tab: single search hit (SUGS.length === 1) clears LASTLIST and sets fromList=false
+  {
+    const h = makePiHarness({ mode: "info", q: "paradoxe", sugs: [{ row: r0 }] });
+    h.sb.pickSug(r0);
+    assert.equal(h.remembered.length, 0);
+    assert.equal(h.getClearedList(), 1);
+    assert.equal(h.shown[0].fromList, false);
+  }
+
+  // 4) Packing tab (box open): early return untouched
+  {
+    const h = makePiHarness({ mode: "pack", pkView: "box", hasBox: true, q: "prada", sugs: [{ row: r0 }, { row: r1 }] });
+    h.sb.pickSug(r0);
+    assert.equal(h.pkAdded.length, 1);
+    assert.equal(h.pkAdded[0].row.sku, "LE883300");
+    assert.equal(h.getPkAfter(), 1);
+    assert.equal(h.getPkRefocus(), 1);
+    assert.equal(h.remembered.length, 0);
+    assert.equal(h.shown.length, 0);
+  }
+});
+
+test("Bug #6: searchCatalog / skuNumericLoose rejects unrelated short-digit SKUs for LE88300 while keeping ext29, 000002, suffixes, whitespace, and exact SKU/EAN", () => {
+  const rows = [
+    {
+      sku: "EXT0029",
+      brand: "NISHANE",
+      line: "HACIVAT",
+      desc: "NISHANE HACIVAT EXTRAIT DE PARFUM 100ML",
+      group: "STOCK",
+      av: "Active",
+      eans: ["8681008055180"],
+      codesU: ["EXT0029"],
+      hay: "ext0029 8681008055180 nishane hacivat extrait de parfum 100ml",
+    },
+    {
+      sku: "T-EXT0029",
+      brand: "NISHANE",
+      line: "HACIVAT",
+      desc: "NISHANE HACIVAT TESTER 100ML",
+      group: "TESTER",
+      av: "Active",
+      eans: ["8681008055364"],
+      codesU: ["T-EXT0029"],
+      hay: "t-ext0029 8681008055364 nishane hacivat tester 100ml",
+    },
+    {
+      sku: "LE883300",
+      brand: "PRADA",
+      line: "BEAUTY",
+      desc: "PRADA PARADOXE EDP 90ML",
+      group: "STOCK",
+      av: "Active",
+      eans: ["3614273667562"],
+      codesU: ["LE883300"],
+      hay: "le883300 3614273667562 prada paradoxe edp 90ml",
+    },
+    {
+      sku: "PEX8",
+      brand: "PRADA",
+      line: "GWP",
+      desc: "PRADA MINI POUCH",
+      group: "GWP",
+      av: "Active",
+      eans: [],
+      codesU: ["PEX8"],
+      hay: "pex8 prada mini pouch",
+    },
+    {
+      sku: "HC3T",
+      brand: "CREED",
+      line: "TESTER",
+      desc: "CREED VIAL SAMPLE",
+      group: "TESTER",
+      av: "Active",
+      eans: [],
+      codesU: ["HC3T"],
+      hay: "hc3t creed vial sample",
+    },
+    {
+      sku: "000300",
+      brand: "BYREDO",
+      line: "OTH",
+      desc: "BYREDO PAPER BAG",
+      group: "OTH",
+      av: "Active",
+      eans: [],
+      codesU: ["000300"],
+      hay: "000300 byredo paper bag",
+    },
+    {
+      sku: "LE8",
+      brand: "PRADA",
+      line: "GWP",
+      desc: "PRADA CARD MINI",
+      group: "GWP",
+      av: "Active",
+      eans: [],
+      codesU: ["LE8"],
+      hay: "le8 prada card mini",
+    },
+    {
+      sku: "000002",
+      brand: "BYREDO",
+      line: "OTH",
+      desc: "BYREDO BLOTTER",
+      group: "OTH",
+      av: "Active",
+      eans: [],
+      codesU: ["000002"],
+      hay: "000002 byredo blotter",
+    },
+    {
+      sku: "PEX2",
+      brand: "PRADA",
+      line: "GWP",
+      desc: "PRADA STICKER",
+      group: "GWP",
+      av: "Active",
+      eans: [],
+      codesU: ["PEX2"],
+      hay: "pex2 prada sticker",
+    },
+    {
+      sku: "3111601-TRG",
+      brand: "SMN",
+      line: "EDP",
+      desc: "SMN TRIGGER SPRAY",
+      group: "STOCK",
+      av: "Active",
+      eans: [],
+      codesU: ["3111601-TRG"],
+      hay: "3111601-trg smn trigger spray",
+    },
+    {
+      sku: "1107552F",
+      brand: "PRADA",
+      line: "STOCK",
+      desc: "PRADA BOTTLE F",
+      group: "STOCK",
+      av: "Active",
+      eans: [],
+      codesU: ["1107552F"],
+      hay: "1107552f prada bottle f",
+    },
+    {
+      sku: " EXT0099 ",
+      brand: "NISHANE",
+      line: "ANI",
+      desc: "NISHANE ANI 100ML",
+      group: "STOCK",
+      av: "Active",
+      eans: [],
+      codesU: [" EXT0099 "],
+      hay: "ext0099 nishane ani 100ml",
+    },
+  ];
+
+  // 1) LE88300 must NOT pull unrelated SKUs (PEX8, HC3T, 000300, LE8)
+  const leMiss = searchCatalog(rows, "LE88300", { limit: 12 }).hits.map((h) => h.row.sku);
+  assert.ok(!leMiss.includes("PEX8"), `LE88300 must not match PEX8 (got ${JSON.stringify(leMiss)})`);
+  assert.ok(!leMiss.includes("HC3T"), `LE88300 must not match HC3T (got ${JSON.stringify(leMiss)})`);
+  assert.ok(!leMiss.includes("000300"), `LE88300 must not match 000300 (got ${JSON.stringify(leMiss)})`);
+  assert.ok(!leMiss.includes("LE8"), `LE88300 must not match short-digit LE8 (got ${JSON.stringify(leMiss)})`);
+
+  // 2) Missing 13-digit barcode must NOT pull unrelated short-digit SKUs (PEX8, PEX2, LE8)
+  const bcMiss = searchCatalog(rows, "8850000000001", { limit: 12 }).hits.map((h) => h.row.sku);
+  assert.deepEqual(bcMiss, [], `missing 13-digit barcode must return [] (got ${JSON.stringify(bcMiss)})`);
+
+  // 3) ext29 still finds EXT0029 first AND also matches T-EXT0029 (T- tester prefix)
+  const extRes = searchCatalog(rows, "ext29", { limit: 12 });
+  assert.ok(extRes.hits.length >= 2, "ext29 must match EXT0029 and T-EXT0029");
+  assert.equal(extRes.hits[0].row.sku, "EXT0029");
+  assert.ok(extRes.hits.some((h) => h.row.sku === "T-EXT0029"), "ext29 must also find T-EXT0029");
+
+  // 4) Trailing suffix matching & mismatch rejection + padded whitespace SKU
+  assert.ok(searchCatalog(rows, "03111601-TRG", { limit: 12 }).hits.some((h) => h.row.sku === "3111601-TRG"));
+  assert.ok(!searchCatalog(rows, "03111601-TST", { limit: 12 }).hits.some((h) => h.row.sku === "3111601-TRG"));
+  assert.ok(searchCatalog(rows, "01107552F", { limit: 12 }).hits.some((h) => h.row.sku === "1107552F"));
+  assert.ok(!searchCatalog(rows, "01107552G", { limit: 12 }).hits.some((h) => h.row.sku === "1107552F"));
+  assert.ok(searchCatalog(rows, "ext99", { limit: 12 }).hits.some((h) => h.row.sku === " EXT0099 "), "whitespace-padded SKU must still match ext99");
+
+  // 5) 000002 matches 000002 directly at rank 0 and must not drag in PEX2
+  const z2Res = searchCatalog(rows, "000002", { limit: 12 });
+  assert.ok(z2Res.hits.length >= 1, "000002 must match exact");
+  assert.equal(z2Res.hits[0].row.sku, "000002");
+  assert.equal(z2Res.hits[0].rank, 0);
+  assert.ok(!z2Res.hits.some((h) => h.row.sku === "PEX2"), "000002 must not match PEX2");
+
+  // 6) Exact SKU and exact EAN remain unchanged (rank 0)
+  const exSku = searchCatalog(rows, "LE883300", { limit: 12 });
+  assert.equal(exSku.hits[0].row.sku, "LE883300");
+  assert.equal(exSku.hits[0].rank, 0);
+  const exEan = searchCatalog(rows, "3614273667562", { limit: 12 });
+  assert.equal(exEan.hits[0].row.sku, "LE883300");
+  assert.equal(exEan.hits[0].rank, 0);
+});
+
