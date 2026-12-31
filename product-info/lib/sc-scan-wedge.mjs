@@ -1,7 +1,7 @@
 /**
  * USB keyboard-wedge scan helpers (pure). Bump VERSION with APP_VER.
  */
-export var VERSION = "20261231b";
+export var VERSION = "20261231c";
 
 /** Max ms between digit keys to treat as one wedge burst. */
 export var SC_WEDGE_BURST_GAP_MS = 80;
@@ -9,8 +9,8 @@ export var SC_WEDGE_BURST_GAP_MS = 80;
 /** Min digits in a document-level wedge burst before Enter commits. */
 export var SC_WEDGE_BURST_MIN_LEN = 4;
 
-/** Max ms from first key to Enter for document-level wedge capture (~22 QR chars @ 25ms/key). */
-export var SC_WEDGE_BURST_MAX_MS = 650;
+/** Max ms from first key to Enter for document-level wedge capture (~25 QR chars @ 35ms/key). */
+export var SC_WEDGE_BURST_MAX_MS = 950;
 
 /** Ms after a lone batch-picker digit with no following key → human pick. */
 export var SC_BATCH_PICKER_HUMAN_GAP_MS = 140;
@@ -96,6 +96,7 @@ export function scWedgeBurstHandleKey(state, key, nowMs) {
 
   if (isWedgeAlwaysSeparatorCharKey(key)) {
     if (state.chars && inGap) {
+      if (key === "+" && !(state.plusLen > 0)) state.plusLen = state.chars.length;
       state.last = now;
       return { state: state, action: "ignore" };
     }
@@ -140,10 +141,10 @@ export function scWedgeBurstCommitSuspicious(text, state) {
 }
 
 /**
- * @returns {{chars:string,t0:number,last:number}}
+ * @returns {{chars:string,t0:number,last:number,burstNoise:number,plusLen:number}}
  */
 export function scWedgeBurstInitial() {
-  return { chars: "", t0: 0, last: 0, burstNoise: 0 };
+  return { chars: "", t0: 0, last: 0, burstNoise: 0, plusLen: -1 };
 }
 
 /**
@@ -173,6 +174,8 @@ export function scWedgeBurstPushChar(state, ch, nowMs) {
   if (!state.chars || now - state.last > SC_WEDGE_BURST_GAP_MS) {
     state.chars = ch;
     state.t0 = now;
+    state.burstNoise = 0;
+    state.plusLen = -1;
   } else {
     state.chars += ch;
   }
@@ -194,6 +197,9 @@ export function scWedgeBurstCommitText(state, nowMs) {
   ) {
     return "";
   }
+  if (state.plusLen > 0 && state.plusLen <= state.chars.length) {
+    return state.chars.slice(0, state.plusLen);
+  }
   return state.chars;
 }
 
@@ -203,6 +209,7 @@ export function scWedgeBurstReset(state) {
   state.t0 = 0;
   state.last = 0;
   state.burstNoise = 0;
+  state.plusLen = -1;
   return state;
 }
 
@@ -218,7 +225,12 @@ export function scWedgeTerminatorCommit(state, key, nowMs) {
     return { commit: false, text: "", slowTab: false };
   }
   var text = scWedgeBurstCommitText(state, nowMs);
-  if (!text || scWedgeBurstCommitSuspicious(text, state)) {
+  var raw = state && state.chars ? state.chars : text;
+  if (
+    !text ||
+    scWedgeBurstCommitSuspicious(raw, state) ||
+    scWedgeBurstCommitSuspicious(text, state)
+  ) {
     return { commit: false, text: "", slowTab: key === "Tab" };
   }
   return { commit: true, text: text, slowTab: false };

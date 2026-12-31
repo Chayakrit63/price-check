@@ -1,6 +1,7 @@
 /**
- * TDD regression tests for Scan & Search Stability Fixes (Bugs #1, #5, #6, #8):
+ * TDD regression tests for Scan & Search Stability Fixes (Bugs #1, #4, #5, #6, #8):
  * - Bug #1: Stock Count camera freezes after closing Batch / Shared-EAN picker
+ * - Bug #4: USB keyboard-wedge Prestige sticker QR (+ single-digit date / non-date tail & 35ms/char burst window)
  * - Bug #5: Root searchManual & product-info pickSug clearing SUGS before use
  * - Bug #6: catalog-core skuNumericLoose two-way short-digit false matches
  * - Bug #8: Camera stays dead after returning from background when MediaStreamTrack ended
@@ -15,6 +16,16 @@ import { fileURLToPath } from "node:url";
 import * as ScBatchMod from "../lib/sc-batch.mjs";
 import { createCamController } from "../lib/cam-scan.mjs";
 import { searchCatalog } from "../lib/catalog-core.mjs";
+import ScScanWedge, {
+  SC_WEDGE_BURST_GAP_MS,
+  SC_WEDGE_BURST_MAX_MS,
+  scWedgeBurstInitial,
+  scWedgeBurstHandleKey,
+  scWedgeBurstCommitText,
+  scWedgeTerminatorCommit,
+  scDocWedgeHandleEvent,
+} from "../lib/sc-scan-wedge.mjs";
+import { normalizeScanCode } from "../lib/sc-scan-code.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WORKTREE = path.resolve(__dirname, "../..");
@@ -1343,4 +1354,290 @@ test("PR #121 Review #2: Root index.html #q keydown Enter ignores IME compositio
   assert.equal(searchManualCalls, 1, "normal Enter must call searchManual");
   assert.equal(prevented3, true, "normal Enter must call preventDefault");
 });
+
+/* ============================ BUG #4 ============================ */
+
+function feedWedge(payload, { startMs = 10000, stepMs = 15, terminator = "Enter", withShift = false } = {}) {
+  let state = scWedgeBurstInitial();
+  let t = startMs;
+  for (let i = 0; i < payload.length; i++) {
+    const ch = payload[i];
+    if (i > 0) t += stepMs;
+    if (withShift && (ch === "+" || (ch >= "A" && ch <= "Z"))) {
+      state = scWedgeBurstHandleKey(state, "Shift", t).state;
+    }
+    state = scWedgeBurstHandleKey(state, ch, t).state;
+  }
+  t += stepMs;
+  const term = scWedgeTerminatorCommit(state, terminator, t);
+  return { state, term, endMs: t };
+}
+
+function feedDocWedge(payload, { target = "count", startMs = 20000, stepMs = 15, terminator = "Enter", withShift = false } = {}) {
+  const buf = scWedgeBurstInitial();
+  let t = startMs;
+  const mid = [];
+  for (let i = 0; i < payload.length; i++) {
+    const ch = payload[i];
+    if (i > 0) t += stepMs;
+    if (withShift && (ch === "+" || (ch >= "A" && ch <= "Z"))) {
+      mid.push(scDocWedgeHandleEvent(buf, { key: "Shift", nowMs: t }, { target, editableFocused: false }));
+    }
+    mid.push(scDocWedgeHandleEvent(buf, { key: ch, nowMs: t }, { target, editableFocused: false }));
+  }
+  t += stepMs;
+  const end = scDocWedgeHandleEvent(buf, { key: terminator, nowMs: t }, { target, editableFocused: false });
+  return { buf, mid, end, endMs: t };
+}
+
+test("Bug #4: USB wedge trims Prestige QR at '+' so single-digit dates & non-date tails never corrupt SKU", () => {
+  const cases = [
+    ["LG790200+ 01/May/2026", "LG790200"],
+    ["LG790201+ 5/May/2026", "LG790201"],
+    ["1110042+ 5/Nov/2025", "1110042"],
+    ["LG790200+ LOT99", "LG790200"],
+    ["LG790200+01/May/2026", "LG790200"],
+    ["LG790200 + 5/May/2026", "LG790200"],
+    ["LG790200+ LOT+ 01/May/2026", "LG790200"],
+    ["3111601-TRG+ 5/May/2026", "3111601-TRG"],
+  ];
+
+  for (const [payload, expectedSku] of cases) {
+    // 1) Direct wedge buffer + Enter (with real Shift keydown before uppercase & '+')
+    const rEnter = feedWedge(payload, { stepMs: 15, terminator: "Enter", withShift: true });
+    assert.equal(rEnter.term.commit, true, `${payload} Enter must commit`);
+    assert.equal(rEnter.term.text, expectedSku, `${payload} Enter committed text must equal ${expectedSku}`);
+    assert.equal(normalizeScanCode(rEnter.term.text), expectedSku, `${payload} normalizeScanCode must equal ${expectedSku}`);
+
+    // 2) Direct wedge buffer + Tab
+    const rTab = feedWedge(payload, { stepMs: 15, terminator: "Tab", withShift: true });
+    assert.equal(rTab.term.commit, true, `${payload} Tab must commit`);
+    assert.equal(rTab.term.text, expectedSku, `${payload} Tab committed text must equal ${expectedSku}`);
+
+    // 3) Document capture wedge in BOTH Stock Count and Packing
+    for (const target of ["count", "pack"]) {
+      const doc = feedDocWedge(payload, { target, stepMs: 15, terminator: "Enter", withShift: true });
+      assert.equal(doc.end.action, "commit", `${target} ${payload} must commit`);
+      assert.equal(doc.end.text, expectedSku, `${target} ${payload} committed text must equal ${expectedSku}`);
+    }
+  }
+
+  // Interruption safety: a '+' burst without Enter followed by a gap > SC_WEDGE_BURST_GAP_MS
+  // must NOT leave stale plusLen that truncates the next EAN-13 scan
+  let s = scWedgeBurstInitial();
+  let t = 30000;
+  for (const ch of "LG790201+ 5/May") {
+    s = scWedgeBurstHandleKey(s, ch, t).state;
+    t += 12;
+  }
+  t += SC_WEDGE_BURST_GAP_MS + 50;
+  for (const ch of "8055596189310") {
+    s = scWedgeBurstHandleKey(s, ch, t).state;
+    t += 12;
+  }
+  const nextCommit = scWedgeTerminatorCommit(s, "Enter", t + 12);
+  assert.equal(nextCommit.commit, true);
+  assert.equal(nextCommit.text, "8055596189310", "next scan after gap must not be truncated by previous '+'");
+});
+
+test("Bug #4: Slow USB scanner (35ms/char) commits Prestige QR cleanly while keeping 80ms human-typing guard", () => {
+  assert.equal(SC_WEDGE_BURST_GAP_MS, 80, "SC_WEDGE_BURST_GAP_MS must stay 80ms to separate human typing");
+  assert.ok(SC_WEDGE_BURST_MAX_MS >= 850, `SC_WEDGE_BURST_MAX_MS (${SC_WEDGE_BURST_MAX_MS}) must fit 21-24 char QR @ 35ms/char`);
+
+  const slowCases = [
+    ["LG790200+ 01/May/2026", "LG790200"],
+    ["LG790201+ 5/May/2026", "LG790201"],
+    ["1110042+ 5/Nov/2025", "1110042"],
+    ["LG790200+ LOT99", "LG790200"],
+    ["3111601-TRG+ 01/May/2026", "3111601-TRG"],
+  ];
+
+  for (const [payload, expectedSku] of slowCases) {
+    for (const target of ["count", "pack"]) {
+      const doc = feedDocWedge(payload, { target, stepMs: 35, terminator: "Enter", withShift: true });
+      assert.equal(doc.end.action, "commit", `35ms/char ${target} ${payload} must commit (elapsed ${doc.endMs - 20000}ms)`);
+      assert.equal(doc.end.text, expectedSku, `35ms/char ${target} ${payload} must extract ${expectedSku}`);
+    }
+  }
+
+  // Exceeding SC_WEDGE_BURST_MAX_MS must still reject commit
+  const s = feedWedge("LG790200", { startMs: 1000, stepMs: 15 }).state;
+  assert.equal(scWedgeBurstCommitText(s, 1000 + SC_WEDGE_BURST_MAX_MS + 1), "", "burst past MAX_MS must not commit");
+});
+
+test("Bug #4: Unchanged normal EAN-13, SKU, hyphenated SKU, leading-zero SKU, human typing (>80ms), and Thai noise", () => {
+  // Normal scans unchanged
+  const normals = ["8055596189310", "LG790200", "3111601-TRG", "000002"];
+  for (const code of normals) {
+    for (const target of ["count", "pack"]) {
+      const doc = feedDocWedge(code, { target, stepMs: 15, terminator: "Enter" });
+      assert.equal(doc.end.action, "commit", `${target} ${code} must commit`);
+      assert.equal(doc.end.text, code, `${target} ${code} must stay verbatim`);
+    }
+  }
+
+  // Human typing (>80ms gap between keys) must NOT commit as wedge burst
+  for (const target of ["count", "pack"]) {
+    const human = feedDocWedge("LG790200", { target, stepMs: 95, terminator: "Enter" });
+    assert.equal(human.end.action, "noop", `human typing (95ms/key) in ${target} must NOT commit as wedge burst`);
+  }
+
+  // Thai keyboard layout noise mid-burst must STILL be rejected (never commit corrupted SKU/year)
+  let sThai = scWedgeBurstInitial();
+  let t = 50000;
+  for (const ch of [..."RA152230+ 10/", "\u0e01", "\u0e02", "\u0e14", ..."/2026"]) {
+    sThai = scWedgeBurstHandleKey(sThai, ch, t).state;
+    t += 8;
+  }
+  assert.equal(scWedgeTerminatorCommit(sThai, "Enter", t + 8).commit, false, "Thai-layout noise must stay rejected");
+});
+
+test("Bug #4: Packing #q-focused USB burst (Enter & Tab) strips Prestige QR '+' tail without breaking manual *qty or slow human search", () => {
+  // Extract exact #q keydown listener from product-info/index.html
+  const anchor = '$("q").addEventListener("keydown",function(e){';
+  const start = PI_HTML.indexOf(anchor);
+  assert.ok(start >= 0, 'expected $("q").addEventListener("keydown", ...) in product-info/index.html');
+  const bodyStart = PI_HTML.indexOf("{", start);
+  let depth = 0, end = -1;
+  for (let i = bodyStart; i < PI_HTML.length; i++) {
+    if (PI_HTML[i] === "{") depth++;
+    else if (PI_HTML[i] === "}") {
+      depth--;
+      if (depth === 0) { end = PI_HTML.indexOf(");", i); break; }
+    }
+  }
+  assert.ok(end > start, "expected closing }); for product-info #q keydown listener");
+  const listenerSrc = PI_HTML.slice(start, end + 2);
+
+  function makePackQHarness() {
+    let keydownHandler = null;
+    let fakeNow = 100000;
+    const pkScanCalls = [];
+    const searchManualCalls = [];
+    const qEl = {
+      value: "",
+      addEventListener(ev, fn) {
+        if (ev === "keydown") keydownHandler = fn;
+      },
+    };
+    const sugEl = { classList: { contains: () => true }, querySelector: () => null };
+    const sb = {
+      SUGS: [],
+      sugIndex: -1,
+      sugTimer: null,
+      sugUserNav: false,
+      sugIsRecent: false,
+      pkEnterLockUntil: 0,
+      pkEnterLockQueue: [],
+      scEnterLockUntil: 0,
+      scEnterLockQueue: [],
+      scWedgeBuf: scWedgeBurstInitial(),
+      window: { ScScanWedge },
+      Date: { now: () => fakeNow },
+      $: (id) => (id === "q" ? qEl : id === "sug" ? sugEl : null),
+      hideSug: () => {},
+      runSuggest: () => {},
+      renderSug: () => {},
+      renderRecentSug: () => {},
+      infoSearchActive: () => false,
+      scCountWedgeScanReady: () => false,
+      pkPackWedgeScanReady: () => true,
+      pkPackBoxActive: () => true,
+      pkAnyModalOpen: () => false,
+      keepScanFocusPreferred: () => true,
+      refocusPackScanInput: () => {},
+      scRejectCountScanWhileSheet: () => false,
+      scWedgeBufEnsure: () => sb.scWedgeBuf,
+      scWedgeBufReset: () => { ScScanWedge.scWedgeBurstReset(sb.scWedgeBuf); },
+      pkScan: (code, typed) => { pkScanCalls.push({ code, typed }); },
+      scScan: () => {},
+      searchManual: () => {
+        const val = qEl.value.trim();
+        searchManualCalls.push(val);
+        qEl.value = "";
+        pkScanCalls.push({ code: val, typed: true });
+      },
+      pkDrainEnterLockQueue: () => {},
+      scDrainEnterLockQueue: () => {},
+      clearTimeout: () => {},
+      setTimeout: () => {},
+    };
+    vm.createContext(sb);
+    vm.runInContext(listenerSrc, sb);
+    assert.equal(typeof keydownHandler, "function");
+
+    function typeIntoQ(text, stepMs, terminator = "Enter") {
+      qEl.value = "";
+      fakeNow += 500; // exceed pkEnterLockUntil and SC_WEDGE_BURST_GAP_MS
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        fakeNow += stepMs;
+        let prevented = false;
+        keydownHandler({
+          key: ch,
+          keyCode: ch.charCodeAt(0),
+          isComposing: false,
+          ctrlKey: false,
+          metaKey: false,
+          altKey: false,
+          preventDefault: () => { prevented = true; },
+          stopPropagation: () => {},
+        });
+        if (!prevented) qEl.value += ch;
+      }
+      fakeNow += stepMs;
+      keydownHandler({
+        key: terminator,
+        keyCode: terminator === "Enter" ? 13 : 9,
+        isComposing: false,
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        preventDefault: () => {},
+        stopPropagation: () => {},
+      });
+    }
+
+    return { typeIntoQ, pkScanCalls, searchManualCalls, qEl };
+  }
+
+  // 1) Fast (15ms) & slow (35ms) USB Prestige QR + Enter into focused #q -> clean SKU (no '+ ...' tail!)
+  for (const stepMs of [15, 35]) {
+    for (const [payload, expected] of [
+      ["LG790200+ 01/May/2026", "LG790200"],
+      ["LG790201+ 5/May/2026", "LG790201"],
+      ["1110042+ 5/Nov/2025", "1110042"],
+      ["LG790200+ LOT99", "LG790200"],
+      ["LG790200+ BOX5", "LG790200"],
+      ["NEW9999+ 5/May/2026", "NEW9999"],
+    ]) {
+      const h = makePackQHarness();
+      h.typeIntoQ(payload, stepMs, "Enter");
+      assert.equal(h.pkScanCalls.length, 1, `Packing #q Enter ${stepMs}ms ${payload} must invoke pkScan once`);
+      assert.equal(h.pkScanCalls[0].code, expected, `Packing #q Enter ${stepMs}ms ${payload} must strip '+' tail to ${expected}`);
+    }
+  }
+
+  // 2) USB Prestige QR + Tab into focused #q -> clean SKU
+  {
+    const h = makePackQHarness();
+    h.typeIntoQ("LG790200+ LOT99", 15, "Tab");
+    assert.equal(h.pkScanCalls.length, 1);
+    assert.equal(h.pkScanCalls[0].code, "LG790200", "Packing #q Tab must strip '+' tail to LG790200");
+  }
+
+  // 3) Normal SKU, manual *qty, and slow human search with '+' remain completely untouched
+  {
+    const h = makePackQHarness();
+    h.typeIntoQ("8055596189310", 15, "Enter");
+    h.typeIntoQ("LG790200*5", 110, "Enter");
+    h.typeIntoQ("SPF50+ PA+++", 110, "Enter");
+    assert.deepEqual(
+      h.pkScanCalls.map((c) => c.code),
+      ["8055596189310", "LG790200*5", "SPF50+ PA+++"],
+      "normal barcode, manual *qty, and slow human search must remain untouched"
+    );
+  }
+});
+
 
