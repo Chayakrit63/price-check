@@ -456,3 +456,294 @@ test("Bug #8: visibilitychange in both HTML files recovers dead track on visible
   const loopTickSrc = extractFunction(CAM_SCAN_SRC, "loopTick");
   assert.doesNotMatch(loopTickSrc, /restartOnce|recoverOnVisible|\bstart\(/, "loopTick must NOT contain any restart loop");
 });
+
+/* =================== MANAGER REVIEW FIX TESTS =================== */
+
+test("Review #1: every SC.stage=null path (mode switch & batch-check toggle) resumes paused camera via scAfter()", () => {
+  const scAfterSrc = extractFunction(PI_HTML, "scAfter");
+  const clearStageSrc = extractFunction(PI_HTML, "scClearStageOnModeChange");
+
+  // 1) Exhaustive audit: every `SC.stage=null` assignment in product-info/index.html must schedule scAfter()
+  const stageNullRe = /SC\.stage\s*=\s*null;/g;
+  const matches = [];
+  let m;
+  while ((m = stageNullRe.exec(PI_HTML))) {
+    matches.push({ idx: m.index, snippet: PI_HTML.slice(m.index, m.index + 420) });
+  }
+  assert.equal(matches.length, 4, "expected exactly 4 SC.stage=null sites in product-info/index.html");
+  for (const site of matches) {
+    assert.match(site.snippet, /scAfter\(\)/, `SC.stage=null block must call scAfter(): ${site.snippet.slice(0, 120)}`);
+  }
+
+  // 2) Execute extracted scClearStageOnModeChange() -> switching Scan/Key/Check after batch pick resumes camera
+  const timers = [];
+  let resumeCalls = 0;
+  const sandbox = {
+    MODE: "count",
+    SC: { view: "work", work: "count", stage: { sku: "LE883300", qty: 1 } },
+    camUserOn: true,
+    camOk: true,
+    camPaused: true,
+    scanning: false,
+    starting: false,
+    pkSheetOpen: false,
+    window: { ScBatch: ScBatchMod.default },
+    $: () => ({}),
+    show: () => {},
+    scUnlockScan: () => {},
+    syncCamState: () => {},
+    resumeCam: () => {
+      resumeCalls++;
+      sandbox.scanning = true;
+      sandbox.camPaused = false;
+    },
+    setTimeout: (fn, ms) => {
+      const e = { fn, ms, cleared: false };
+      timers.push(e);
+      return e;
+    },
+    clearTimeout: (id) => {
+      if (id && typeof id === "object") id.cleared = true;
+    },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(`${scAfterSrc}\n${clearStageSrc}`, sandbox);
+  sandbox.scClearStageOnModeChange();
+  assert.equal(sandbox.SC.stage, null);
+  for (const t of timers) if (!t.cleared) t.fn();
+  assert.equal(resumeCalls, 1, "scClearStageOnModeChange must resume paused camera in count/work mode");
+
+  // 3) Execute extracted scRenderBatchCheckUi() -> toggling batch-check ON while SC.stage open hides stage without crashing and resumes camera
+  const batchUiSrc = extractFunction(PI_HTML, "scRenderBatchCheckUi");
+  const timers2 = [];
+  let resumeCalls2 = 0;
+  let stageHidden = false;
+  let changeHandler = null;
+  const wrapEl = { classList: { toggle: () => {} } };
+  const inpEl = {
+    checked: false,
+    _scBound: false,
+    addEventListener: (ev, fn) => {
+      if (ev === "change") changeHandler = fn;
+    },
+    blur: () => {},
+  };
+  const stgEl = { id: "sc-stage" };
+  const sb2 = {
+    MODE: "count",
+    SC: {
+      view: "work",
+      work: "count",
+      stage: { sku: "LE883300", qty: 1 },
+      sess: { soh: [{ sku: "LE883300", batch: "LOT1" }], lines: [] },
+      lastScan: { key: "LE883300" },
+    },
+    camUserOn: true,
+    camOk: true,
+    camPaused: true,
+    scanning: false,
+    starting: false,
+    pkSheetOpen: false,
+    window: { ScBatch: ScBatchMod.default },
+    $: (id) => (id === "sc-batch-check-wrap" ? wrapEl : id === "sc-batch-check" ? inpEl : id === "sc-stage" ? stgEl : null),
+    show: (el, on) => {
+      if (el === stgEl && on === false) stageHidden = true;
+    },
+    scSessionHasBatchData: () => true,
+    scBatchCheckEnabled: () => false,
+    scSaveBatchCheckEnabled: () => {},
+    scBatchPickerSheetIsActive: () => false,
+    scBatchPickerCancel: () => {},
+    scUnlockScan: () => {},
+    scRebuildCountedMap: () => {},
+    scRenderCount: () => {},
+    scRenderRec: () => {},
+    scRenderOver: () => {},
+    scRenderFilt: () => {},
+    refocusScScanInput: () => {},
+    toast: () => {},
+    syncCamState: () => {},
+    resumeCam: () => {
+      resumeCalls2++;
+      sb2.scanning = true;
+      sb2.camPaused = false;
+    },
+    setTimeout: (fn, ms) => {
+      const e = { fn, ms, cleared: false };
+      timers2.push(e);
+      return e;
+    },
+    clearTimeout: (id) => {
+      if (id && typeof id === "object") id.cleared = true;
+    },
+  };
+  vm.createContext(sb2);
+  vm.runInContext(`${scAfterSrc}\n${batchUiSrc}`, sb2);
+  sb2.scRenderBatchCheckUi();
+  assert.equal(typeof changeHandler, "function", "batch-check change handler must be bound");
+  inpEl.checked = true;
+  changeHandler();
+  assert.equal(sb2.SC.stage, null, "batch-check toggle must clear SC.stage");
+  assert.equal(stageHidden, true, "batch-check toggle must call global show(stg, false) without shadowing crash");
+  for (const t of timers2) if (!t.cleared) t.fn();
+  assert.equal(resumeCalls2, 1, "batch-check toggle closing SC.stage must resume paused camera");
+});
+
+test("Review #2: start() interjected during pending stop() in restartOnce() never leaves restarting stuck true", async () => {
+  let trackState = "live";
+  installCamDom(() => ({
+    readyState: 4,
+    srcObject: {
+      getVideoTracks: () => [{ readyState: trackState }],
+    },
+  }));
+
+  let resolvePendingStop = null;
+  let holdNextStop = false;
+  const instances = [];
+  function Html5Qrcode() {
+    const inst = {
+      running: false,
+      startCalls: 0,
+      stopCalls: 0,
+      cleared: false,
+      start() {
+        inst.startCalls++;
+        inst.running = true;
+        return Promise.resolve();
+      },
+      stop() {
+        inst.stopCalls++;
+        inst.running = false;
+        if (holdNextStop) {
+          holdNextStop = false;
+          return new Promise((r) => {
+            resolvePendingStop = r;
+          });
+        }
+        return Promise.resolve();
+      },
+      clear() {
+        inst.cleared = true;
+      },
+      getRunningTrackCapabilities() { return {}; },
+      getRunningTrackSettings() { return {}; },
+    };
+    instances.push(inst);
+    return inst;
+  }
+  Html5Qrcode.getCameras = () => Promise.resolve([]);
+  Html5Qrcode.SupportedFormats = {};
+  globalThis.Html5Qrcode = Html5Qrcode;
+  globalThis.window.Html5Qrcode = Html5Qrcode;
+
+  const cam = createCamController({
+    readerId: "reader",
+    fileReaderId: "file-reader",
+    getMode: () => "count",
+    isEnabled: () => true,
+    onHit: () => {},
+    onLive: () => {},
+    onError: () => {},
+  });
+
+  try {
+    cam.start();
+    for (let i = 0; i < 15; i++) await tick();
+    assert.equal(cam.getState().scanning, true);
+    assert.equal(instances.length, 1);
+
+    // Scenario A: pending stop() during recoverOnVisible + start() interjected before stop() resolves
+    holdNextStop = true;
+    trackState = "ended";
+    assert.equal(cam.recoverOnVisible(), true);
+    await tick();
+    assert.ok(resolvePendingStop, "stop() should be pending");
+    assert.equal(cam.getState().starting, true, "restarting reports starting=true while stop pending");
+
+    // Interject start() while stop() is still pending
+    trackState = "live";
+    cam.start();
+    for (let i = 0; i < 10; i++) await tick();
+
+    // Now resolve the pending stop()
+    resolvePendingStop();
+    resolvePendingStop = null;
+    for (let i = 0; i < 20; i++) await tick();
+
+    assert.equal(cam.getState().starting, false, "starting/restarting must NOT stay stuck true");
+    assert.equal(cam.getState().scanning, true, "camera must end up scanning");
+    const activeA = instances.filter((i) => i.running);
+    assert.equal(activeA.length, 1, "must have exactly 1 active scanner instance");
+    assert.equal(instances.length, 2, "must not double-create scanner instances");
+
+    // Verify recoverOnVisible still works afterwards (proving restarting is truly false)
+    // Scenario B: pending stop() -> explicit stop() + start() (toggle off/on) -> old stop resolves
+    holdNextStop = true;
+    trackState = "ended";
+    assert.equal(cam.recoverOnVisible(), true, "subsequent recoverOnVisible must still work");
+    await tick();
+    assert.ok(resolvePendingStop, "second stop() should be pending");
+    const resolveOldStop = resolvePendingStop;
+    resolvePendingStop = null;
+
+    cam.stop();
+    trackState = "live";
+    cam.start();
+    for (let i = 0; i < 15; i++) await tick();
+    resolveOldStop();
+    for (let i = 0; i < 20; i++) await tick();
+
+    assert.equal(cam.getState().starting, false, "starting/restarting must be false after stop()+start()+oldStop");
+    assert.equal(cam.getState().scanning, true, "camera must stay scanning after old stop resolves");
+    const activeB = instances.filter((i) => i.running);
+    assert.equal(activeB.length, 1, "must still have exactly 1 active scanner instance");
+  } finally {
+    await cam.stop();
+  }
+});
+
+test("Review #3: resume() while already scanning with live track is a no-op (no cold restart); pause->resume still fast-resumes", async () => {
+  let trackState = "live";
+  installCamDom(() => ({
+    readyState: 4,
+    srcObject: {
+      getVideoTracks: () => [{ readyState: trackState }],
+    },
+  }));
+  const mock = installMockScanner();
+  const cam = createCamController({
+    readerId: "reader",
+    fileReaderId: "file-reader",
+    getMode: () => "count",
+    isEnabled: () => true,
+    onHit: () => {},
+    onLive: () => {},
+    onError: () => {},
+  });
+
+  try {
+    cam.start();
+    for (let i = 0; i < 15; i++) await tick();
+    assert.equal(cam.getState().scanning, true);
+    assert.equal(mock.instances.length, 1);
+
+    // Call resume() while ALREADY scanning with a live track -> must NOT stop or create new instance
+    cam.resume();
+    for (let i = 0; i < 15; i++) await tick();
+    assert.equal(mock.instances[0].stopCalls, 0, "resume() while scanning + live track must NOT call stop()");
+    assert.equal(mock.instances.length, 1, "resume() while scanning + live track must NOT create new scanner instance");
+    assert.equal(cam.getState().scanning, true);
+
+    // Normal pause -> resume still uses scanner.resume() once without cold restart
+    cam.pause();
+    cam.resume();
+    for (let i = 0; i < 10; i++) await tick();
+    assert.equal(mock.instances[0].resumeCalls, 1, "pause -> resume must use scanner.resume() once");
+    assert.equal(mock.instances[0].stopCalls, 0);
+    assert.equal(mock.instances.length, 1);
+    assert.equal(cam.getState().scanning, true);
+  } finally {
+    await cam.stop();
+  }
+});

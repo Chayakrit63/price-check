@@ -303,6 +303,7 @@ export function createCamController(opts) {
   var scanning = false;
   var starting = false;
   var restarting = false;
+  var restartEpoch = 0;
   var camOk = false;
   var camPaused = false;
   var torchOn = false;
@@ -798,6 +799,7 @@ export function createCamController(opts) {
     scanning = false;
     starting = false;
     restarting = false;
+    restartEpoch++;
     var s = scanner;
     scanner = null;
     var clearP = clearScannerInstance(s);
@@ -836,12 +838,13 @@ export function createCamController(opts) {
     if (!enabled() || starting || restarting) return false;
     var clearP = stop();
     restarting = true;
+    var myRestart = ++restartEpoch;
     var stopEpoch = startEpoch;
     Promise.resolve(clearP)
       .catch(function () {})
       .then(function () {
+        if (restartEpoch === myRestart) restarting = false;
         if (startEpoch !== stopEpoch) return;
-        restarting = false;
         if (!enabled() || starting || scanning) return;
         start();
       });
@@ -865,6 +868,7 @@ export function createCamController(opts) {
       if (typeof opts.onDisabled === "function") opts.onDisabled();
       return;
     }
+    if (scanning && !camPaused && hasLiveVideoTrack()) return;
     if (camPaused && scanner && scanner.resume && hasLiveVideoTrack()) {
       try {
         scanner.resume();
@@ -888,7 +892,7 @@ export function createCamController(opts) {
       if (typeof opts.onDisabled === "function") opts.onDisabled();
       return;
     }
-    if (starting || scanning) return;
+    if (starting || scanning || restarting) return;
     var myId = ++startEpoch;
     starting = true;
     camPaused = false;

@@ -12351,6 +12351,7 @@ function scClearStageOnModeChange(){
   SC.stage=null;
   var el=$("sc-stage"); if(el) show(el,false);
   scUnlockScan();
+  if(camPaused) scAfter();
 }
 function scRebuildCountedMap(){
   var lines=(SC.sess&&SC.sess.lines)||[];
@@ -14018,9 +14019,9 @@ function scSohRowsForCounting(){
 function scRenderBatchCheckUi(){
   var wrap=$("sc-batch-check-wrap"), inp=$("sc-batch-check");
   if(!wrap||!inp) return;
-  var show=!!(SC.sess&&SC.work==="count"&&scSessionHasBatchData());
-  wrap.classList.toggle("hidden", !show);
-  if(show){
+  var visible=!!(SC.sess&&SC.work==="count"&&scSessionHasBatchData());
+  wrap.classList.toggle("hidden", !visible);
+  if(visible){
     inp.checked=scBatchCheckEnabled();
     if(!inp._scBound){
       inp._scBound=true;
@@ -14035,6 +14036,7 @@ function scRenderBatchCheckUi(){
           SC.stage=null;
           var stg=$("sc-stage"); if(stg) show(stg,false);
           scUnlockScan();
+          if(camPaused) scAfter();
           stageCanceled=true;
           toast("ยกเลิกคีย์จำนวน · เปิดเช็ค batch","warn");
         }
