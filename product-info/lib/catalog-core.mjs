@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20261231a";
+export var VERSION = "20261231b";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -795,17 +795,45 @@ function norm(s) {
 }
 
 function skuNumericLoose(sku, qn) {
-  sku = String(sku || "").toUpperCase();
-  qn = String(qn || "").toUpperCase();
-  if (!qn) return false;
-  var mSku = /(\d+)/.exec(sku);
-  var mQ = /(\d+)/.exec(qn);
-  if (!mSku || !mQ) return false;
-  var a = mSku[1].replace(/^0+/, "") || "0";
-  var b = mQ[1].replace(/^0+/, "") || "0";
-  if (a === b) return true;
-  if (a.indexOf(b) >= 0 || b.indexOf(a) >= 0) return true;
-  return false;
+  sku = String(sku || "").trim().toUpperCase();
+  qn = String(qn || "").trim().toUpperCase();
+  var sl = sku.length, ql = qn.length;
+  if (!sl || !ql) return false;
+  var qi = 0;
+  while (qi < ql && (qn.charCodeAt(qi) < 48 || qn.charCodeAt(qi) > 57)) qi++;
+  if (qi === ql) return false;
+  var si = 0;
+  while (si < sl && (sku.charCodeAt(si) < 48 || sku.charCodeAt(si) > 57)) si++;
+  if (si === sl) return false;
+  // Require matching letter prefix (allow T- tester prefix on SKU when query has a letter prefix, e.g. ext29 -> T-EXT0029)
+  if (si === qi) {
+    for (var p = 0; p < qi; p++) if (sku.charCodeAt(p) !== qn.charCodeAt(p)) return false;
+  } else if (qi > 0 && si === qi + 2 && sku.charCodeAt(0) === 84 && sku.charCodeAt(1) === 45) {
+    for (var p2 = 0; p2 < qi; p2++) if (sku.charCodeAt(p2 + 2) !== qn.charCodeAt(p2)) return false;
+  } else {
+    return false;
+  }
+  var qdEnd = qi;
+  while (qdEnd < ql && qn.charCodeAt(qdEnd) >= 48 && qn.charCodeAt(qdEnd) <= 57) qdEnd++;
+  var sdEnd = si;
+  while (sdEnd < sl && sku.charCodeAt(sdEnd) >= 48 && sku.charCodeAt(sdEnd) <= 57) sdEnd++;
+  var qz = qi;
+  while (qz < qdEnd - 1 && qn.charCodeAt(qz) === 48) qz++;
+  var sz = si;
+  while (sz < sdEnd - 1 && sku.charCodeAt(sz) === 48) sz++;
+  var qNumLen = qdEnd - qz, sNumLen = sdEnd - sz;
+  if (qNumLen !== sNumLen) return false;
+  for (var k = 0; k < qNumLen; k++) {
+    if (sku.charCodeAt(sz + k) !== qn.charCodeAt(qz + k)) return false;
+  }
+  var qTailLen = ql - qdEnd;
+  if (qTailLen > 0) {
+    if (sl - sdEnd !== qTailLen) return false;
+    for (var t = 0; t < qTailLen; t++) {
+      if (sku.charCodeAt(sdEnd + t) !== qn.charCodeAt(qdEnd + t)) return false;
+    }
+  }
+  return true;
 }
 
 function rowHay(row) {

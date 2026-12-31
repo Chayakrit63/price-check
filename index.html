@@ -198,11 +198,11 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 </div>
 
 <script src="product-info/vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<script type="module" src="product-info/lib/catalog-core.mjs?v=20261231a"></script>
-<script type="module" src="product-info/lib/cam-scan.mjs?v=20261231a"></script>
-<script type="module" src="product-info/lib/catalog-backend.mjs?v=20261231a"></script>
+<script type="module" src="product-info/lib/catalog-core.mjs?v=20261231b"></script>
+<script type="module" src="product-info/lib/cam-scan.mjs?v=20261231b"></script>
+<script type="module" src="product-info/lib/catalog-backend.mjs?v=20261231b"></script>
 <script>
-var APP_VER="20261231a";
+var APP_VER="20261231b";
 var SAMPLE = {updated:"16/11/2026",count:603,rows:[
   ["L3720002","CACHAREL ANAIS ANAIS EDT 50ML","ANAIS ANAIS EDT","CACHAREL","50 ML",2500,800,0.68,"3360374507206","3360374507206"],
   ["S0960303","RALPH LAUREN RALPH EDT 100ML FEMALE","RALPH EDT","RALPH LAUREN","100 ML",3550,1200,0.6619718309859155,"NOT FOUND",""]
@@ -1210,6 +1210,7 @@ function suggest(q){
   return hits.slice(0,8);
 }
 var SUGS=[];
+var sugQuery="";
 var sugTimer=null;
 var sugIndex=-1;
 function setTyping(on){
@@ -1223,6 +1224,7 @@ function hideSug(){
   show(box,false);
   box.innerHTML="";
   SUGS=[];
+  sugQuery="";
   sugIndex=-1;
   var qel=$("q");
   if(qel) qel.setAttribute("aria-expanded","false");
@@ -1292,9 +1294,11 @@ function pickSug(row){
   stopCam();
 }
 function runSuggest(){
+  sugTimer=null;
   var q=$("q").value.trim();
   if(q.length<2){hideSug();return;}
   SUGS=suggest(q);
+  sugQuery=q;
   sugIndex=SUGS.length?0:-1;
   renderSug(q);
 }
@@ -1305,10 +1309,23 @@ function onQueryInput(){
 function searchManual(){
   var q=$("q").value.trim();
   if(!q){$("q").focus();return;}
+  if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
+  var isBc=/^\d{8,}$/.test(norm(q));
+  var isSkuShape=!/\s/.test(q)&&/\d/.test(q);
+  var skipSug=isBc||(isSkuShape&&!(typeof IM!=="undefined"&&IM&&IM.loaded));
+  var topSug=null;
+  if(!skipSug){
+    if(sugQuery===q&&SUGS.length){
+      topSug=(SUGS[sugIndex>=0&&sugIndex<SUGS.length?sugIndex:0]||SUGS[0]).row;
+    }else if(q.length>=2){
+      var fresh=suggest(q);
+      if(fresh&&fresh.length) topSug=fresh[0].row;
+    }
+  }
   hideSug();
   // Prefer typeahead pick only when PriceList already has an exact/prefix hit
   var hit=lookup(q);
-  if(!hit&&SUGS.length) hit=SUGS[0].row;
+  if(!hit&&topSug&&!lookupItemMaster(q)) hit=topSug;
   if(hit){
     showResult(hit,q);
     logScan(q, hit.sku||"");
@@ -1418,7 +1435,7 @@ $("q").addEventListener("keydown",function(e){
     if(on) on.scrollIntoView({block:"nearest"});
     return;
   }
-  if(e.key==="Enter"){e.preventDefault();searchManual();}
+  if(e.key==="Enter"){if(e.isComposing||e.keyCode===229) return;e.preventDefault();searchManual();}
 });
 document.addEventListener("mousedown",function(e){
   var wrap=$("inwrap");
