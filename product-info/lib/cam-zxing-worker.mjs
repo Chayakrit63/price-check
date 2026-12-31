@@ -6,7 +6,7 @@
  * CDN fallback only if local import fails.
  *
  * Message in:  { id, warm?: true } | { id, width, height, buffer: ArrayBuffer (RGBA), formats?, rotate90? }
- * Message out: { id, text, ok, error?, warm? }
+ * Message out: { id, text, format?, ok, error?, warm? }
  */
 var ZXING_LOCAL =
   new URL("../vendor/zxing-wasm/es/reader/index.js", import.meta.url).href;
@@ -130,11 +130,10 @@ self.onmessage = function (ev) {
       });
     })
     .then(function (results) {
-      var text =
-        results && results.length && results[0] && results[0].text
-          ? String(results[0].text)
-          : "";
-      self.postMessage({ id: id, text: text, ok: true });
+      var first = results && results.length && results[0] ? results[0] : null;
+      var text = first && first.text ? String(first.text) : "";
+      var format = first && first.format ? String(first.format) : "";
+      self.postMessage({ id: id, text: text, format: format, ok: true });
     })
     .catch(function (err) {
       self.postMessage({

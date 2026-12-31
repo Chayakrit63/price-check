@@ -2559,23 +2559,23 @@ html[data-theme="dark"] .app-ver-dismiss:hover{background:rgba(253,230,138,.14)}
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261231c"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261231c"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261231c"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261231c"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261231c"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261231c"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261231c"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261231c"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261231c"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261231c"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261231c"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261231c"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261231c"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261231c"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261231c"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261231d"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261231d"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261231d"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261231d"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261231d"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261231d"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261231d"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261231d"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261231d"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261231d"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261231d"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261231d"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261231d"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261231d"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261231d"></script>
 <script>
-var APP_VER="20261231c";
+var APP_VER="20261231d";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -14567,6 +14567,21 @@ function scEans(r){
   (r.eans||[]).forEach(add);
   return out;
 }
+function scBarcodeKeys(s){
+  var c=scScanCode(s);
+  if(!c) return [];
+  if(window.CatalogCore&&typeof CatalogCore.barcodeIndexKeys==="function"){
+    return CatalogCore.barcodeIndexKeys(c).map(function(x){return String(x).toUpperCase();});
+  }
+  var k=c.replace(/\s+/g,"").toUpperCase();
+  if(!k||k==="NOTFOUND"||k==="NOT_FOUND") return [];
+  var out=[k];
+  if(/^\d+$/.test(k)){
+    var st=k.replace(/^0+/,"")||"0";
+    if(st.length>=8&&st!==k) out.push(st);
+  }
+  return out;
+}
 function scResolve(raw){
   raw=String(raw||"").trim();
   var code=scScanCode(raw), key=scKey(code);
@@ -14580,9 +14595,26 @@ function scResolve(raw){
     else if(!bySku[k].barcode&&ean) bySku[k].barcode=ean;
   }
   if(key){
-    soh.forEach(function(r){ if(scEans(r).some(function(e){return scKey(e)===key;})) add(r,"soh-ean"); });
+    var codeKeyList=scBarcodeKeys(code);
+    var codeKeys=Object.create(null);
+    codeKeyList.forEach(function(k){ codeKeys[k]=1; });
+    function eanMatch(e){
+      var ks=scBarcodeKeys(e);
+      for(var i=0;i<ks.length;i++) if(codeKeys[ks[i]]) return true;
+      return false;
+    }
+    soh.forEach(function(r){ if(scEans(r).some(eanMatch)) add(r,"soh-ean"); });
     if(!Object.keys(bySku).length){
-      (lookup(code)||[]).forEach(function(r){ if(scEans(r).some(function(e){return scKey(e)===key;})) add(r,"ean"); });
+      var eanCands=[];
+      (lookup(code)||[]).forEach(function(r){ eanCands.push(r); });
+      codeKeyList.forEach(function(ck){
+        if(ck!==key) (lookup(ck)||[]).forEach(function(r){ eanCands.push(r); });
+        if(typeof INDEX==="object"&&INDEX&&/^\d{8,14}$/.test(ck)){
+          var nk="N:"+ck.replace(/^0+/,"");
+          if(INDEX[nk]) INDEX[nk].forEach(function(r){ eanCands.push(r); });
+        }
+      });
+      eanCands.forEach(function(r){ if(scEans(r).some(eanMatch)) add(r,"ean"); });
     }
     if(!Object.keys(bySku).length){
       var want={}; want[key]=1;

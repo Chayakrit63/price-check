@@ -60,36 +60,72 @@ export function expandUpce(upce) {
 }
 
 /**
+ * Normalize detector format names (native BarcodeDetector / zxing-wasm / Html5Qrcode)
+ * to canonical lowercase snake_case keys (e.g. "Code128" → "code_128", "EAN-8" → "ean_8", "QRCode" → "qr_code").
+ */
+export function normalizeBarcodeFormat(format) {
+  var raw = String(format || "").trim();
+  if (!raw) return "";
+  var compact = raw.toLowerCase().replace(/[\s_-]+/g, "");
+  switch (compact) {
+    case "code128":
+      return "code_128";
+    case "ean8":
+      return "ean_8";
+    case "ean13":
+      return "ean_13";
+    case "upca":
+      return "upc_a";
+    case "upce":
+      return "upc_e";
+    case "qr":
+    case "qrcode":
+    case "qrcodemodel1":
+    case "qrcodemodel2":
+    case "microqrcode":
+    case "rmqrcode":
+      return "qr_code";
+    case "datamatrix":
+      return "data_matrix";
+    default:
+      return raw.toLowerCase().replace(/[\s-]+/g, "_");
+  }
+}
+
+/**
  * Normalize a retail barcode:
  * - strip noise
- * - UPC-E → UPC-A when valid
+ * - UPC-E → UPC-A when valid (unless format is explicitly ean_8 / qr_code / code_128)
  * - UPC-A (12) → EAN-13 with leading 0
  * - validate EAN-8 / EAN-13 / UPC-A checksum when applicable
  * - 8-digit that fails EAN-8 checksum → accepted as numeric SKU (`numeric8`)
  *   (Prestige import stickers: Code128 SKU like 10000153)
+ * - 4–7 digit pure-numeric → accepted ONLY when detector confirms code_128 / qr_code
  * @param {string} raw
- * @param {{format?:string}} [opts] - detector format hint (e.g. "code_128")
+ * @param {{format?:string}} [opts] - detector format hint (e.g. "code_128", "Code128", "ean_8", "qr_code")
  * @returns {{ ok:boolean, text:string, kind:string, reason?:string }}
  */
 export function normalizeBarcode(raw, opts) {
   opts = opts || {};
-  var formatHint = String(opts.format || "")
-    .toLowerCase()
-    .replace(/-/g, "_");
+  var formatHint = normalizeBarcodeFormat(opts.format);
   var text = stripBarcodeRaw(raw);
   if (!text) return { ok: false, text: "", kind: "empty", reason: "empty" };
 
   // Prefer digit-only retail codes
   if (/^\d+$/.test(text)) {
     if (text.length === 8) {
-      // Detector said Code128 → treat as SKU text, not EAN-8
-      if (formatHint === "code_128" || formatHint === "code128") {
+      // Detector said Code128 or QR → treat as SKU text, not EAN-8 / UPC-E
+      if (formatHint === "code_128" || formatHint === "qr_code") {
         return { ok: true, text: text, kind: "code128" };
       }
       // Could be EAN-8 or UPC-E
       if (gtinChecksumOk(text)) {
-        // UPC-E number system is 0/1 — don't rewrite ordinary EAN-8
-        if (text.charAt(0) === "0" || text.charAt(0) === "1") {
+        // Skip UPC-E expansion when detector explicitly confirmed EAN-8;
+        // if format is empty/unknown (or upc_e), preserve UPC-E expansion for number system 0/1.
+        if (
+          formatHint !== "ean_8" &&
+          (text.charAt(0) === "0" || text.charAt(0) === "1")
+        ) {
           var asUpce = expandUpce(text);
           if (asUpce && gtinChecksumOk(asUpce)) {
             var e13fromE = "0" + asUpce;
@@ -124,11 +160,14 @@ export function normalizeBarcode(raw, opts) {
       }
       return { ok: true, text: text, kind: "gtin14" };
     }
-    // Other pure-digit lengths: reject short junk; allow Code128-like numeric SKUs ≥4
+    // Other pure-digit lengths: reject short junk; allow Code128/QR numeric SKUs 4–7 digits
     if (text.length < 4) {
       return { ok: false, text: text, kind: "short", reason: "short" };
     }
     if (text.length < 8) {
+      if (formatHint === "code_128" || formatHint === "qr_code") {
+        return { ok: true, text: text, kind: "code128" };
+      }
       return { ok: false, text: text, kind: "partial", reason: "partial" };
     }
     return { ok: true, text: text, kind: "numeric" };
@@ -337,6 +376,7 @@ export var CAM_BARCODE = {
   stripBarcodeRaw: stripBarcodeRaw,
   gtinChecksumOk: gtinChecksumOk,
   expandUpce: expandUpce,
+  normalizeBarcodeFormat: normalizeBarcodeFormat,
   normalizeBarcode: normalizeBarcode,
   barcodeConsensusPush: barcodeConsensusPush,
   barcodeFormatsForMode: barcodeFormatsForMode,
