@@ -2559,23 +2559,23 @@ html[data-theme="dark"] .app-ver-dismiss:hover{background:rgba(253,230,138,.14)}
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261229a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261229a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261229a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261229a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261229a"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261229a"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261229a"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261229a"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261229a"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261229a"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261229a"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261229a"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261229a"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261229a"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261229a"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261231a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261231a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261231a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261231a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261231a"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261231a"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261231a"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261231a"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261231a"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261231a"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261231a"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261231a"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261231a"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261231a"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261231a"></script>
 <script>
-var APP_VER="20261229a";
+var APP_VER="20261231a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -4797,7 +4797,14 @@ setInterval(function(){if(catLoaded) reloadCatalog();},10*60*1000);
 document.addEventListener("visibilitychange",function(){
   if(document.visibilityState!=="visible") return;
   if(lastLoadedAt&&Date.now()-lastLoadedAt>5*60*1000) reloadCatalog();
-  if(camUserOn&&!$("scan").classList.contains("hidden")&&camOk&&!scanning&&!starting&&!decoding&&!pkSheetOpen&&$("out").classList.contains("hidden")&&!pkLaptopCamHidden()) resumeCam();
+  if(camUserOn&&!$("scan").classList.contains("hidden")&&camOk&&!starting&&!decoding&&!pkSheetOpen&&!(MODE==="count"&&SC.stage)&&$("out").classList.contains("hidden")&&!pkLaptopCamHidden()){
+    if(scanning){
+      var c=ensureCam();
+      if(c&&c.recoverOnVisible){ c.recoverOnVisible(); syncCamState(); }
+    }else{
+      resumeCam();
+    }
+  }
 });
 setTimeout(function(){ if(window.CamScan&&CamScan.warmUp) CamScan.warmUp(); }, 0);
 /* ===================== Packing ===================== */
@@ -10957,6 +10964,22 @@ function pkAfter(){
     resumeCam();
   },650);
 }
+function scAfter(){
+  clearTimeout(scAfter.t);
+  scAfter.t=setTimeout(function(){
+    syncCamState();
+    var ok=window.ScBatch&&window.ScBatch.stockCountShouldResumeCamAfterSheet
+      ? window.ScBatch.stockCountShouldResumeCamAfterSheet({
+          mode:MODE, scView:SC.view, scWork:SC.work,
+          camUserOn:camUserOn, camOk:camOk, camPaused:camPaused,
+          scanning:scanning, starting:starting,
+          pkSheetOpen:pkSheetOpen, hasStage:!!SC.stage
+        })
+      : (MODE==="count"&&SC.view==="work"&&SC.work==="count"&&camUserOn&&camOk&&camPaused&&!scanning&&!starting&&!pkSheetOpen&&!SC.stage);
+    if(!ok) return;
+    resumeCam();
+  },250);
+}
 function openSheet(title,sub,opts){
   scWedgeBufReset();
   pkEnterLockQueue=[];
@@ -10993,6 +11016,7 @@ function closeSheet(resume){
   refocusScScanInput();
   if(resume) pkAfter();
   if(MODE==="pack") pkFlushSupabaseSyncDirty();
+  if(MODE==="count") scAfter();
 }
 function pkPick(rows,text,msg,allowUnknown,qty){
   qty=Math.max(1,Math.round(Number(qty)||1));
@@ -12327,6 +12351,7 @@ function scClearStageOnModeChange(){
   SC.stage=null;
   var el=$("sc-stage"); if(el) show(el,false);
   scUnlockScan();
+  if(camPaused) scAfter();
 }
 function scRebuildCountedMap(){
   var lines=(SC.sess&&SC.sess.lines)||[];
@@ -13994,9 +14019,9 @@ function scSohRowsForCounting(){
 function scRenderBatchCheckUi(){
   var wrap=$("sc-batch-check-wrap"), inp=$("sc-batch-check");
   if(!wrap||!inp) return;
-  var show=!!(SC.sess&&SC.work==="count"&&scSessionHasBatchData());
-  wrap.classList.toggle("hidden", !show);
-  if(show){
+  var visible=!!(SC.sess&&SC.work==="count"&&scSessionHasBatchData());
+  wrap.classList.toggle("hidden", !visible);
+  if(visible){
     inp.checked=scBatchCheckEnabled();
     if(!inp._scBound){
       inp._scBound=true;
@@ -14011,6 +14036,7 @@ function scRenderBatchCheckUi(){
           SC.stage=null;
           var stg=$("sc-stage"); if(stg) show(stg,false);
           scUnlockScan();
+          if(camPaused) scAfter();
           stageCanceled=true;
           toast("ยกเลิกคีย์จำนวน · เปิดเช็ค batch","warn");
         }
@@ -15099,6 +15125,7 @@ function scRenderStage(){
     SC.scrollPinAfterScan=true;
     scQueueLines([rec]);
     scMarkAccepted(rec.scanned);
+    if(camPaused) scAfter();
     if(scIsRecHiddenByFilter(rec)){
       toast((rec.sku||rec.scanned)+" × "+n+" · บันทึกแล้ว (ซ่อนโดยตัวกรอง — แตะ 'แสดงทั้งหมด' เพื่อดู)","warn");
     }else{
@@ -15146,7 +15173,7 @@ function scRenderStage(){
       }
     }
   };
-  $("sc-stage-x").onclick=function(){SC.stage=null;show(el,false);scUnlockScan();refocusScScanInput();};
+  $("sc-stage-x").onclick=function(){SC.stage=null;show(el,false);scUnlockScan();refocusScScanInput();if(camPaused) scAfter();};
 }
 function scLineHtml(r, pinned){
   var bucket=scRowBucket(r);

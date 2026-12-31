@@ -198,11 +198,11 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 </div>
 
 <script src="product-info/vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<script type="module" src="product-info/lib/catalog-core.mjs?v=20261229a"></script>
-<script type="module" src="product-info/lib/cam-scan.mjs?v=20261229a"></script>
-<script type="module" src="product-info/lib/catalog-backend.mjs?v=20261229a"></script>
+<script type="module" src="product-info/lib/catalog-core.mjs?v=20261231a"></script>
+<script type="module" src="product-info/lib/cam-scan.mjs?v=20261231a"></script>
+<script type="module" src="product-info/lib/catalog-backend.mjs?v=20261231a"></script>
 <script>
-var APP_VER="20261229a";
+var APP_VER="20261231a";
 var SAMPLE = {updated:"16/11/2026",count:603,rows:[
   ["L3720002","CACHAREL ANAIS ANAIS EDT 50ML","ANAIS ANAIS EDT","CACHAREL","50 ML",2500,800,0.68,"3360374507206","3360374507206"],
   ["S0960303","RALPH LAUREN RALPH EDT 100ML FEMALE","RALPH EDT","RALPH LAUREN","100 ML",3550,1200,0.6619718309859155,"NOT FOUND",""]
@@ -1449,7 +1449,14 @@ setInterval(function(){if(catLoaded) reloadCatalog();},10*60*1000);
 document.addEventListener("visibilitychange",function(){
   if(document.visibilityState!=="visible") return;
   if(lastLoadedAt&&Date.now()-lastLoadedAt>5*60*1000) reloadCatalog();
-  if(!$("scan").classList.contains("hidden")&&camOk&&!scanning&&!starting&&!decoding) resumeCam();
+  if(!$("scan").classList.contains("hidden")&&camOk&&!starting&&!decoding){
+    if(scanning){
+      var c=ensureCam();
+      if(c&&c.recoverOnVisible){ c.recoverOnVisible(); syncCamState(); }
+    }else{
+      resumeCam();
+    }
+  }
 });
 setTimeout(function(){ if(window.CamScan&&CamScan.warmUp) CamScan.warmUp(); }, 0);
 window.__pc={lookup:lookup,showResult:showResult,showNotFound:showNotFound,startCam:startCam,reloadCatalog:reloadCatalog,decodeImage:decodeImage,openCapture:openCapture,showPhotoUi:showPhotoUi,suggest:suggest,runSuggest:runSuggest,hideSug:hideSug,onCat:onCat,fetchRootSoh:fetchRootSoh};

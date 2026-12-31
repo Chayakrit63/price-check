@@ -302,6 +302,8 @@ export function createCamController(opts) {
   var scanner = null;
   var scanning = false;
   var starting = false;
+  var restarting = false;
+  var restartEpoch = 0;
   var camOk = false;
   var camPaused = false;
   var torchOn = false;
@@ -413,6 +415,17 @@ export function createCamController(opts) {
 
   function camVideo() {
     return document.querySelector("#" + readerId + " video");
+  }
+
+  function hasLiveVideoTrack() {
+    var v = camVideo();
+    var s = v && v.srcObject;
+    var tracks = s && typeof s.getVideoTracks === "function" ? s.getVideoTracks() : null;
+    if (!tracks || !tracks.length) return false;
+    for (var i = 0; i < tracks.length; i++) {
+      if (tracks[i] && tracks[i].readyState === "live") return true;
+    }
+    return false;
   }
 
   function applyDigitalZoomCss(z) {
@@ -785,6 +798,8 @@ export function createCamController(opts) {
     var epoch = startEpoch;
     scanning = false;
     starting = false;
+    restarting = false;
+    restartEpoch++;
     var s = scanner;
     scanner = null;
     var clearP = clearScannerInstance(s);
@@ -819,12 +834,42 @@ export function createCamController(opts) {
     stop();
   }
 
+  function restartOnce() {
+    if (!enabled() || starting || restarting) return false;
+    var clearP = stop();
+    restarting = true;
+    var myRestart = ++restartEpoch;
+    var stopEpoch = startEpoch;
+    Promise.resolve(clearP)
+      .catch(function () {})
+      .then(function () {
+        if (restartEpoch === myRestart) restarting = false;
+        if (startEpoch !== stopEpoch) return;
+        if (!enabled() || starting || scanning) return;
+        start();
+      });
+    return true;
+  }
+
+  function recoverOnVisible() {
+    if (!enabled() || starting || restarting) return false;
+    if (hasLiveVideoTrack()) {
+      if (camPaused) resume();
+      return false;
+    }
+    if (scanning || camPaused || camOk) {
+      return restartOnce();
+    }
+    return false;
+  }
+
   function resume() {
     if (!enabled()) {
       if (typeof opts.onDisabled === "function") opts.onDisabled();
       return;
     }
-    if (camPaused && scanner && scanner.resume) {
+    if (scanning && !camPaused && hasLiveVideoTrack()) return;
+    if (camPaused && scanner && scanner.resume && hasLiveVideoTrack()) {
       try {
         scanner.resume();
         scanning = true;
@@ -834,6 +879,11 @@ export function createCamController(opts) {
         return;
       } catch (e) {}
     }
+    if (starting || restarting) return;
+    if (scanner) {
+      restartOnce();
+      return;
+    }
     start();
   }
 
@@ -842,7 +892,7 @@ export function createCamController(opts) {
       if (typeof opts.onDisabled === "function") opts.onDisabled();
       return;
     }
-    if (starting || scanning) return;
+    if (starting || scanning || restarting) return;
     var myId = ++startEpoch;
     starting = true;
     camPaused = false;
@@ -1222,7 +1272,7 @@ export function createCamController(opts) {
   function getState() {
     return {
       scanning: scanning,
-      starting: starting,
+      starting: starting || restarting,
       camOk: camOk,
       camPaused: camPaused,
       torchOn: torchOn,
@@ -1238,6 +1288,7 @@ export function createCamController(opts) {
     stop: stop,
     pause: pause,
     resume: resume,
+    recoverOnVisible: recoverOnVisible,
     switchCam: switchCam,
     toggleTorch: toggleTorch,
     toggleZoom: toggleZoom,
@@ -1268,7 +1319,7 @@ export function warmUpCamScan() {
 }
 
 export var CamScan = {
-  VERSION: "20261229a",
+  VERSION: "20261231a",
   create: createCamController,
   warmUp: warmUpCamScan,
   warmZxingWorker: warmZxingWorker,
