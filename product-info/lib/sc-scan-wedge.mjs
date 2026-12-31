@@ -96,7 +96,10 @@ export function scWedgeBurstHandleKey(state, key, nowMs) {
 
   if (isWedgeAlwaysSeparatorCharKey(key)) {
     if (state.chars && inGap) {
-      if (key === "+" && !(state.plusLen > 0)) state.plusLen = state.chars.length;
+      if (key === "+" && !(state.plusLen > 0)) {
+        state.plusLen = state.chars.length;
+        state.plusNoise = state.burstNoise || 0;
+      }
       state.last = now;
       return { state: state, action: "ignore" };
     }
@@ -141,10 +144,10 @@ export function scWedgeBurstCommitSuspicious(text, state) {
 }
 
 /**
- * @returns {{chars:string,t0:number,last:number,burstNoise:number,plusLen:number}}
+ * @returns {{chars:string,t0:number,last:number,burstNoise:number,plusLen:number,plusNoise:number}}
  */
 export function scWedgeBurstInitial() {
-  return { chars: "", t0: 0, last: 0, burstNoise: 0, plusLen: -1 };
+  return { chars: "", t0: 0, last: 0, burstNoise: 0, plusLen: -1, plusNoise: 0 };
 }
 
 /**
@@ -176,6 +179,7 @@ export function scWedgeBurstPushChar(state, ch, nowMs) {
     state.t0 = now;
     state.burstNoise = 0;
     state.plusLen = -1;
+    state.plusNoise = 0;
   } else {
     state.chars += ch;
   }
@@ -198,7 +202,7 @@ export function scWedgeBurstCommitText(state, nowMs) {
     return "";
   }
   if (state.plusLen > 0 && state.plusLen <= state.chars.length) {
-    return state.chars.slice(0, state.plusLen);
+    return state.plusLen < SC_WEDGE_BURST_MIN_LEN ? "" : state.chars.slice(0, state.plusLen);
   }
   return state.chars;
 }
@@ -210,6 +214,7 @@ export function scWedgeBurstReset(state) {
   state.last = 0;
   state.burstNoise = 0;
   state.plusLen = -1;
+  state.plusNoise = 0;
   return state;
 }
 
@@ -226,10 +231,11 @@ export function scWedgeTerminatorCommit(state, key, nowMs) {
   }
   var text = scWedgeBurstCommitText(state, nowMs);
   var raw = state && state.chars ? state.chars : text;
+  var textState = state && state.plusLen > 0 ? { burstNoise: state.plusNoise || 0 } : state;
   if (
     !text ||
     scWedgeBurstCommitSuspicious(raw, state) ||
-    scWedgeBurstCommitSuspicious(text, state)
+    scWedgeBurstCommitSuspicious(text, textState)
   ) {
     return { commit: false, text: "", slowTab: key === "Tab" };
   }

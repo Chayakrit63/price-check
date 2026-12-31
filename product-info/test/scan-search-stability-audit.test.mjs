@@ -1566,16 +1566,30 @@ test("Bug #4: Packing #q-focused USB burst (Enter & Tab) strips Prestige QR '+' 
     vm.runInContext(listenerSrc, sb);
     assert.equal(typeof keydownHandler, "function");
 
-    function typeIntoQ(text, stepMs, terminator = "Enter") {
+    function typeIntoQ(text, stepMs, terminator = "Enter", opts = {}) {
       qEl.value = "";
-      fakeNow += 500; // exceed pkEnterLockUntil and SC_WEDGE_BURST_GAP_MS
+      fakeNow += opts.gapBeforeMs !== undefined ? opts.gapBeforeMs : 500;
       for (let i = 0; i < text.length; i++) {
         const ch = text[i];
         fakeNow += stepMs;
+        if (ch === "+" || (ch >= "A" && ch <= "Z")) {
+          keydownHandler({
+            key: "Shift",
+            keyCode: 16,
+            shiftKey: true,
+            isComposing: false,
+            ctrlKey: false,
+            metaKey: false,
+            altKey: false,
+            preventDefault: () => {},
+            stopPropagation: () => {},
+          });
+        }
         let prevented = false;
         keydownHandler({
           key: ch,
           keyCode: ch.charCodeAt(0),
+          shiftKey: ch === "+" || (ch >= "A" && ch <= "Z"),
           isComposing: false,
           ctrlKey: false,
           metaKey: false,
@@ -1598,7 +1612,7 @@ test("Bug #4: Packing #q-focused USB burst (Enter & Tab) strips Prestige QR '+' 
       });
     }
 
-    return { typeIntoQ, pkScanCalls, searchManualCalls, qEl };
+    return { typeIntoQ, pkScanCalls, searchManualCalls, qEl, sb };
   }
 
   // 1) Fast (15ms) & slow (35ms) USB Prestige QR + Enter into focused #q -> clean SKU (no '+ ...' tail!)
@@ -1626,7 +1640,25 @@ test("Bug #4: Packing #q-focused USB burst (Enter & Tab) strips Prestige QR '+' 
     assert.equal(h.pkScanCalls[0].code, "LG790200", "Packing #q Tab must strip '+' tail to LG790200");
   }
 
-  // 3) Normal SKU, manual *qty, and slow human search with '+' remain completely untouched
+  // 3) Rapid back-to-back Packing #q scans hitting pkEnterLockUntil must enqueue clean trimmed SKU (Enter & Tab)
+  {
+    const h = makePackQHarness();
+    h.typeIntoQ("LG790200+ 01/May/2026", 5, "Enter");
+    // Second scan finishes within 120ms pkEnterLockUntil window -> queued in pkEnterLockQueue
+    h.typeIntoQ("LG790201+ 5/May/2026", 2, "Enter", { gapBeforeMs: 20 });
+    assert.equal(h.pkScanCalls.length, 1);
+    assert.equal(h.pkScanCalls[0].code, "LG790200");
+    assert.deepEqual(h.sb.pkEnterLockQueue, ["LG790201"], "rapid locked Enter scan must enqueue trimmed SKU");
+
+    const hTab = makePackQHarness();
+    hTab.typeIntoQ("LG790200+ 01/May/2026", 5, "Tab");
+    hTab.typeIntoQ("1110042+ 5/Nov/2025", 2, "Tab", { gapBeforeMs: 20 });
+    assert.equal(hTab.pkScanCalls.length, 1);
+    assert.equal(hTab.pkScanCalls[0].code, "LG790200");
+    assert.deepEqual(hTab.sb.pkEnterLockQueue, ["1110042"], "rapid locked Tab scan must enqueue trimmed SKU");
+  }
+
+  // 4) Normal SKU, manual *qty, and slow human search with '+' remain completely untouched
   {
     const h = makePackQHarness();
     h.typeIntoQ("8055596189310", 15, "Enter");
@@ -1638,6 +1670,45 @@ test("Bug #4: Packing #q-focused USB burst (Enter & Tab) strips Prestige QR '+' 
       "normal barcode, manual *qty, and slow human search must remain untouched"
     );
   }
+});
+
+test("Bug #4 Review #1 & #2: 4-7 digit numeric SKUs with post-'+' punctuation commit cleanly; pre-'+' noise & <4-char truncated heads reject", () => {
+  // Finding #1: post-'+' punctuation (':', '.', '#') must NOT reject valid 4-7 digit numeric SKUs
+  const numericWithTailPunct = [
+    ["1110042+ MFG: 20/Nov/2025", "1110042"],
+    ["1110042+ MFG. 20/Nov/2025", "1110042"],
+    ["1110042+ 20.Nov.2025", "1110042"],
+    ["1110042+ LOT#99", "1110042"],
+    ["000002+ MFG: 01/May/2026", "000002"],
+  ];
+  for (const [payload, expected] of numericWithTailPunct) {
+    const r = feedWedge(payload, { stepMs: 15, terminator: "Enter", withShift: true });
+    assert.equal(r.term.commit, true, `${payload} must commit despite post-'+' punctuation`);
+    assert.equal(r.term.text, expected, `${payload} must commit ${expected}`);
+  }
+
+  // Pre-'+' noise on numeric SKU must STILL be rejected, and Thai-layout month noise must STILL be rejected
+  const noisyRejects = [
+    "1\u0e01110042+ 01/May/2026",
+    "1110042+ 10/\u0e01\u0e02\u0e14/2026",
+    "RA152230+ 10/\u0e01\u0e02\u0e14/2026",
+  ];
+  for (const payload of noisyRejects) {
+    const r = feedWedge(payload, { stepMs: 10, terminator: "Enter" });
+    assert.equal(r.term.commit, false, `noisy burst ${payload} must be rejected`);
+  }
+
+  // Finding #2: late mid-burst landing with < SC_WEDGE_BURST_MIN_LEN (4) chars before '+' must NOT commit
+  for (const shortPayload of ["0+ 01/May/2026", "00+ 01/May/2026", "200+ 01/May/2026"]) {
+    const r = feedWedge(shortPayload, { stepMs: 12, terminator: "Enter" });
+    assert.equal(r.term.commit, false, `short head ${shortPayload} (< 4 chars) must NOT commit`);
+    assert.equal(r.term.text, "", `short head ${shortPayload} must return empty text`);
+  }
+
+  // Exact boundary: 4-char head before '+' MUST commit
+  const boundary4 = feedWedge("1107+ 01/May/2026", { stepMs: 12, terminator: "Enter" });
+  assert.equal(boundary4.term.commit, true, "4-char head before '+' must commit");
+  assert.equal(boundary4.term.text, "1107");
 });
 
 
