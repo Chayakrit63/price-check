@@ -1311,8 +1311,10 @@ function searchManual(){
   if(!q){$("q").focus();return;}
   if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
   var isBc=/^\d{8,}$/.test(norm(q));
+  var isSkuShape=!/\s/.test(q)&&/\d/.test(q);
+  var skipSug=isBc||(isSkuShape&&!(typeof IM!=="undefined"&&IM&&IM.loaded));
   var topSug=null;
-  if(!isBc){
+  if(!skipSug){
     if(sugQuery===q&&SUGS.length){
       topSug=(SUGS[sugIndex>=0&&sugIndex<SUGS.length?sugIndex:0]||SUGS[0]).row;
     }else if(q.length>=2){
@@ -1433,7 +1435,7 @@ $("q").addEventListener("keydown",function(e){
     if(on) on.scrollIntoView({block:"nearest"});
     return;
   }
-  if(e.key==="Enter"){e.preventDefault();searchManual();}
+  if(e.key==="Enter"){if(e.isComposing||e.keyCode===229) return;e.preventDefault();searchManual();}
 });
 document.addEventListener("mousedown",function(e){
   var wrap=$("inwrap");

@@ -1183,3 +1183,164 @@ test("Bug #6: searchCatalog / skuNumericLoose rejects unrelated short-digit SKUs
   assert.equal(exEan.hits[0].rank, 0);
 });
 
+/* ================= PR #121 MANAGER REVIEW FIXES ================= */
+
+test("PR #121 Review #1: Root index.html searchManual skips topSug for SKU-shaped query while IM.loaded=false (prevents showing Tester price), while keeping partial-name Enter working", () => {
+  const normSrc = extractFunction(ROOT_HTML, "norm");
+  const hideSugSrc = extractFunction(ROOT_HTML, "hideSug");
+  const runSuggestSrc = extractFunction(ROOT_HTML, "runSuggest");
+  const searchManualSrc = extractFunction(ROOT_HTML, "searchManual");
+
+  const rParadoxe = { sku: "LE883300", name: "PRADA PARADOXE EDP 90ML", barcode: "3614273667562" };
+  const rTester = { sku: "T-EXT0029", name: "NISHANE HACIVAT TESTER", barcode: "8681008055364" };
+  const rExact = { sku: "EXT0029", name: "NISHANE HACIVAT STOCK", barcode: "8681008055180" };
+
+  function makeHarness(opts = {}) {
+    const shown = [];
+    const resolved = [];
+    const qEl = {
+      value: opts.q || "",
+      focus() {},
+      setAttribute() {},
+    };
+    const sugEl = { innerHTML: "", visible: true };
+    const sb = {
+      IM: { loaded: !!opts.imLoaded },
+      SUGS: (opts.sugs || []).slice(),
+      sugQuery: opts.sugQuery !== undefined ? opts.sugQuery : (opts.sugs && opts.sugs.length ? (opts.q || "") : ""),
+      sugIndex: opts.sugIndex !== undefined ? opts.sugIndex : 0,
+      sugTimer: null,
+      document: { activeElement: qEl },
+      $: (id) => (id === "q" ? qEl : id === "sug" ? sugEl : null),
+      show: (el, on) => { if (el) el.visible = !!on; },
+      setTyping: () => {},
+      clearTimeout: () => {},
+      renderSug: () => {},
+      suggest: opts.suggest || ((q) => {
+        const ql = String(q || "").toLowerCase();
+        if (ql === "ext0029") return [{ row: rTester }];
+        if (ql === "740246") return [{ row: rParadoxe }];
+        if (ql.includes("paradoxe") || ql.includes("prada")) return [{ row: rParadoxe }];
+        return [];
+      }),
+      lookup: opts.lookup || (() => null),
+      lookupItemMaster: opts.lookupItemMaster || ((code) => {
+        if (!sb.IM.loaded) return null;
+        return code === "EXT0029" ? { sku: "EXT0029", notOnPriceList: true } : null;
+      }),
+      showResult: (row, q) => { shown.push({ row, q }); },
+      resolveAndShow: (q) => { resolved.push(q); },
+      logScan: () => {},
+      stopCam: () => {},
+    };
+    vm.createContext(sb);
+    vm.runInContext(`${normSrc}\n${hideSugSrc}\n${runSuggestSrc}\n${searchManualSrc}`, sb);
+    return { sb, shown, resolved };
+  }
+
+  // 1) IM.loaded=false + SKU-shaped "EXT0029" + Enter -> MUST NOT showResult T-EXT0029; MUST call resolveAndShow
+  {
+    const h = makeHarness({ q: "EXT0029", imLoaded: false, sugs: [{ row: rTester }], sugQuery: "EXT0029" });
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 0, "IM.loaded=false + EXT0029 must NOT pick Tester suggestion T-EXT0029");
+    assert.deepEqual(h.resolved, ["EXT0029"], "IM.loaded=false + EXT0029 must route to resolveAndShow for IM retry");
+  }
+
+  // 2) IM.loaded=false + short numeric SKU "740246" (6 digits, not caught by /^\d{8,}$/) -> MUST skip topSug & call resolveAndShow
+  {
+    const h = makeHarness({ q: "740246", imLoaded: false, sugs: [{ row: rParadoxe }], sugQuery: "740246" });
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 0, "IM.loaded=false + 6-digit numeric SKU must NOT pick suggestion");
+    assert.deepEqual(h.resolved, ["740246"]);
+  }
+
+  // 3) IM.loaded=false + exact PriceList SKU hit via lookup() -> still shows exact hit immediately
+  {
+    const h = makeHarness({ q: "EXT0029", imLoaded: false, lookup: (c) => (c === "EXT0029" ? rExact : null) });
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 1);
+    assert.equal(h.shown[0].row.sku, "EXT0029");
+    assert.equal(h.resolved.length, 0);
+  }
+
+  // 4) IM.loaded=false + partial product name ("paradoxe") and multi-word with size ("prada 90ml") -> STILL pick SUGS[0]
+  {
+    const h = makeHarness({ q: "paradoxe", imLoaded: false, sugs: [{ row: rParadoxe }], sugQuery: "paradoxe" });
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 1, "partial product name + Enter must still pick SUGS[0] even when IM.loaded=false");
+    assert.equal(h.shown[0].row.sku, "LE883300");
+    assert.equal(h.resolved.length, 0);
+  }
+  {
+    const h = makeHarness({ q: "prada 90ml", imLoaded: false, sugs: [{ row: rParadoxe }], sugQuery: "prada 90ml" });
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 1, "multi-word query with space + Enter must still pick SUGS[0] when IM.loaded=false");
+    assert.equal(h.shown[0].row.sku, "LE883300");
+  }
+
+  // 5) IM.loaded=true + EXT0029 (exists in Item Master) -> still skips Tester suggestion and calls resolveAndShow
+  {
+    const h = makeHarness({ q: "EXT0029", imLoaded: true, sugs: [{ row: rTester }], sugQuery: "EXT0029" });
+    h.sb.searchManual();
+    assert.equal(h.shown.length, 0);
+    assert.deepEqual(h.resolved, ["EXT0029"]);
+  }
+});
+
+test("PR #121 Review #2: Root index.html #q keydown Enter ignores IME composition (isComposing / keyCode 229)", () => {
+  const anchor = '$("q").addEventListener("keydown",';
+  const start = ROOT_HTML.indexOf(anchor);
+  assert.ok(start >= 0, 'expected $("q").addEventListener("keydown", ...) in root index.html');
+  const bodyStart = ROOT_HTML.indexOf("{", start);
+  let depth = 0, end = -1;
+  for (let i = bodyStart; i < ROOT_HTML.length; i++) {
+    if (ROOT_HTML[i] === "{") depth++;
+    else if (ROOT_HTML[i] === "}") {
+      depth--;
+      if (depth === 0) { end = ROOT_HTML.indexOf(");", i); break; }
+    }
+  }
+  assert.ok(end > start, "expected closing }); for #q keydown listener");
+  const listenerSrc = ROOT_HTML.slice(start, end + 2);
+
+  let keydownHandler = null;
+  let searchManualCalls = 0;
+  const qEl = {
+    value: "พราด้า",
+    addEventListener(ev, fn) {
+      if (ev === "keydown") keydownHandler = fn;
+    },
+  };
+  const sugEl = { classList: { contains: () => true }, querySelector: () => null };
+  const sb = {
+    SUGS: [],
+    sugIndex: -1,
+    $: (id) => (id === "q" ? qEl : id === "sug" ? sugEl : null),
+    hideSug: () => {},
+    runSuggest: () => {},
+    renderSug: () => {},
+    searchManual: () => { searchManualCalls++; },
+  };
+  vm.createContext(sb);
+  vm.runInContext(listenerSrc, sb);
+  assert.equal(typeof keydownHandler, "function", "keydown handler must be attached to #q");
+
+  // 1) IME composing Enter (e.isComposing === true) -> must NOT preventDefault or call searchManual
+  let prevented1 = false;
+  keydownHandler({ key: "Enter", isComposing: true, keyCode: 13, preventDefault: () => { prevented1 = true; } });
+  assert.equal(searchManualCalls, 0, "Enter during isComposing must NOT trigger searchManual");
+  assert.equal(prevented1, false, "Enter during isComposing must NOT call preventDefault");
+
+  // 2) Legacy IME Enter (keyCode === 229) -> must NOT preventDefault or call searchManual
+  let prevented2 = false;
+  keydownHandler({ key: "Enter", isComposing: false, keyCode: 229, preventDefault: () => { prevented2 = true; } });
+  assert.equal(searchManualCalls, 0, "Enter with keyCode 229 must NOT trigger searchManual");
+  assert.equal(prevented2, false, "Enter with keyCode 229 must NOT call preventDefault");
+
+  // 3) Normal Enter (not composing) -> calls preventDefault and searchManual
+  let prevented3 = false;
+  keydownHandler({ key: "Enter", isComposing: false, keyCode: 13, preventDefault: () => { prevented3 = true; } });
+  assert.equal(searchManualCalls, 1, "normal Enter must call searchManual");
+  assert.equal(prevented3, true, "normal Enter must call preventDefault");
+});
+
