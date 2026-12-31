@@ -39,9 +39,9 @@ function feedBurst(buf, chars, startMs, stepMs, target, terminator) {
   return { midResults, end, lastMs: t };
 }
 
-test("pk-usb-wedge: VERSION lockstep 20261231b", () => {
-  assert.equal(WEDGE_VERSION, "20261231b");
-  assert.equal(CORE_VERSION, "20261231b");
+test("pk-usb-wedge: VERSION lockstep 20261231c", () => {
+  assert.equal(WEDGE_VERSION, "20261231c");
+  assert.equal(CORE_VERSION, "20261231c");
 });
 
 test("Packing unfocused + USB burst + Enter/Tab commits and prevents focused button click", () => {
@@ -88,7 +88,7 @@ test("Packing unfocused + USB burst + Enter/Tab commits and prevents focused but
   assert.equal(qr.midResults[spaceIdx].preventDefault, true);
   assert.equal(qr.midResults[spaceIdx].stopPropagation, true);
   assert.equal(qr.end.action, "commit");
-  assert.equal(qr.end.text, "1000015326Jul2023");
+  assert.equal(qr.end.text, "10000153");
 
   // 5. Simulated focused button click blocked on Enter
   let buttonClicked = false;

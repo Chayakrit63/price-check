@@ -40,7 +40,7 @@ import {
 } from "../lib/sc-scan-wedge.mjs";
 
 test("sc-scan-wedge VERSION lockstep", () => {
-  assert.equal(VERSION, "20261231b");
+  assert.equal(VERSION, "20261231c");
 });
 
 test("isWedgeDigitKey", () => {
@@ -78,7 +78,7 @@ test("scWedgeBurstCommitText requires min length and time window", () => {
   s = scWedgeBurstPushDigit(s, "3", 130);
   s = scWedgeBurstPushDigit(s, "4", 140);
   assert.equal(scWedgeBurstCommitText(s, 200), "1234");
-  assert.equal(scWedgeBurstCommitText(s, 1000), "");
+  assert.equal(scWedgeBurstCommitText(s, 100 + SC_WEDGE_BURST_MAX_MS + 1), "");
 });
 
 test("scWedgeTerminatorCommit Tab suffix on fast burst", () => {

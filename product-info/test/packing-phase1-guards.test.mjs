@@ -27,10 +27,10 @@ function extractFn(name, nextMarker) {
   return m[0];
 }
 
-test("packing-phase1-guards: VERSION lockstep 20261231b", () => {
-  assert.equal(CORE_VERSION, "20261231b");
-  assert.equal(WEDGE_VERSION, "20261231b");
-  assert.match(HTML, /var APP_VER="20261231b";/);
+test("packing-phase1-guards: VERSION lockstep 20261231c", () => {
+  assert.equal(CORE_VERSION, "20261231c");
+  assert.equal(WEDGE_VERSION, "20261231c");
+  assert.match(HTML, /var APP_VER="20261231c";/);
 });
 
 test("C1: packingSavePayloadFingerprint is order-independent and detects all save payload changes", () => {

@@ -2559,23 +2559,23 @@ html[data-theme="dark"] .app-ver-dismiss:hover{background:rgba(253,230,138,.14)}
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261231b"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261231b"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261231b"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261231b"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261231b"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261231b"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261231b"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261231b"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261231b"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261231b"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261231b"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261231b"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261231b"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261231b"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261231b"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20261231c"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20261231c"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20261231c"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20261231c"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20261231c"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20261231c"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20261231c"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20261231c"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20261231c"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20261231c"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20261231c"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20261231c"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20261231c"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20261231c"></script>
+<script type="module" src="lib/grf-export.mjs?v=20261231c"></script>
 <script>
-var APP_VER="20261231b";
+var APP_VER="20261231c";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -4672,6 +4672,7 @@ $("q").addEventListener("keydown",function(e){
       }
     }else if(wedgePack&&Wt&&Wt.scWedgeTerminatorCommit){
       var tabP=Wt.scWedgeTerminatorCommit(buft, "Tab", nowt);
+      var tabHasPlus=!!(buft&&buft.plusLen>0);
       if(tabP.commit&&tabP.text){
         e.preventDefault();
         e.stopPropagation();
@@ -4679,6 +4680,7 @@ $("q").addEventListener("keydown",function(e){
         if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
         hideSug();
         var rawQ=String($("q").value||"").trim()||tabP.text;
+        if(tabHasPlus) rawQ=tabP.text;
         $("q").value="";
         var pkTabLock=Wt&&Wt.scEnterLockHandleEnter
           ? Wt.scEnterLockHandleEnter(nowt, pkEnterLockUntil, rawQ)
@@ -4706,6 +4708,7 @@ $("q").addEventListener("keydown",function(e){
     var buf=scWedgeBufEnsure();
     var now=Date.now();
     var term=W&&W.scWedgeTerminatorCommit?W.scWedgeTerminatorCommit(buf, "Enter", now):{commit:false,text:""};
+    var packPlusText=(wedgePack&&term.commit&&term.text&&buf&&buf.plusLen>0)?term.text:"";
     if(wedgeCount&&term.commit&&term.text){
       scWedgeBufReset();
       $("q").value="";
@@ -4715,6 +4718,7 @@ $("q").addEventListener("keydown",function(e){
       return;
     }
     if(wedgeCount||wedgePack) scWedgeBufReset();
+    if(packPlusText&&$("q")) $("q").value=packPlusText;
     if(sugTimer){clearTimeout(sugTimer);sugTimer=null;}
     if(pkPackBoxActive()){
       var pkLock=W&&W.scEnterLockHandleEnter
