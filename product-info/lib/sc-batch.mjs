@@ -2,7 +2,7 @@
  * Stock Count batch-level helpers (SOH import, picker, reconcile, CSV).
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20261229a";
+export var VERSION = "20261231a";
 
 /** localStorage suffix: productInfo.scBatchCheck.{sessionNo} */
 export var STOCK_COUNT_BATCH_CHECK_STORAGE_PREFIX = "productInfo.scBatchCheck.";
@@ -694,6 +694,27 @@ export function stockCountVoidMakesNetNegative(lines, event, useBatch) {
   return net - signed < 0;
 }
 
+/**
+ * True when Stock Count camera should resume after closing a sheet (batch/shared-EAN picker).
+ * Only resumes if the camera was actually paused by openSheet (camPaused), user enabled camera,
+ * and no sheet or key-qty stage (SC.stage) is open.
+ */
+export function stockCountShouldResumeCamAfterSheet(st) {
+  st = st || {};
+  return !!(
+    st.mode === "count" &&
+    st.scView === "work" &&
+    st.scWork === "count" &&
+    st.camUserOn &&
+    st.camOk &&
+    st.camPaused &&
+    !st.scanning &&
+    !st.starting &&
+    !st.pkSheetOpen &&
+    !st.hasStage
+  );
+}
+
 var ScBatch = {
   VERSION: VERSION,
   STOCK_COUNT_NO_BATCH_KEY: STOCK_COUNT_NO_BATCH_KEY,
@@ -731,6 +752,7 @@ var ScBatch = {
   batchPickerDigitPick: batchPickerDigitPick,
   batchBadgeHtml: batchBadgeHtml,
   stockCountVoidMakesNetNegative: stockCountVoidMakesNetNegative,
+  stockCountShouldResumeCamAfterSheet: stockCountShouldResumeCamAfterSheet,
 };
 
 if (typeof globalThis !== "undefined") {

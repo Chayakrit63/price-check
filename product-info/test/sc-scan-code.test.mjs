@@ -38,7 +38,7 @@ function wedgePipeNormalize(qr, gapMs) {
 }
 
 test("sc-scan-code VERSION lockstep", () => {
-  assert.equal(VERSION, "20261229a");
+  assert.equal(VERSION, "20261231a");
 });
 
 test("screenshot concatenated Prestige sticker scans", () => {

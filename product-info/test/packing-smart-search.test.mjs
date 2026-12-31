@@ -25,14 +25,14 @@ const VERSION_JSON = JSON.parse(
   fs.readFileSync(path.join(__dirname, "..", "version.json"), "utf8"),
 );
 
-test("packing-smart-search: lockstep 20261229a", () => {
-  assert.equal(VERSION_JSON.ver, "20261229a");
-  assert.equal(CORE_VERSION, "20261229a");
-  assert.match(HTML, /var APP_VER="20261229a";/);
-  assert.match(ROOT_HTML, /var APP_VER="20261229a";/);
+test("packing-smart-search: lockstep 20261231a", () => {
+  assert.equal(VERSION_JSON.ver, "20261231a");
+  assert.equal(CORE_VERSION, "20261231a");
+  assert.match(HTML, /var APP_VER="20261231a";/);
+  assert.match(ROOT_HTML, /var APP_VER="20261231a";/);
   const queryVers = [...HTML.matchAll(/lib\/[a-z0-9-]+\.mjs\?v=([0-9a-z]+)/g)].map((m) => m[1]);
   assert.ok(queryVers.length >= 15);
-  for (const v of queryVers) assert.equal(v, "20261229a");
+  for (const v of queryVers) assert.equal(v, "20261231a");
 });
 
 test("packing-smart-search: typos, out-of-order words, >12 results up to 30, type filter & *qty", () => {
