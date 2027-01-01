@@ -2558,24 +2558,25 @@ html[data-theme="dark"] .app-ver-dismiss:hover{background:rgba(253,230,138,.14)}
 <style id="page-size">@page{size:A5 portrait;margin:8mm}</style>
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20270101a"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20270101a"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20270101a"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20270101a"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20270101a"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20270101a"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20270101a"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20270101a"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20270101a"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20270101a"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20270101a"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20270101a"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20270101a"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20270101a"></script>
-<script type="module" src="lib/grf-export.mjs?v=20270101a"></script>
+<!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CatalogIdb.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
+<script type="module" src="lib/catalog-core.mjs?v=20270101b"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20270101b"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20270101b"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20270101b"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20270101b"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20270101b"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20270101b"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20270101b"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20270101b"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20270101b"></script>
+<script type="module" src="lib/catalog-idb.mjs?v=20270101b"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20270101b"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20270101b"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20270101b"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20270101b"></script>
+<script type="module" src="lib/grf-export.mjs?v=20270101b"></script>
 <script>
-var APP_VER="20270101a";
+var APP_VER="20270101b";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -2966,6 +2967,9 @@ function pkSyncSupabaseRealtime(){
   pkSbRealtime.startPresence(b.boxNo,{deviceId:pkDeviceId(),label:packedByName()});
 }
 var STORE="productInfo.catalog.v1";
+var catApplyGen=0;
+var catAppliedFromNet=false;
+var lastCatalogCache=null;
 var camOk=false;
 var camPaused=false;
 var torchOn=false;
@@ -2988,8 +2992,43 @@ function readStore(){
   }catch(e){}
   return null;
 }
+function waitForCatalogIdb(maxMs){
+  if(window.CatalogIdb&&window.CatalogIdb.readCatalogCache) return Promise.resolve(window.CatalogIdb);
+  var limit=Number(maxMs)>0?Number(maxMs):600;
+  var deadline=Date.now()+limit;
+  return new Promise(function(resolve){
+    function poll(){
+      if(window.CatalogIdb&&window.CatalogIdb.readCatalogCache){ resolve(window.CatalogIdb); return; }
+      if(Date.now()>=deadline){ resolve(null); return; }
+      setTimeout(poll,15);
+    }
+    setTimeout(poll,15);
+  });
+}
+function readStoreAsync(maxWaitMs){
+  return waitForCatalogIdb(maxWaitMs).then(function(mod){
+    if(mod&&mod.readCatalogCache){
+      return mod.readCatalogCache({key:STORE,storage:localStorage,timeoutMs:1500});
+    }
+    var legacy=readStore();
+    return {data:legacy,source:legacy?"localStorage":"none",idbFailed:true,removedLegacy:false,migratePromise:Promise.resolve(false)};
+  }).catch(function(){
+    var legacy=readStore();
+    return {data:legacy,source:legacy?"localStorage":"none",idbFailed:true,removedLegacy:false,migratePromise:Promise.resolve(false)};
+  });
+}
 function writeStore(data){
-  try{localStorage.setItem(STORE,JSON.stringify({source:data.source||"",version:Number(data.version)||0,count:data.count,rows:data.rows,updated:data.updated,saved:Date.now()}));}catch(e){}
+  if(data&&Array.isArray(data.rows)&&data.rows.length){
+    lastCatalogCache={source:data.source||"",version:Number(data.version)||0,count:data.count||data.rows.length,rows:data.rows,updated:data.updated||"",saved:Date.now()};
+  }
+  return waitForCatalogIdb(600).then(function(mod){
+    if(mod&&mod.writeCatalogCache){
+      return mod.writeCatalogCache({key:STORE,data:data,storage:localStorage,timeoutMs:1500});
+    }
+    return {ok:false,target:"none",removedLegacy:false};
+  }).catch(function(){
+    return {ok:false,target:"none",removedLegacy:false};
+  });
 }
 function jsonpCatalog(){
   return new Promise(function(resolve,reject){
@@ -4549,6 +4588,13 @@ function searchManual(){
   stopCam();
 }
 function onCat(data){
+  var opts=arguments[1]||{};
+  if(opts.fromCache&&(catAppliedFromNet||(opts.expectGen!=null&&catApplyGen>opts.expectGen))) return;
+  catApplyGen++;
+  if(!opts.fromCache) catAppliedFromNet=true;
+  if(data&&Array.isArray(data.rows)&&data.rows.length){
+    lastCatalogCache={source:data.source||"",version:Number(data.version)||0,count:data.count||data.rows.length,rows:data.rows,updated:data.updated||"",saved:Number(data.saved)||Date.now()};
+  }
   buildIndex(data||SAMPLE);
   META.loadedAt=new Date();
   lastLoadedAt=Date.now();
@@ -4594,35 +4640,52 @@ function onCatFail(err){
   showBusy("โหลดข้อมูลไม่สำเร็จ", m);
 }
 function loadCatalog(){
-  var cached=readStore();
-  if(cached) onCat(cached);
+  var startGen=catApplyGen;
   setReloading(true);
-  fetchCatalog(cached).then(function(data){
-    if(data&&data.error&&!(data.rows&&data.rows.length)) throw new Error(data.error);
-    if(!data||(!data.notModified&&(!Array.isArray(data.rows)||!data.rows.length))) throw new Error("empty catalog");
-    // Skip second 18k buildIndex + skip rewriting 2.5MB when notModified or stamp matches
-    var same=!!(data.notModified&&cached)||(window.ScCache&&ScCache.catalogStampsEqual
-      ?ScCache.catalogStampsEqual(cached, data)
-      :!!(cached&&data&&cached.updated&&cached.updated===data.updated&&Number(cached.count)===Number(data.count)));
-    if(same&&cached){ META.loadedAt=new Date(); lastLoadedAt=Date.now(); setReloading(false); setFooter(); }
-    else { writeStore(data); onCat(data); }
-    scScheduleSessionsPrefetch();
-  }, function(err){
-    if(cached){setReloading(false);scScheduleSessionsPrefetch();return;}
-    onCatFail(err);
+  readStoreAsync().then(function(res){
+    var cached=res&&res.data?res.data:null;
+    if(cached&&!catAppliedFromNet&&catApplyGen===startGen){
+      onCat(cached,{fromCache:true,expectGen:startGen});
+      setReloading(true);
+    }
+    return fetchCatalog(cached).then(function(data){
+      if(data&&data.error&&!(data.rows&&data.rows.length)) throw new Error(data.error);
+      if(!data||(!data.notModified&&(!Array.isArray(data.rows)||!data.rows.length))) throw new Error("empty catalog");
+      // Skip second buildIndex + skip rewriting ~4MB when notModified or stamp matches
+      var cmp=(catAppliedFromNet&&lastCatalogCache)?lastCatalogCache:cached;
+      var same=!!(data.notModified&&cmp)||(window.ScCache&&ScCache.catalogStampsEqual
+        ?ScCache.catalogStampsEqual(cmp, data)
+        :!!(cmp&&data&&cmp.updated&&cmp.updated===data.updated&&Number(cmp.count)===Number(data.count)));
+      if(same&&cmp){
+        catAppliedFromNet=true;
+        if(!catLoaded) onCat(cmp);
+        else { META.loadedAt=new Date(); lastLoadedAt=Date.now(); setReloading(false); setFooter(); }
+      }else{
+        onCat(data);
+        writeStore(data);
+      }
+      scScheduleSessionsPrefetch();
+    }, function(err){
+      if(cached||catLoaded){setReloading(false);scScheduleSessionsPrefetch();return;}
+      onCatFail(err);
+    });
   });
 }
 function reloadCatalog(){
   if(reloading) return;
-  var cached=readStore();
   setReloading(true);
-  fetchCatalog(cached).then(function(data){
-    if(data&&data.error&&!(data.rows&&data.rows.length)) throw new Error(data.error);
-    if(!data||(!data.notModified&&(!Array.isArray(data.rows)||!data.rows.length))) throw new Error("empty catalog");
-    if(data.notModified&&catLoaded){ META.loadedAt=new Date(); lastLoadedAt=Date.now(); setReloading(false); setFooter(); return; }
-    writeStore(data);
-    onCat(data);
-  }, onCatFail);
+  var getCached=lastCatalogCache
+    ?Promise.resolve(lastCatalogCache)
+    :readStoreAsync().then(function(r){return r&&r.data?r.data:null;});
+  getCached.then(function(cached){
+    return fetchCatalog(cached).then(function(data){
+      if(data&&data.error&&!(data.rows&&data.rows.length)) throw new Error(data.error);
+      if(!data||(!data.notModified&&(!Array.isArray(data.rows)||!data.rows.length))) throw new Error("empty catalog");
+      if(data.notModified&&catLoaded){ META.loadedAt=new Date(); lastLoadedAt=Date.now(); setReloading(false); setFooter(); return; }
+      onCat(data);
+      writeStore(data);
+    }, onCatFail);
+  });
 }
 $("go").onclick=searchManual;
 $("q").addEventListener("input",onQueryInput);

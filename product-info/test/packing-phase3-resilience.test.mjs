@@ -29,10 +29,10 @@ function extractFn(name, nextMarker) {
   return m[0];
 }
 
-test("packing-phase3-resilience: VERSION lockstep 20270101a", () => {
-  assert.equal(CORE_VERSION, "20270101a");
-  assert.equal(BACKEND_VERSION, "20270101a");
-  assert.match(HTML, /var APP_VER="20270101a";/);
+test("packing-phase3-resilience: VERSION lockstep 20270101b", () => {
+  assert.equal(CORE_VERSION, "20270101b");
+  assert.equal(BACKEND_VERSION, "20270101b");
+  assert.match(HTML, /var APP_VER="20270101b";/);
 });
 
 test("H6: PACKING_LS_LIST_KEY eviction order & packingMergeOpsQueues 2-tab + ack safety", () => {
