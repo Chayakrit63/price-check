@@ -2128,5 +2128,510 @@ test("Bug #3d: cam-zxing-worker posts results[0].format and cam-scan wasm path f
   }
 });
 
+// =============================================================================
+// Bug #7: Scan while !catLoaded must NOT record NIM / Not Found, must warn,
+//         must clear scan locks & dup guards, and must NOT block SOH hits.
+// =============================================================================
+const CAT_LOADING_WARN_MSG =
+  "กำลังโหลดรายการสินค้า… สแกนใหม่อีกครั้ง · Catalog loading, please rescan";
+
+function extractOptionalHelper(html, fnName) {
+  try {
+    return extractFunction(html, fnName);
+  } catch (_) {
+    return "";
+  }
+}
+
+function extractCatLoadingMsgVar(html) {
+  const m = html.match(/var\s+CAT_LOADING_SCAN_MSG\s*=\s*[^;]+;/);
+  return m ? m[0] : "";
+}
+
+test("Bug #7a: Packing pkScan + onScanFromCam blocks NIM/picker when !catLoaded, clears dup guard, and allows immediate rescan after catalog loads", () => {
+  const helpersSrc = [
+    extractCatLoadingMsgVar(PI_HTML),
+    extractOptionalHelper(PI_HTML, "resetScanGuardsForCatLoading"),
+    extractOptionalHelper(PI_HTML, "warnCatalogLoadingRescan"),
+    extractFunction(PI_HTML, "applyDecoded"),
+    extractFunction(PI_HTML, "onScanFromCam"),
+    extractFunction(PI_HTML, "pkScan"),
+  ].filter(Boolean).join("\n");
+
+  const catalogRow = { sku: "LE883300", eans: ["3614273667562"], desc: "PRADA PARADOXE", group: "STOCK" };
+
+  function makePackHarness({ catLoaded = false, existingNim = false } = {}) {
+    const box = {
+      id: "B1",
+      lines: existingNim ? [{ k: "N:3614273667562", ean: "3614273667562", desc: "OLD NIM", qty: 1 }] : [],
+    };
+    const toasts = [];
+    const added = [];
+    const unknowns = [];
+    const picks = [];
+    const feedbacks = [];
+    let persistCalls = 0;
+    let deltaCalls = 0;
+    let pkAfterCalls = 0;
+    let refocusCalls = 0;
+
+    const sb = {
+      window: {},
+      MODE: "pack",
+      PKVIEW: "box",
+      SC: { view: "home", work: "count", mode: "scan", sess: null },
+      catLoaded,
+      pkSheetOpen: false,
+      lastKey: "",
+      lastAt: 0,
+      pkResumeAt: Date.now(),
+      scScanLock: false,
+      scLastScan: "",
+      scLastAt: 0,
+      Date,
+      norm: (s) => String(s || "").trim().replace(/\s+/g, ""),
+      scScanCode: (s) => String(s || "").trim(),
+      scCur: () => null,
+      scIsDup: () => false,
+      scCountSheetBlocksScan: () => false,
+      scRejectCountScanWhileSheet: () => false,
+      pkGuardNotSaving: () => false,
+      syncCamState: () => {},
+      vibrate: () => {},
+      beep: () => {},
+      parseScScan: () => null,
+      parsePackScan: () => null,
+      curBox: () => box,
+      parsePkSearchQty: (raw) => ({ query: String(raw || "").trim(), qty: 1 }),
+      lookup: (code) => (sb.catLoaded && String(code) === "3614273667562" ? [catalogRow] : null),
+      searchTypeFilterRows: (rows) => rows || [],
+      pkScanTypeBlocked: () => {},
+      pkAdd: (row, code, qty) => {
+        added.push({ sku: row.sku, code, qty });
+        box.lines.push({ k: "S:" + row.sku, sku: row.sku, qty });
+        return true;
+      },
+      pkPick: (rows, code, msg, allowUnknown, qty) => {
+        picks.push({ rows, code, allowUnknown, qty });
+      },
+      findLine: (b, k) => b.lines.find((l) => l.k === k) || null,
+      pkConfirmBigQty: () => true,
+      pkMarkTouched: () => {},
+      pkRecordScanStage: () => null,
+      boxSeqOf: () => 1,
+      pkInvalidateSaveId: () => {},
+      pkPersist: () => { persistCalls++; },
+      pkEnqueueDelta: () => { deltaCalls++; },
+      pkRenderBox: () => {},
+      pkScrollScanStageIntoView: () => {},
+      pkAfterAddFeedback: () => {},
+      pkAfter: () => {
+        pkAfterCalls++;
+        sb.pkResumeAt = Date.now();
+      },
+      refocusPackScanInput: () => { refocusCalls++; },
+      suggestLegacy: () => [{ row: catalogRow }],
+      pkFeedback: (kind) => { feedbacks.push(kind); },
+      pkUnknown: (code) => { unknowns.push(code); },
+      toast: (msg, kind) => { toasts.push({ msg, kind }); },
+      showHits: () => {},
+      logScan: () => {},
+    };
+    sb.window = sb;
+    vm.createContext(sb);
+    vm.runInContext(helpersSrc, sb);
+    return {
+      sb,
+      box,
+      toasts,
+      added,
+      unknowns,
+      picks,
+      feedbacks,
+      getPersist: () => persistCalls,
+      getDelta: () => deltaCalls,
+      getPkAfter: () => pkAfterCalls,
+      getRefocus: () => refocusCalls,
+    };
+  }
+
+  // 1) Camera scan while !catLoaded -> no NIM, no picker, warn toast, lastKey cleared, pkAfter called
+  {
+    const h = makePackHarness({ catLoaded: false });
+    h.sb.onScanFromCam("3614273667562", { src: "native" });
+    assert.equal(h.box.lines.length, 0, "must NOT add any line to box while !catLoaded");
+    assert.equal(h.unknowns.length, 0, "must NOT open pkUnknown while !catLoaded");
+    assert.equal(h.picks.length, 0, "must NOT open pkPick while !catLoaded");
+    assert.equal(h.getPersist(), 0);
+    assert.equal(h.getDelta(), 0);
+    assert.equal(h.getPkAfter(), 1, "must schedule pkAfter so paused camera resumes");
+    assert.equal(h.sb.lastKey, "", "must clear lastKey so immediate rescan is not blocked by 1800ms dup guard");
+    assert.deepEqual(h.toasts, [{ msg: CAT_LOADING_WARN_MSG, kind: "warn" }]);
+
+    // 2) Immediately after catalog finishes loading, rescanning the EXACT same code via camera must work
+    h.sb.catLoaded = true;
+    h.sb.onScanFromCam("3614273667562", { src: "native" });
+    assert.equal(h.added.length, 1, "rescan of same barcode after catLoaded=true must succeed immediately");
+    assert.equal(h.added[0].sku, "LE883300");
+  }
+
+  // 3) USB/typed scan while !catLoaded (even if box already has an N: line) -> must NOT increment NIM or open suggestLegacy picker
+  {
+    const h = makePackHarness({ catLoaded: false, existingNim: true });
+    h.sb.pkScan("3614273667562", true);
+    assert.equal(h.box.lines[0].qty, 1, "must NOT increment existing NIM line while !catLoaded");
+    assert.equal(h.picks.length, 0, "must NOT call suggestLegacy -> pkPick while !catLoaded");
+    assert.equal(h.unknowns.length, 0);
+    assert.equal(h.getPersist(), 0);
+    assert.deepEqual(h.toasts, [{ msg: CAT_LOADING_WARN_MSG, kind: "warn" }]);
+  }
+
+  // 4) Regression: catLoaded=true + unknown code -> existing pkUnknown behavior unchanged
+  {
+    const h = makePackHarness({ catLoaded: true });
+    h.sb.pkScan("9999999999999", false);
+    assert.deepEqual(h.unknowns, ["9999999999999"], "catLoaded=true miss must still open pkUnknown");
+    assert.equal(h.toasts.length, 0);
+  }
+});
+
+test("Bug #7b: Stock Count scScan blocks NIM count when !catLoaded, unlocks scScanLock/scIsDup for rescan, and STILL counts SOH hits", () => {
+  const helpersSrc = [
+    extractCatLoadingMsgVar(PI_HTML),
+    extractOptionalHelper(PI_HTML, "resetScanGuardsForCatLoading"),
+    extractOptionalHelper(PI_HTML, "warnCatalogLoadingRescan"),
+    extractFunction(PI_HTML, "scScanCode"),
+    extractFunction(PI_HTML, "scKey"),
+    extractFunction(PI_HTML, "scIsDup"),
+    extractFunction(PI_HTML, "scMarkAccepted"),
+    extractFunction(PI_HTML, "scUnlockScan"),
+    extractFunction(PI_HTML, "scEans"),
+    extractFunction(PI_HTML, "scBarcodeKeys"),
+    extractFunction(PI_HTML, "scResolve"),
+    extractFunction(PI_HTML, "applyDecoded"),
+    extractFunction(PI_HTML, "onScanFromCam"),
+    extractFunction(PI_HTML, "scScan"),
+  ].filter(Boolean).join("\n");
+
+  const sohRow = { sku: "SOH-001", barcode: "3360374507206", desc: "IN SOH ITEM", brand: "CACHAREL", qty: 5 };
+  const catOnlyRow = { sku: "CAT-999", eans: ["8850000123456"], desc: "CATALOG ONLY ITEM", brand: "PRADA" };
+
+  function makeCountHarness({ catLoaded = false } = {}) {
+    const accepted = [];
+    const toasts = [];
+    let refocusCalls = 0;
+
+    const sb = {
+      window: {},
+      CatalogCore,
+      MODE: "count",
+      PKVIEW: "home",
+      SC: {
+        view: "work",
+        work: "count",
+        mode: "scan",
+        eanMem: {},
+        sess: { id: "S1", soh: [sohRow] },
+      },
+      INDEX: {},
+      catLoaded,
+      pkSheetOpen: false,
+      lastKey: "",
+      lastAt: 0,
+      pkResumeAt: 0,
+      scScanLock: false,
+      scLastScan: "",
+      scLastAt: 0,
+      Date,
+      norm: (s) => String(s || "").trim().replace(/\s+/g, ""),
+      scStripTick: (s) => String(s == null ? "" : s).replace(/^['\u2018\u2019]+/, "").trim(),
+      scCur: () => sb.SC.sess,
+      scWork: () => {},
+      scSohRowForPicker: (sku) => (sku === "SOH-001" ? sohRow : null),
+      scFindSoh: (sku) => (sku === "SOH-001" ? sohRow : null),
+      scCountSheetBlocksScan: () => false,
+      scRejectCountScanWhileSheet: () => false,
+      pkGuardNotSaving: () => false,
+      syncCamState: () => {},
+      vibrate: () => {},
+      beep: () => {},
+      parseScScan: () => null,
+      parsePackScan: () => null,
+      lookup: (code) => (sb.catLoaded && String(code) === "8850000123456" ? [catOnlyRow] : null),
+      scCheckScan: () => {},
+      scPick: () => {},
+      scPersist: () => {},
+      scAccept: (c, raw, opt) => {
+        accepted.push({ sku: c.sku, barcode: c.barcode, raw, flag: opt && opt.flag });
+        sb.scMarkAccepted(raw);
+      },
+      refocusScScanInput: () => { refocusCalls++; },
+      toast: (msg, kind) => { toasts.push({ msg, kind }); },
+    };
+    sb.window = sb;
+    vm.createContext(sb);
+    vm.runInContext(helpersSrc, sb);
+    return { sb, accepted, toasts, getRefocus: () => refocusCalls };
+  }
+
+  // 1) !catLoaded + catalog-only barcode (not in SOH) via camera -> NOT counted, lock & dup cleared, warn toast
+  {
+    const h = makeCountHarness({ catLoaded: false });
+    h.sb.onScanFromCam("8850000123456", { src: "native" });
+    assert.equal(h.accepted.length, 0, "must NOT call scAccept / count NIM while !catLoaded");
+    assert.equal(h.sb.scScanLock, false, "scScanLock must be released");
+    assert.equal(h.sb.scIsDup("8850000123456"), false, "scIsDup must NOT block rescan of same code");
+    assert.equal(h.sb.lastKey, "", "lastKey must be cleared");
+    assert.deepEqual(h.toasts, [{ msg: CAT_LOADING_WARN_MSG, kind: "warn" }]);
+
+    // 2) Immediately after catLoaded=true, rescanning same code via camera succeeds
+    h.sb.catLoaded = true;
+    h.sb.onScanFromCam("8850000123456", { src: "native" });
+    assert.equal(h.accepted.length, 1, "rescan after catLoaded=true must count immediately");
+    assert.equal(h.accepted[0].sku, "CAT-999");
+    assert.equal(h.accepted[0].flag, "");
+  }
+
+  // 3) !catLoaded + barcode present in SOH -> MUST still count normally (not blocked!)
+  {
+    const h = makeCountHarness({ catLoaded: false });
+    h.sb.onScanFromCam("3360374507206", { src: "native" });
+    assert.equal(h.accepted.length, 1, "SOH hit must still count while !catLoaded");
+    assert.equal(h.accepted[0].sku, "SOH-001");
+    assert.equal(h.accepted[0].flag, "");
+    assert.equal(h.toasts.length, 0, "SOH hit must NOT show catalog-loading warning");
+  }
+
+  // 4) Regression: catLoaded=true + unknown barcode -> still counts as NOT IN MASTER
+  {
+    const h = makeCountHarness({ catLoaded: true });
+    h.sb.scScan("9999999999999", true);
+    assert.equal(h.accepted.length, 1);
+    assert.equal(h.accepted[0].flag, "NOT IN MASTER");
+    assert.equal(h.accepted[0].barcode, "9999999999999");
+  }
+});
+
+test("Bug #7c: Stock Count Check mode scCheckScan warns when !catLoaded + miss, allows SOH hits, and allows rescan after load", () => {
+  const helpersSrc = [
+    extractCatLoadingMsgVar(PI_HTML),
+    extractOptionalHelper(PI_HTML, "resetScanGuardsForCatLoading"),
+    extractOptionalHelper(PI_HTML, "warnCatalogLoadingRescan"),
+    extractFunction(PI_HTML, "scScanCode"),
+    extractFunction(PI_HTML, "scKey"),
+    extractFunction(PI_HTML, "scIsDup"),
+    extractFunction(PI_HTML, "scMarkAccepted"),
+    extractFunction(PI_HTML, "scUnlockScan"),
+    extractFunction(PI_HTML, "scEans"),
+    extractFunction(PI_HTML, "scBarcodeKeys"),
+    extractFunction(PI_HTML, "scResolve"),
+    extractFunction(PI_HTML, "scCheckScan"),
+  ].filter(Boolean).join("\n");
+
+  const sohRow = { sku: "SOH-001", barcode: "3360374507206", desc: "IN SOH ITEM", brand: "CACHAREL", qty: 5 };
+  const catOnlyRow = { sku: "CAT-999", eans: ["8850000123456"], desc: "CATALOG ONLY ITEM", brand: "PRADA" };
+
+  function makeCheckHarness({ catLoaded = false } = {}) {
+    const shown = [];
+    const toasts = [];
+    const sb = {
+      window: {},
+      CatalogCore,
+      SC: { view: "work", work: "count", mode: "check", sess: { id: "S1", soh: [sohRow] } },
+      INDEX: {},
+      catLoaded,
+      lastKey: "",
+      lastAt: 0,
+      scScanLock: false,
+      scLastScan: "",
+      scLastAt: 0,
+      Date,
+      scStripTick: (s) => String(s == null ? "" : s).replace(/^['\u2018\u2019]+/, "").trim(),
+      scWork: () => {},
+      scCheckSohContext: () => ({ ready: true, loading: false, needSoh: false }),
+      scCheckLookupFromCand: (c, raw) => ({
+        sku: c.sku || "",
+        barcode: c.barcode || raw,
+        inSoh: c.sku === "SOH-001",
+        flag: c.sku ? "" : "NOT IN MASTER",
+        status: { status: c.sku ? "ok" : "missing", text: c.sku ? "OK" : "ไม่มีในระบบ" },
+      }),
+      scCheckShow: (hit) => { shown.push(hit); },
+      scPick: () => {},
+      scSohRowForPicker: (sku) => (sku === "SOH-001" ? sohRow : null),
+      scFindSoh: (sku) => (sku === "SOH-001" ? sohRow : null),
+      lookup: (code) => (sb.catLoaded && String(code) === "8850000123456" ? [catOnlyRow] : null),
+      vibrate: () => {},
+      beep: () => {},
+      refocusScScanInput: () => {},
+      toast: (msg, kind) => { toasts.push({ msg, kind }); },
+    };
+    sb.window = sb;
+    vm.createContext(sb);
+    vm.runInContext(helpersSrc, sb);
+    return { sb, shown, toasts };
+  }
+
+  // 1) !catLoaded + miss -> must NOT show "ไม่มีในระบบ", must unlock + warn
+  {
+    const h = makeCheckHarness({ catLoaded: false });
+    h.sb.scCheckScan("8850000123456", false);
+    assert.equal(h.shown.length, 0, "must NOT show not-in-master check card while !catLoaded");
+    assert.equal(h.sb.scScanLock, false);
+    assert.equal(h.sb.scIsDup("8850000123456"), false);
+    assert.deepEqual(h.toasts, [{ msg: CAT_LOADING_WARN_MSG, kind: "warn" }]);
+
+    // Rescan same code immediately after catLoaded=true -> shows hit
+    h.sb.catLoaded = true;
+    h.sb.scCheckScan("8850000123456", false);
+    assert.equal(h.shown.length, 1);
+    assert.equal(h.shown[0].sku, "CAT-999");
+  }
+
+  // 2) !catLoaded + SOH hit -> still shows SOH result
+  {
+    const h = makeCheckHarness({ catLoaded: false });
+    h.sb.scCheckScan("3360374507206", false);
+    assert.equal(h.shown.length, 1);
+    assert.equal(h.shown[0].sku, "SOH-001");
+  }
+
+  // 3) Regression: catLoaded=true + unknown -> still shows NIM check card
+  {
+    const h = makeCheckHarness({ catLoaded: true });
+    h.sb.scCheckScan("9999999999999", true);
+    assert.equal(h.shown.length, 1);
+    assert.equal(h.shown[0].flag, "NOT IN MASTER");
+  }
+});
+
+test("Bug #7d: Product Info infoApplyScan + searchManual warns when !catLoaded + miss instead of showNotFound, resumes paused cam, and keeps catLoaded=true unchanged", () => {
+  const helpersSrc = [
+    extractCatLoadingMsgVar(PI_HTML),
+    extractOptionalHelper(PI_HTML, "resetScanGuardsForCatLoading"),
+    extractOptionalHelper(PI_HTML, "warnCatalogLoadingRescan"),
+    extractFunction(PI_HTML, "applyDecoded"),
+    extractFunction(PI_HTML, "onScanFromCam"),
+    extractFunction(PI_HTML, "infoApplyScan"),
+    extractFunction(PI_HTML, "searchManual"),
+  ].filter(Boolean).join("\n");
+
+  const catalogRow = { sku: "LE883300", eans: ["3614273667562"], desc: "PRADA PARADOXE" };
+
+  function makeInfoHarness({ catLoaded = false, q = "3614273667562", camPaused = true } = {}) {
+    const notFound = [];
+    const shownHits = [];
+    const shownResults = [];
+    const logs = [];
+    const toasts = [];
+    let resumeCamCalls = 0;
+    let stopCamCalls = 0;
+    const qEl = { value: q, focus() {}, blur() {} };
+
+    const sb = {
+      window: {},
+      MODE: "info",
+      PKVIEW: "home",
+      SC: { view: "home", work: "count", mode: "scan", sess: null },
+      SUGS: [],
+      sugTimer: null,
+      sugIndex: -1,
+      sugUserNav: false,
+      catLoaded,
+      pkSheetOpen: false,
+      camUserOn: true,
+      camOk: true,
+      camPaused,
+      lastKey: "",
+      lastAt: 0,
+      pkResumeAt: 0,
+      scScanLock: false,
+      scLastScan: "",
+      scLastAt: 0,
+      Date,
+      $: (id) => (id === "q" ? qEl : null),
+      norm: (s) => String(s || "").trim().replace(/\s+/g, ""),
+      searchQueryText: (s) => String(s || "").trim(),
+      lookup: (code) => (sb.catLoaded && String(code) === "3614273667562" ? [catalogRow] : null),
+      infoResolveHits: (code) => {
+        const hits = sb.lookup(code);
+        return hits && hits.length ? { hits, code } : null;
+      },
+      infoScanTypeBlocked: () => {},
+      suggestInfoSmart: () => ({ hits: [] }),
+      ensureSmartIndex: () => null,
+      hideSug: () => {},
+      pkResolveTypedBoxEnter: () => null,
+      scRejectCountScanWhileSheet: () => false,
+      scCountSheetBlocksScan: () => false,
+      scCur: () => null,
+      scIsDup: () => false,
+      scScanCode: (s) => String(s || "").trim(),
+      pkGuardNotSaving: () => false,
+      syncCamState: () => {},
+      vibrate: () => {},
+      beep: () => {},
+      parseScScan: () => null,
+      parsePackScan: () => null,
+      curBox: () => null,
+      showNotFound: (code) => { notFound.push(code); },
+      showHits: (hits, code) => { shownHits.push({ hits, code }); },
+      showResult: (row, code) => { shownResults.push({ row, code }); },
+      logScan: (code, skus) => { logs.push({ code, skus }); },
+      resumeCam: () => { resumeCamCalls++; sb.camPaused = false; },
+      stopCam: () => { stopCamCalls++; },
+      toast: (msg, kind) => { toasts.push({ msg, kind }); },
+    };
+    sb.window = sb;
+    vm.createContext(sb);
+    vm.runInContext(helpersSrc, sb);
+    return {
+      sb,
+      notFound,
+      shownHits,
+      shownResults,
+      logs,
+      toasts,
+      getResumeCam: () => resumeCamCalls,
+      getStopCam: () => stopCamCalls,
+    };
+  }
+
+  // 1) Camera scan via onScanFromCam -> infoApplyScan while !catLoaded
+  {
+    const h = makeInfoHarness({ catLoaded: false, camPaused: true });
+    h.sb.onScanFromCam("3614273667562", { src: "native" });
+    assert.equal(h.notFound.length, 0, "infoApplyScan must NOT call showNotFound while !catLoaded");
+    assert.equal(h.logs.length, 0, "must NOT log empty scan while !catLoaded");
+    assert.equal(h.sb.lastKey, "", "must clear lastKey");
+    assert.equal(h.getResumeCam(), 1, "must resume paused camera so viewfinder does not freeze");
+    assert.deepEqual(h.toasts, [{ msg: CAT_LOADING_WARN_MSG, kind: "warn" }]);
+
+    // Rescan same code after catLoaded=true -> shows hit
+    h.sb.catLoaded = true;
+    h.sb.onScanFromCam("3614273667562", { src: "native" });
+    assert.equal(h.shownHits.length, 1);
+    assert.equal(h.shownHits[0].hits[0].sku, "LE883300");
+  }
+
+  // 2) USB/Enter via searchManual on Info tab while !catLoaded
+  {
+    const h = makeInfoHarness({ catLoaded: false, q: "3614273667562" });
+    h.sb.searchManual();
+    assert.equal(h.notFound.length, 0, "searchManual(info) must NOT call showNotFound while !catLoaded");
+    assert.equal(h.getStopCam(), 0, "must NOT stop camera when aborting due to !catLoaded");
+    assert.deepEqual(h.toasts, [{ msg: CAT_LOADING_WARN_MSG, kind: "warn" }]);
+  }
+
+  // 3) Regression: catLoaded=true + miss -> showNotFound called normally
+  {
+    const h = makeInfoHarness({ catLoaded: true, q: "9999999999999" });
+    h.sb.infoApplyScan("9999999999999");
+    assert.deepEqual(h.notFound, ["9999999999999"]);
+    assert.equal(h.toasts.length, 0);
+  }
+});
+
+
 
 
