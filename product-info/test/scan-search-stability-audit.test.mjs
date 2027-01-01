@@ -15,7 +15,9 @@ import { fileURLToPath } from "node:url";
 
 import * as ScBatchMod from "../lib/sc-batch.mjs";
 import { createCamController } from "../lib/cam-scan.mjs";
-import { searchCatalog } from "../lib/catalog-core.mjs";
+import * as CatalogCore from "../lib/catalog-core.mjs";
+const { searchCatalog, barcodeIndexKeys } = CatalogCore;
+import * as CamBarcode from "../lib/cam-barcode.mjs";
 import ScScanWedge, {
   SC_WEDGE_BURST_GAP_MS,
   SC_WEDGE_BURST_MAX_MS,
@@ -25,13 +27,14 @@ import ScScanWedge, {
   scWedgeTerminatorCommit,
   scDocWedgeHandleEvent,
 } from "../lib/sc-scan-wedge.mjs";
-import { normalizeScanCode } from "../lib/sc-scan-code.mjs";
+import ScScanCode, { normalizeScanCode } from "../lib/sc-scan-code.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WORKTREE = path.resolve(__dirname, "../..");
 const PI_HTML = fs.readFileSync(path.join(WORKTREE, "product-info/index.html"), "utf8");
 const ROOT_HTML = fs.readFileSync(path.join(WORKTREE, "index.html"), "utf8");
 const CAM_SCAN_SRC = fs.readFileSync(path.join(WORKTREE, "product-info/lib/cam-scan.mjs"), "utf8");
+const WORKER_SRC = fs.readFileSync(path.join(WORKTREE, "product-info/lib/cam-zxing-worker.mjs"), "utf8");
 
 function extractFunction(src, name) {
   const sig = "function " + name + "(";
@@ -1710,5 +1713,420 @@ test("Bug #4 Review #1 & #2: 4-7 digit numeric SKUs with post-'+' punctuation co
   assert.equal(boundary4.term.commit, true, "4-char head before '+' must commit");
   assert.equal(boundary4.term.text, "1107");
 });
+
+/* ============================ BUG #2 ============================ */
+
+function makeScResolveHarness({ catalogRows = [], sohRows = [], withCatalogCore = true } = {}) {
+  const fns = [
+    "unpack",
+    "norm",
+    "gtinOf",
+    "addKey",
+    "addCode",
+    "buildIndex",
+    "variants",
+    "findExact",
+    "skuToken",
+    "candidates",
+    "lookup",
+    "scStripTick",
+    "scScanCode",
+    "scKey",
+    "scEans",
+    "scFindSoh",
+    "scResolve",
+  ];
+  const extracted = fns.map((name) => extractFunction(PI_HTML, name));
+  if (/function scBarcodeKeys\s*\(/.test(PI_HTML)) {
+    extracted.push(extractFunction(PI_HTML, "scBarcodeKeys"));
+  }
+  const sohIndex = withCatalogCore ? CatalogCore.buildSohLookupIndex(sohRows) : null;
+  const sb = {
+    INDEX: {},
+    BYSKU: Object.create(null),
+    CATALOG: [],
+    META: { count: 0, updated: "" },
+    SC: {
+      sess: { soh: sohRows },
+      sohIndex,
+    },
+    window: {
+      CatalogCore: withCatalogCore ? CatalogCore : null,
+      ScScanCode,
+    },
+    CatalogCore: withCatalogCore ? CatalogCore : null,
+    ScScanCode,
+    scSohRowForPicker: () => null,
+    URL,
+  };
+  vm.createContext(sb);
+  vm.runInContext(extracted.join("\n"), sb);
+  sb.buildIndex({ rows: catalogRows });
+  return sb;
+}
+
+test("Bug #2: scResolve matches 12<->13 digit UPC-A (and 11/14 digit leading-zero forms) across SOH and Master while guarding <8-digit SKUs", () => {
+  const catalogRows = [
+    ["SKU-SOH12", "BRAND", "", "SOH 12-DIGIT ITEM", "STOCK", "EDP", "Active", "042100005264", "", ""],
+    ["SKU-CAT12", "BRAND", "", "CAT 12-DIGIT ITEM", "STOCK", "EDP", "Active", "719346012345", "", ""],
+    ["SKU-SOH13", "BRAND", "", "SOH 13-DIGIT ITEM", "STOCK", "EDP", "Active", "0888066001234", "", ""],
+    ["SKU-CAT13", "BRAND", "", "CAT 13-DIGIT ITEM", "STOCK", "EDP", "Active", "0654321098765", "", ""],
+    ["SKU-SHARED-A", "BRAND", "", "SHARED UPC STOCK", "STOCK", "EDP", "Active", "012345678905", "", ""],
+    ["SKU-SHARED-B", "BRAND", "", "SHARED UPC TESTER", "TESTER", "EDP", "Active", "0012345678905", "", ""],
+    ["000002", "BRAND", "", "SHORT ZERO SKU", "GWP", "GWP", "Active", "0000002", "", ""],
+  ];
+  const sohRows = [
+    { sku: "SKU-SOH12", barcode: "042100005264", desc: "SOH 12-DIGIT ITEM", qty: 3 },
+    { sku: "SKU-SOH13", barcode: "0888066001234", desc: "SOH 13-DIGIT ITEM", qty: 2 },
+    { sku: "SKU-SOH11", barcode: "42100005269", desc: "EXCEL ZERO DROPPED 11-DIGIT", qty: 1 },
+  ];
+  const sb = makeScResolveHarness({ catalogRows, sohRows });
+
+  // 1) Camera emits 13-digit UPC-A with leading '0' ("0042100005264") -> matches 12-digit SOH ("042100005264")
+  const r1 = sb.scResolve("0042100005264");
+  assert.equal(r1.cands.length, 1, "13-digit scan must match 12-digit SOH barcode");
+  assert.equal(r1.cands[0].sku, "SKU-SOH12");
+  assert.equal(r1.cands[0].from, "soh-ean");
+
+  // 2) Camera emits 13-digit ("0719346012345") -> matches 12-digit Master catalog ("719346012345")
+  const r2 = sb.scResolve("0719346012345");
+  assert.equal(r2.cands.length, 1, "13-digit scan must match 12-digit Master catalog barcode");
+  assert.equal(r2.cands[0].sku, "SKU-CAT12");
+  assert.equal(r2.cands[0].from, "ean");
+
+  // 3) Reverse: 12-digit scan ("888066001234") -> matches 13-digit SOH ("0888066001234")
+  const r3 = sb.scResolve("888066001234");
+  assert.equal(r3.cands.length, 1, "12-digit scan must match 13-digit SOH barcode");
+  assert.equal(r3.cands[0].sku, "SKU-SOH13");
+  assert.equal(r3.cands[0].from, "soh-ean");
+
+  // 4) Reverse: 12-digit scan ("654321098765") -> matches 13-digit Master catalog ("0654321098765")
+  const r4 = sb.scResolve("654321098765");
+  assert.equal(r4.cands.length, 1, "12-digit scan must match 13-digit Master catalog barcode");
+  assert.equal(r4.cands[0].sku, "SKU-CAT13");
+  assert.equal(r4.cands[0].from, "ean");
+
+  // 5) 13-digit scan ("0042100005269") -> matches Excel zero-dropped 11-digit SOH ("42100005269")
+  const r5 = sb.scResolve("0042100005269");
+  assert.equal(r5.cands.length, 1, "13-digit scan must match 11-digit zero-dropped SOH barcode");
+  assert.equal(r5.cands[0].sku, "SKU-SOH11");
+  assert.equal(r5.cands[0].from, "soh-ean");
+
+  // 6) Shared UPC-A where one row has 12-digit and another has 13-digit -> BOTH candidates returned
+  const r6 = sb.scResolve("0012345678905");
+  assert.deepEqual(
+    Array.from(r6.cands, (c) => c.sku).sort(),
+    ["SKU-SHARED-A", "SKU-SHARED-B"],
+    "shared 12/13-digit UPC-A must return both candidates for picker"
+  );
+
+  // 7) Short leading-zero code (<8 digits after zero strip) must NOT falsely cross-match via barcodeIndexKeys
+  assert.deepEqual(barcodeIndexKeys("000002"), ["000002"]);
+  const r7 = sb.scResolve("000002");
+  assert.equal(r7.cands.length, 1);
+  assert.equal(r7.cands[0].sku, "000002");
+  assert.equal(r7.cands[0].from, "sku", "000002 must match SKU, NOT cross-match 7-digit EAN 0000002");
+});
+
+test("Bug #2: scResolve preserves strict priority order: soh-ean -> ean -> soh (SKU) -> sku", () => {
+  const catalogRows = [
+    ["CAT-ONLY-EAN", "BRAND", "", "CAT EAN ITEM", "STOCK", "EDP", "Active", "0042100005264", "", ""],
+    ["CAT-EAN-ONLY", "BRAND", "", "CAT EAN 2", "STOCK", "EDP", "Active", "719346012345", "", ""],
+    ["SKU-IN-BOTH", "BRAND", "", "BOTH ITEM", "STOCK", "EDP", "Active", "", "", ""],
+    ["T-SKU-IN-BOTH", "BRAND", "", "BOTH TESTER", "TESTER", "EDP", "Active", "", "", ""],
+    ["CAT-SKU-ONLY", "BRAND", "", "CAT SKU", "STOCK", "EDP", "Active", "", "", ""],
+  ];
+  const sohRows = [
+    { sku: "SOH-WIN-EAN", barcode: "042100005264", desc: "SOH EAN WINNER", qty: 5 },
+    { sku: "SKU-IN-BOTH", barcode: "", desc: "SOH SKU", qty: 4 },
+    { sku: "T-SKU-IN-BOTH", barcode: "", desc: "SOH TESTER SKU", qty: 1 },
+  ];
+  const sb = makeScResolveHarness({ catalogRows, sohRows });
+
+  // Priority 1: soh-ean beats catalog ean (even across 12<->13 digit forms)
+  const p1 = sb.scResolve("0042100005264");
+  assert.equal(p1.cands.length, 1);
+  assert.equal(p1.cands[0].sku, "SOH-WIN-EAN");
+  assert.equal(p1.cands[0].from, "soh-ean");
+
+  // Priority 2: ean (catalog) when not in soh-ean
+  const p2 = sb.scResolve("0719346012345");
+  assert.equal(p2.cands.length, 1);
+  assert.equal(p2.cands[0].sku, "CAT-EAN-ONLY");
+  assert.equal(p2.cands[0].from, "ean");
+
+  // Priority 3: soh (SKU + T- tester pair) beats catalog sku for the same SKU
+  const p3 = sb.scResolve("SKU-IN-BOTH");
+  const bySku3 = Object.fromEntries(p3.cands.map((c) => [c.sku, c.from]));
+  assert.equal(bySku3["SKU-IN-BOTH"], "soh");
+  assert.equal(bySku3["T-SKU-IN-BOTH"], "soh");
+
+  // Priority 4: sku (catalog only)
+  const p4 = sb.scResolve("CAT-SKU-ONLY");
+  assert.equal(p4.cands.length, 1);
+  assert.equal(p4.cands[0].sku, "CAT-SKU-ONLY");
+  assert.equal(p4.cands[0].from, "sku");
+});
+
+/* ============================ BUG #3 ============================ */
+
+test("Bug #3a: normalizeBarcode accepts 4-7 digit numeric SKUs ONLY for code_128/code128/qr_code and keeps rejecting empty/other formats", () => {
+  const { normalizeBarcode } = CamBarcode;
+
+  // 4-7 digits + code_128 / code128 / Code128 / qr_code / QRCode -> ok: true
+  for (const code of ["1234", "12345", "000002", "1110042"]) {
+    for (const fmt of ["code_128", "code128", "Code128", "qr_code", "QRCode"]) {
+      const r = normalizeBarcode(code, { format: fmt });
+      assert.equal(r.ok, true, `${code} with format ${fmt} must be accepted`);
+      assert.equal(r.text, code, `${code} with format ${fmt} must keep verbatim text`);
+    }
+  }
+
+  // 4-7 digits + empty or retail/other format -> STILL rejected (partial)
+  for (const code of ["1234", "12345", "000002", "1110042"]) {
+    for (const fmt of [undefined, "", "ean_13", "EAN13", "ean_8", "upc_a", "upc_e"]) {
+      const r = normalizeBarcode(code, fmt === undefined ? undefined : { format: fmt });
+      assert.equal(r.ok, false, `${code} with format ${JSON.stringify(fmt)} must stay rejected`);
+      assert.equal(r.reason, "partial");
+    }
+  }
+
+  // < 4 digits still rejected even with code_128 / qr_code
+  for (const fmt of ["code_128", "qr_code"]) {
+    const r = normalizeBarcode("123", { format: fmt });
+    assert.equal(r.ok, false, `3-digit code with ${fmt} must stay rejected`);
+    assert.equal(r.reason, "short");
+  }
+});
+
+test("Bug #3b: normalizeBarcode 8-digit UPC-E skips expansion ONLY for ean_8/qr_code/code_128 and keeps expanding when format is empty or upc_e", () => {
+  const { normalizeBarcode, gtinChecksumOk } = CamBarcode;
+
+  // Verify test fixtures pass GTIN checksum and start with 0/1 (trigger expandUpce when format unknown)
+  assert.equal(gtinChecksumOk("10000083"), true);
+  assert.equal(gtinChecksumOk("01234565"), true);
+
+  // Format empty / unknown -> MUST STILL expand UPC-E (explicit user requirement)
+  const empty1 = normalizeBarcode("10000083");
+  assert.equal(empty1.ok, true);
+  assert.equal(empty1.kind, "upce");
+  assert.equal(empty1.text, "0100000000083");
+
+  const empty2 = normalizeBarcode("01234565", { format: "" });
+  assert.equal(empty2.ok, true);
+  assert.equal(empty2.kind, "upce");
+  assert.equal(empty2.text, "0012345000065");
+
+  // Explicit upc_e / UPCE -> MUST expand UPC-E
+  for (const fmt of ["upc_e", "UPCE", "UPC-E"]) {
+    const upce = normalizeBarcode("01234565", { format: fmt });
+    assert.equal(upce.ok, true);
+    assert.equal(upce.kind, "upce");
+    assert.equal(upce.text, "0012345000065");
+  }
+
+  // Explicit ean_8 / EAN-8 / EAN8 -> MUST NOT expand UPC-E
+  for (const fmt of ["ean_8", "EAN-8", "EAN8"]) {
+    const e1 = normalizeBarcode("10000083", { format: fmt });
+    assert.equal(e1.ok, true);
+    assert.equal(e1.text, "10000083", `10000083 with ${fmt} must NOT expand UPC-E`);
+    assert.equal(e1.kind, "ean8");
+
+    const e2 = normalizeBarcode("01234565", { format: fmt });
+    assert.equal(e2.ok, true);
+    assert.equal(e2.text, "01234565", `01234565 with ${fmt} must NOT expand UPC-E`);
+    assert.equal(e2.kind, "ean8");
+  }
+
+  // Explicit code_128 / Code128 / qr_code / QRCode -> MUST NOT expand UPC-E
+  for (const fmt of ["code_128", "code128", "Code128", "qr_code", "QRCode"]) {
+    const r = normalizeBarcode("10000083", { format: fmt });
+    assert.equal(r.ok, true);
+    assert.equal(r.text, "10000083", `10000083 with ${fmt} must NOT expand UPC-E`);
+    assert.equal(r.kind, "code128");
+  }
+});
+
+test("Bug #3c: normalizeBarcodeFormat maps zxing format names to native snake_case keys", () => {
+  assert.equal(typeof CamBarcode.normalizeBarcodeFormat, "function", "normalizeBarcodeFormat must be exported from cam-barcode.mjs");
+  const fn = CamBarcode.normalizeBarcodeFormat;
+  assert.equal(fn("Code128"), "code_128");
+  assert.equal(fn("code128"), "code_128");
+  assert.equal(fn("code_128"), "code_128");
+  assert.equal(fn("EAN-8"), "ean_8");
+  assert.equal(fn("EAN8"), "ean_8");
+  assert.equal(fn("ean_8"), "ean_8");
+  assert.equal(fn("EAN-13"), "ean_13");
+  assert.equal(fn("EAN13"), "ean_13");
+  assert.equal(fn("UPC-A"), "upc_a");
+  assert.equal(fn("UPCA"), "upc_a");
+  assert.equal(fn("UPC-E"), "upc_e");
+  assert.equal(fn("UPCE"), "upc_e");
+  assert.equal(fn("QRCode"), "qr_code");
+  assert.equal(fn("QRCodeModel2"), "qr_code");
+  assert.equal(fn("qr_code"), "qr_code");
+  assert.equal(fn("DataMatrix"), "data_matrix");
+  assert.equal(fn(""), "");
+  assert.equal(fn(null), "");
+});
+
+test("Bug #3d: cam-zxing-worker posts results[0].format and cam-scan wasm path forwards normalized format to considerText", async () => {
+  // 1) Execute cam-zxing-worker.mjs onmessage directly in VM with mocked readBarcodes
+  const posted = [];
+  let mockResults = [{ text: "1110042", format: "Code128" }];
+  const workerSelf = {
+    onmessage: null,
+    postMessage(msg) {
+      posted.push(msg);
+    },
+  };
+  // Strip import.meta.url references & inject mocked loadZxingApi/readBarcodes
+  const patchedWorker = WORKER_SRC
+    .replace(/import\.meta\.url/g, '"file:///mock/product-info/lib/cam-zxing-worker.mjs"')
+    .replace(
+      "var prepareZXingModule = null;\nvar readBarcodes = null;",
+      "var prepareZXingModule = function(){ return Promise.resolve(); };\nvar readBarcodes = function(){ return Promise.resolve(__getMockResults()); };"
+    );
+  const wCtx = {
+    self: workerSelf,
+    URL,
+    Uint8ClampedArray,
+    ImageData: function ImageData(data, w, h) {
+      this.data = data;
+      this.width = w;
+      this.height = h;
+    },
+    __getMockResults: () => mockResults,
+  };
+  vm.createContext(wCtx);
+  vm.runInContext(patchedWorker, wCtx);
+  assert.equal(typeof workerSelf.onmessage, "function");
+
+  const frameBuf = new Uint8ClampedArray(16).buffer;
+  workerSelf.onmessage({ data: { id: 1, width: 2, height: 2, buffer: frameBuf, formats: ["Code128"] } });
+  for (let i = 0; i < 10 && posted.length < 1; i++) await tick();
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].id, 1);
+  assert.equal(posted[0].ok, true);
+  assert.equal(posted[0].text, "1110042");
+  assert.equal(posted[0].format, "Code128", "worker must include results[0].format in postMessage");
+
+  mockResults = [{ text: "10000083", format: "EAN8" }];
+  workerSelf.onmessage({ data: { id: 2, width: 2, height: 2, buffer: new Uint8ClampedArray(16).buffer, formats: ["EAN8"] } });
+  for (let i = 0; i < 10 && posted.length < 2; i++) await tick();
+  assert.equal(posted[1].text, "10000083");
+  assert.equal(posted[1].format, "EAN8", "worker must include EAN8 format in postMessage");
+
+  // 2) Verify cam-scan.mjs wasm path preserves worker format through decodeWithZxingWorker -> decodeRoiWithWasm -> loopTick -> considerText
+  assert.doesNotMatch(
+    CAM_SCAN_SRC,
+    /decodeRoiWithWasm\(v\)\.then\(function \(text\) \{\s*return \{ text: text \|\| "", format: "" \};/,
+    "cam-scan.mjs wasm path must NOT discard format to empty string"
+  );
+
+  // Execute live createCamController wasm path with a mocked Worker (no BarcodeDetector -> wasm fallback)
+  const prevWorker = globalThis.Worker;
+  const prevBarcodeDetector = globalThis.BarcodeDetector;
+  let workerReplyQueue = [
+    { text: "1110042", format: "Code128" },
+    { text: "1110042", format: "Code128" }, // 2nd hit for wasm Code128 consensus (need=2)
+    { text: "10000083", format: "EAN8" },   // 1 hit for checksum-valid EAN8 (need=1), must NOT expand UPC-E
+    { text: "12345", format: "" },          // empty format 5-digit -> must be rejected
+    { text: "12345", format: "" },
+  ];
+  class MockWorker {
+    constructor() {
+      this._listeners = [];
+    }
+    addEventListener(type, fn) {
+      if (type === "message") this._listeners.push(fn);
+    }
+    removeEventListener(type, fn) {
+      this._listeners = this._listeners.filter((f) => f !== fn);
+    }
+    postMessage(msg) {
+      if (msg.warm) {
+        queueMicrotask(() => this._emit({ id: msg.id, text: "", format: "", ok: true, warm: true }));
+        return;
+      }
+      const next = workerReplyQueue.length ? workerReplyQueue.shift() : { text: "", format: "" };
+      queueMicrotask(() => this._emit({ id: msg.id, text: next.text, format: next.format, ok: true }));
+    }
+    _emit(data) {
+      for (const fn of this._listeners.slice()) fn({ data });
+    }
+  }
+
+  const hits = [];
+  const fakeCanvas = {
+    width: 100,
+    height: 50,
+    getContext() {
+      return {
+        drawImage() {},
+        getImageData(x, y, w, h) {
+          return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
+        },
+      };
+    },
+  };
+  const nodes = { reader: { innerHTML: "" }, "file-reader": { innerHTML: "" } };
+  globalThis.document = {
+    getElementById(id) {
+      return nodes[id] || null;
+    },
+    createElement(tag) {
+      if (tag === "canvas") return fakeCanvas;
+      return { src: "", onload: null, onerror: null, style: {} };
+    },
+    head: { appendChild() {} },
+    querySelector(sel) {
+      if (sel === "#reader video") {
+        return {
+          readyState: 4,
+          videoWidth: 640,
+          videoHeight: 480,
+          srcObject: { getVideoTracks: () => [{ readyState: "live" }] },
+        };
+      }
+      return null;
+    },
+  };
+  globalThis.window = globalThis;
+  delete globalThis.BarcodeDetector;
+  globalThis.Worker = MockWorker;
+  installMockScanner();
+
+  const cam = createCamController({
+    readerId: "reader",
+    fileReaderId: "file-reader",
+    getMode: () => "count",
+    isEnabled: () => true,
+    onHit: (text, meta) => hits.push({ text, meta }),
+    onLive: () => {},
+    onError: () => {},
+  });
+
+  try {
+    cam.start();
+    // Wait long enough for 5 loop ticks (~100ms each) to process all queued worker replies
+    for (let i = 0; i < 80 && hits.length < 2; i++) {
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    // Give extra ticks to confirm "12345" with empty format is rejected (never emits 3rd hit)
+    await new Promise((r) => setTimeout(r, 250));
+    assert.equal(hits.length, 2, `expected 2 hits (1110042 Code128 + 10000083 EAN8), got ${JSON.stringify(hits)}`);
+    assert.equal(hits[0].text, "1110042");
+    assert.equal(hits[0].meta.format, "code_128");
+    assert.equal(hits[1].text, "10000083", "wasm EAN8 10000083 must NOT expand UPC-E to 0100000000083");
+    assert.equal(hits[1].meta.format, "ean_8");
+  } finally {
+    await cam.stop();
+    if (prevWorker === undefined) delete globalThis.Worker;
+    else globalThis.Worker = prevWorker;
+    if (prevBarcodeDetector !== undefined) globalThis.BarcodeDetector = prevBarcodeDetector;
+  }
+});
+
 
 

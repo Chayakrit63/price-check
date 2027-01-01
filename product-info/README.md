@@ -4,7 +4,7 @@ Client for Prestige packing lists (PK) and stock count. Serves from this folder 
 
 ## Version
 
-Client version string: **`20261231c`** (`APP_VER` in `index.html` and `product-info/version.json`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
+Client version string: **`20261231d`** (`APP_VER` in `index.html` and `product-info/version.json`, matched by `CatalogCore.VERSION` / `CamScan` / `ScOpenProgress` / `PackingBackend.VERSION` / `CatalogBackend.VERSION` / `PosSoh` / `StockCountBackend` / `ScBatch` / `PackingActiveCounter` / `ScScanWedge.VERSION` / `ScScanCode.VERSION` / `GrfExport.VERSION`).
 
 ### Counter Check By-PK Direct Open Box (`20261228d`)
 - **Direct box opening from `แยกตามกล่อง PK`:** Replaces the row `ไปค้นหา` button (`data-pack-go`) inside Counter Check's `แยกตามกล่อง PK` table with **`เปิดกล่อง`** (`data-open-pk-box="<full box_no>"` + `data-open-pk-sku`), and adds a compact **`เปิดกล่อง`** button on each PK card header (sibling inside `.ctr-pk-card-hd-row` with `stopPropagation()` so it never toggles collapse/expand). Opens the exact box via `pkOpenView` using full `box_no` (handling legacy `PK-YYMMDD-###`, per-counter `PK-<TAG>-YYMMDD-###`, and unsaved local drafts) and scrolls/highlights the clicked SKU row (`.vt tr.vt-focus`, Light + Dark + `prefers-reduced-motion`). Leaves the `รายการ SKU` tab's `+ แพ็ค` / `ไปค้นหา` (`jumpToPackRow`) untouched.

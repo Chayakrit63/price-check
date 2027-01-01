@@ -8,6 +8,7 @@
  */
 import {
   normalizeBarcode,
+  normalizeBarcodeFormat,
   barcodeConsensusPush,
   barcodeFormatsForMode,
   stripBarcodeRaw,
@@ -145,14 +146,17 @@ export function warmZxingWorker(opts) {
 
 function decodeWithZxingWorker(imageData, formats, rotate90) {
   return ensureZxingWorker().then(function (w) {
-    if (!w || !imageData) return "";
+    if (!w || !imageData) return { text: "", format: "" };
     var id = ++zxingReqId;
     return new Promise(function (resolve) {
       function onMsg(ev) {
         var d = ev.data || {};
         if (d.id !== id) return;
         w.removeEventListener("message", onMsg);
-        resolve(d.text || "");
+        resolve({
+          text: d.text ? String(d.text) : "",
+          format: normalizeBarcodeFormat(d.format),
+        });
       }
       w.addEventListener("message", onMsg);
       try {
@@ -173,7 +177,7 @@ function decodeWithZxingWorker(imageData, formats, rotate90) {
         );
       } catch (e) {
         w.removeEventListener("message", onMsg);
-        resolve("");
+        resolve({ text: "", format: "" });
       }
     });
   });
@@ -501,19 +505,20 @@ export function createCamController(opts) {
 
   function considerText(raw, src, format) {
     if (!scanning || blocked()) return;
-    var peek = normalizeBarcode(raw, { format: format });
+    var fmt = normalizeBarcodeFormat(format);
+    var peek = normalizeBarcode(raw, { format: fmt });
     var need = consensusNeed(src, peek && peek.kind);
     var res = barcodeConsensusPush(consensusState, raw, {
       need: need,
       windowMs: Number(opts.consensusWindowMs) || 450,
-      format: format,
+      format: fmt,
     });
     consensusState = res.state || consensusState;
     if (res.rejected) return;
     if (!res.accept) return;
     consensusState = { text: "", times: [] };
     window.__lastSrc = src;
-    emitHit(res.text, { src: src, kind: res.kind, hits: res.hits, format: format || "" });
+    emitHit(res.text, { src: src, kind: res.kind, hits: res.hits, format: fmt });
   }
 
   function stopLoop() {
@@ -532,12 +537,12 @@ export function createCamController(opts) {
 
   function decodeRoiWithWasm(v) {
     var c = bandCanvas(v, { downscale: false });
-    if (!c) return Promise.resolve("");
+    if (!c) return Promise.resolve({ text: "", format: "" });
     var ctx = c.getContext("2d", { willReadFrequently: true });
     var img = ctx.getImageData(0, 0, c.width, c.height);
     var formats = zxingFormatsForKeys(formatKeys());
-    return decodeWithZxingWorker(img, formats, false).then(function (text) {
-      if (text) return text;
+    return decodeWithZxingWorker(img, formats, false).then(function (hit) {
+      if (hit && hit.text) return hit;
       // Second pass: 90° CW rotation of the same ROI
       var img2 = ctx.getImageData(0, 0, c.width, c.height);
       return decodeWithZxingWorker(img2, formats, true);
@@ -571,8 +576,11 @@ export function createCamController(opts) {
       });
     } else if (usingWasmFallback) {
       srcTag = "wasm";
-      p = decodeRoiWithWasm(v).then(function (text) {
-        return { text: text || "", format: "" };
+      p = decodeRoiWithWasm(v).then(function (hit) {
+        return {
+          text: (hit && hit.text) || "",
+          format: normalizeBarcodeFormat(hit && hit.format),
+        };
       });
     } else {
       var c = bandCanvas(v);
@@ -1319,7 +1327,7 @@ export function warmUpCamScan() {
 }
 
 export var CamScan = {
-  VERSION: "20261231c",
+  VERSION: "20261231d",
   create: createCamController,
   warmUp: warmUpCamScan,
   warmZxingWorker: warmZxingWorker,
@@ -1329,6 +1337,7 @@ export var CamScan = {
   HTML5_QRCODE_LOCAL: HTML5_QRCODE_LOCAL,
   HTML5_QRCODE_CDN: HTML5_QRCODE_CDN,
   barcode: CAM_BARCODE,
+  normalizeBarcodeFormat: normalizeBarcodeFormat,
   normalizeBarcode: normalizeBarcode,
   barcodeConsensusPush: barcodeConsensusPush,
   barcodeFormatsForMode: barcodeFormatsForMode,
