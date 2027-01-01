@@ -81,8 +81,8 @@ function buildSampleScenario() {
   return { sohMap, bundles, check };
 }
 
-test("counter-check-workspace: VERSION lockstep 20270101b", () => {
-  assert.equal(VERSION, "20270101b");
+test("counter-check-workspace: VERSION lockstep 20270101c", () => {
+  assert.equal(VERSION, "20270101c");
 });
 
 test("issues and notInMaster issue filters + PK box number search in filterCounterCheckRows", () => {

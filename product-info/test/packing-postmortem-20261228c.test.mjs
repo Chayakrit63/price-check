@@ -35,8 +35,8 @@ function extractBetween(src, startNeedle, endNeedle) {
   return src.slice(s, e);
 }
 
-test("version.json matches APP_VER, ?v=, CatalogCore.VERSION, and GrfExport.VERSION (20270101b)", () => {
-  assert.equal(VERSION_JSON.ver, "20270101b");
+test("version.json matches APP_VER, ?v=, CatalogCore.VERSION, and GrfExport.VERSION (20270101c)", () => {
+  assert.equal(VERSION_JSON.ver, "20270101c");
   assert.equal(CORE_VERSION, VERSION_JSON.ver);
   assert.equal(GRF_VERSION, VERSION_JSON.ver);
   assert.match(HTML, new RegExp(`var APP_VER="${VERSION_JSON.ver}";`));
