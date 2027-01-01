@@ -27,7 +27,7 @@ export {
   barcodeFormatsForMode,
 };
 
-export var VERSION = "20270101a";
+export var VERSION = "20270101b";
 
 /**
  * Fixed-window throttle decision for persist/flush.
@@ -7081,7 +7081,7 @@ export function packingPendingOpsForApply(pendingOps, opts) {
 }
 
 /** Regenerable catalog cache keys (Price Check + Item Master share origin quota). */
-export var PACKING_LS_CATALOG_KEY_RE = /^(productInfo\.cat|priceCheck\.cat|pc_cat)/i;
+export var PACKING_LS_CATALOG_KEY_RE = /^(productInfo\.cat|priceCheck\.(cat|itemMaster|scSoh)|pc_cat)/i;
 /** Regenerable recent boxes list cache key — safe to evict on quota full. */
 export var PACKING_LS_LIST_KEY = "productInfo.pack.list";
 /** Mirror draft prefix — stale ones may be evicted; keep active box mirror. */

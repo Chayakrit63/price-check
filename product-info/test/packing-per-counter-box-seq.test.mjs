@@ -34,10 +34,10 @@ const MIGRATION_015 = fs.readFileSync(
   "utf8"
 );
 
-test("packing-per-counter-box-seq: VERSION lockstep 20270101a", () => {
-  assert.equal(CORE_VERSION, "20270101a");
-  assert.match(HTML, /var APP_VER="20270101a";/);
-  assert.match(ROOT_HTML, /var APP_VER="20270101a";/);
+test("packing-per-counter-box-seq: VERSION lockstep 20270101b", () => {
+  assert.equal(CORE_VERSION, "20270101b");
+  assert.match(HTML, /var APP_VER="20270101b";/);
+  assert.match(ROOT_HTML, /var APP_VER="20270101b";/);
 });
 
 test("isPackBoxNo & parsePackScan: legacy PK-YYMMDD-### backward compatibility", () => {

@@ -9,7 +9,7 @@ import {
   formatDisplayBoxNo,
 } from "./catalog-core.mjs";
 
-export var VERSION = "20270101a";
+export var VERSION = "20270101b";
 
 var GRF_COL_HEADERS = [
   "GRF No.",
