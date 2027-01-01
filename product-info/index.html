@@ -2559,23 +2559,23 @@ html[data-theme="dark"] .app-ver-dismiss:hover{background:rgba(253,230,138,.14)}
 
 <script src="vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
 <!-- Bump ?v= with APP_VER / CatalogCore.VERSION / CamScan.VERSION / ScOpenProgress.VERSION / PackingBackend.VERSION / PosSoh.VERSION / StockCountBackend.VERSION / PackingActiveCounter.VERSION / ScScanWedge.VERSION / ScScanCode.VERSION / GrfExport.VERSION on every release -->
-<script type="module" src="lib/catalog-core.mjs?v=20261231d"></script>
-<script type="module" src="lib/cam-scan.mjs?v=20261231d"></script>
-<script type="module" src="lib/sc-cache.mjs?v=20261231d"></script>
-<script type="module" src="lib/sc-open-progress.mjs?v=20261231d"></script>
-<script type="module" src="lib/packing-backend.mjs?v=20261231d"></script>
-<script type="module" src="lib/packing-active-counter.mjs?v=20261231d"></script>
-<script type="module" src="lib/packing-admin-counters.mjs?v=20261231d"></script>
-<script type="module" src="lib/pos-soh.mjs?v=20261231d"></script>
-<script type="module" src="lib/stock-count-backend.mjs?v=20261231d"></script>
-<script type="module" src="lib/catalog-backend.mjs?v=20261231d"></script>
-<script type="module" src="lib/sc-recount.mjs?v=20261231d"></script>
-<script type="module" src="lib/sc-batch.mjs?v=20261231d"></script>
-<script type="module" src="lib/sc-scan-wedge.mjs?v=20261231d"></script>
-<script type="module" src="lib/sc-scan-code.mjs?v=20261231d"></script>
-<script type="module" src="lib/grf-export.mjs?v=20261231d"></script>
+<script type="module" src="lib/catalog-core.mjs?v=20270101a"></script>
+<script type="module" src="lib/cam-scan.mjs?v=20270101a"></script>
+<script type="module" src="lib/sc-cache.mjs?v=20270101a"></script>
+<script type="module" src="lib/sc-open-progress.mjs?v=20270101a"></script>
+<script type="module" src="lib/packing-backend.mjs?v=20270101a"></script>
+<script type="module" src="lib/packing-active-counter.mjs?v=20270101a"></script>
+<script type="module" src="lib/packing-admin-counters.mjs?v=20270101a"></script>
+<script type="module" src="lib/pos-soh.mjs?v=20270101a"></script>
+<script type="module" src="lib/stock-count-backend.mjs?v=20270101a"></script>
+<script type="module" src="lib/catalog-backend.mjs?v=20270101a"></script>
+<script type="module" src="lib/sc-recount.mjs?v=20270101a"></script>
+<script type="module" src="lib/sc-batch.mjs?v=20270101a"></script>
+<script type="module" src="lib/sc-scan-wedge.mjs?v=20270101a"></script>
+<script type="module" src="lib/sc-scan-code.mjs?v=20270101a"></script>
+<script type="module" src="lib/grf-export.mjs?v=20270101a"></script>
 <script>
-var APP_VER="20261231d";
+var APP_VER="20270101a";
 var SAMPLE = {updated:"",count:2,rows:[
   ["L3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML","STOCK","EDT","Active","3360374507206"],
   ["T3720002","CACHAREL","ANAIS ANAIS","CACHAREL ANAIS ANAIS EDT 50ML TESTER","TESTER","EDT","Whilest Stock Last","3360374507206"]
@@ -3430,6 +3430,15 @@ function onPhotoFile(ev){
     showPhotoUi("อ่านบาร์โค้ดไม่ได้ ลองถ่ายใกล้ๆ ให้ชัด หรือพิมพ์รหัส");
   });
 }
+var CAT_LOADING_SCAN_MSG="กำลังโหลดรายการสินค้า… สแกนใหม่อีกครั้ง · Catalog loading, please rescan";
+function resetScanGuardsForCatLoading(){
+  lastKey=""; lastAt=0;
+  scScanLock=false; scLastScan=""; scLastAt=0;
+}
+function warnCatalogLoadingRescan(){
+  resetScanGuardsForCatLoading();
+  toast(CAT_LOADING_SCAN_MSG,"warn");
+}
 function applyDecoded(text){
   if(MODE==="count"&&SC.view==="work"&&SC.work==="count"&&scCur()){
     if(scIsDup(text)) return;
@@ -3448,6 +3457,11 @@ function applyDecoded(text){
   if(MODE==="pack"&&PKVIEW==="box"&&curBox()){pkScan(text);return;}
   if(MODE==="info"){infoApplyScan(text);return;}
   var hits=lookup(text);
+  if((!hits||!hits.length)&&!catLoaded){
+    warnCatalogLoadingRescan();
+    if(camUserOn&&camOk&&camPaused) resumeCam();
+    return;
+  }
   showHits(hits, text);
   logScan(text, hits&&hits.length?hits.map(function(r){return r.sku;}).join(","):"");
 }
@@ -4220,7 +4234,14 @@ function infoResolveHits(code, opts){
 function infoApplyScan(text){
   var code=searchQueryText(text);
   var res=infoResolveHits(code,{fromScan:true});
-  if(!res){showNotFound(code);logScan(code,"");return;}
+  if(!res){
+    if(!catLoaded){
+      warnCatalogLoadingRescan();
+      if(camUserOn&&camOk&&camPaused) resumeCam();
+      return;
+    }
+    showNotFound(code);logScan(code,"");return;
+  }
   if(res.blocked){infoScanTypeBlocked(res.blocked,res.code);return;}
   showHits(res.hits,res.code);
   logScan(res.code,res.hits.map(function(r){return r.sku;}).join(","));
@@ -4504,7 +4525,10 @@ function searchManual(){
     hideSug();
     $("q").value="";$("q").blur();
     var res=infoResolveHits(code);
-    if(!res){showNotFound(code);logScan(code,"");}
+    if(!res){
+      if(!catLoaded){ warnCatalogLoadingRescan(); return; }
+      showNotFound(code);logScan(code,"");
+    }
     else if(res.blocked) infoScanTypeBlocked(res.blocked,res.code);
     else if(res.hits.length===1) showResult(res.hits[0],code);
     else showHits(res.hits,code);
@@ -4518,6 +4542,7 @@ function searchManual(){
     var list=suggest(q);
     if(list.length) hits=[list[0].row];
   }
+  if((!hits||!hits.length)&&!catLoaded){ hideSug(); warnCatalogLoadingRescan(); return; }
   hideSug();
   showHits(hits,q);
   logScan(q, hits?hits.map(function(r){return r.sku;}).join(","):"");
@@ -10925,6 +10950,13 @@ function pkScan(text,typed){
     pkPick(hits,code,"พบ "+hits.length+" SKU ที่ใช้รหัสนี้ · เลือกสินค้าที่แพ็ค / pick one",false,qty);
     return;
   }
+  if(!catLoaded){
+    warnCatalogLoadingRescan();
+    if(typeof pkFeedback==="function") pkFeedback("warn");
+    pkAfter();
+    if(!typed) refocusPackScanInput();
+    return;
+  }
   var nimCode60=String(code||"").trim().slice(0,60);
   var nl=findLine(b,"N:"+norm(nimCode60).toUpperCase());
   if(nl){
@@ -14938,6 +14970,7 @@ function scCheckScan(text, manual){
     return;
   }
   if(r.cands.length===1){ finish(r.cands[0]); return; }
+  if(!catLoaded){ warnCatalogLoadingRescan(); refocusScScanInput(); return; }
   var nimBc=window.CatalogCore&&CatalogCore.stockCountNotInMasterBarcode
     ?CatalogCore.stockCountNotInMasterBarcode(String(text||"").trim(), "")
     :(/^\d{8,14}$/.test(String(text||"").trim())?String(text).trim():String(text||"").trim().slice(0,60));
@@ -14957,6 +14990,7 @@ function scScan(text, manual){
     return;
   }
   if(r.cands.length===1){scAccept(r.cands[0], r.raw, {flag:""});return;}
+  if(!catLoaded){ warnCatalogLoadingRescan(); refocusScScanInput(); return; }
   var nimBc=window.CatalogCore&&CatalogCore.stockCountNotInMasterBarcode
     ?CatalogCore.stockCountNotInMasterBarcode(r.raw, "")
     :(/^\d{8,14}$/.test(String(r.raw||"").trim())?String(r.raw).trim():String(r.raw||"").trim().slice(0,60));
