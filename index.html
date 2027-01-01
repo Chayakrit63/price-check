@@ -198,11 +198,12 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 </div>
 
 <script src="product-info/vendor/html5-qrcode/html5-qrcode.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'"></script>
-<script type="module" src="product-info/lib/catalog-core.mjs?v=20270101b"></script>
-<script type="module" src="product-info/lib/cam-scan.mjs?v=20270101b"></script>
-<script type="module" src="product-info/lib/catalog-backend.mjs?v=20270101b"></script>
+<script type="module" src="product-info/lib/catalog-core.mjs?v=20270101c"></script>
+<script type="module" src="product-info/lib/cam-scan.mjs?v=20270101c"></script>
+<script type="module" src="product-info/lib/catalog-backend.mjs?v=20270101c"></script>
+<script type="module" src="product-info/lib/catalog-idb.mjs?v=20270101c"></script>
 <script>
-var APP_VER="20270101b";
+var APP_VER="20270101c";
 var SAMPLE = {updated:"16/11/2026",count:603,rows:[
   ["L3720002","CACHAREL ANAIS ANAIS EDT 50ML","ANAIS ANAIS EDT","CACHAREL","50 ML",2500,800,0.68,"3360374507206","3360374507206"],
   ["S0960303","RALPH LAUREN RALPH EDT 100ML FEMALE","RALPH EDT","RALPH LAUREN","100 ML",3550,1200,0.6619718309859155,"NOT FOUND",""]
@@ -212,6 +213,9 @@ var META = {count:0,updated:"",loadedAt:null};
 var catLoaded = false;
 var reloading = false;
 var lastLoadedAt = 0;
+var catApplyGen = 0;
+var catAppliedFromNet = false;
+var lastCatalogCache = null;
 var scanner = null;
 var scanning = false;
 var starting = false;
@@ -233,6 +237,9 @@ var IM_STORE="priceCheck.itemMaster.v1";
 var IM_TTL_MS=6*60*60*1000;
 var IM_SB_REVALIDATE_MS=5*60*1000;
 var IM={loaded:false, loading:false, index:null, inflight:null, pendingCodes:[]};
+var imApplyGen = 0;
+var imAppliedFromNet = false;
+var lastImCache = null;
 var CATALOG_BACKEND_DEFAULT="supabase";
 var CATALOG_BACKEND=CATALOG_BACKEND_DEFAULT;
 (function initRootCatalogBackend(){
@@ -301,6 +308,19 @@ var zoomCaps=null;
 var zoomDefault=1;
 var zoomCur=1;
 var focusTimer=0;
+function waitForCatalogIdb(maxMs){
+  if(window.CatalogIdb&&window.CatalogIdb.readCatalogCache) return Promise.resolve(window.CatalogIdb);
+  var limit=Number(maxMs)>0?Number(maxMs):600;
+  var deadline=Date.now()+limit;
+  return new Promise(function(resolve){
+    function poll(){
+      if(window.CatalogIdb&&window.CatalogIdb.readCatalogCache){ resolve(window.CatalogIdb); return; }
+      if(Date.now()>=deadline){ resolve(null); return; }
+      setTimeout(poll,15);
+    }
+    setTimeout(poll,15);
+  });
+}
 function readStore(){
   try{
     var s=localStorage.getItem(STORE);
@@ -310,8 +330,32 @@ function readStore(){
   }catch(e){}
   return null;
 }
+function readStoreAsync(maxWaitMs){
+  return waitForCatalogIdb(maxWaitMs).then(function(mod){
+    if(mod&&mod.readCatalogCache){
+      return mod.readCatalogCache({key:STORE,storage:localStorage,timeoutMs:1500});
+    }
+    var legacy=readStore();
+    return {data:legacy,source:legacy?"localStorage":"none",idbFailed:true,removedLegacy:false,migratePromise:Promise.resolve(false)};
+  }).catch(function(){
+    var legacy=readStore();
+    return {data:legacy,source:legacy?"localStorage":"none",idbFailed:true,removedLegacy:false,migratePromise:Promise.resolve(false)};
+  });
+}
 function writeStore(data){
-  try{localStorage.setItem(STORE,JSON.stringify({count:data.count,rows:data.rows,updated:data.updated,saved:Date.now()}));}catch(e){}
+  var rec=null;
+  if(data&&Array.isArray(data.rows)&&data.rows.length){
+    rec={count:data.count||data.rows.length,rows:data.rows,updated:data.updated||"",saved:Date.now()};
+    lastCatalogCache=rec;
+  }
+  return waitForCatalogIdb(600).then(function(mod){
+    if(mod&&mod.writeCatalogCache&&rec){
+      return mod.writeCatalogCache({key:STORE,data:rec,storage:localStorage,timeoutMs:1500});
+    }
+    return {ok:false,target:"none",removedLegacy:false};
+  }).catch(function(){
+    return {ok:false,target:"none",removedLegacy:false};
+  });
 }
 function jsonpCatalog(){
   return new Promise(function(resolve,reject){
@@ -653,11 +697,38 @@ function readImStore(){
   }catch(e){}
   return null;
 }
+function readImStoreAsync(maxWaitMs){
+  return waitForCatalogIdb(maxWaitMs).then(function(mod){
+    if(mod&&mod.readCatalogCache){
+      return mod.readCatalogCache({key:IM_STORE,storage:localStorage,timeoutMs:1500});
+    }
+    var legacy=readImStore();
+    return {data:legacy,source:legacy?"localStorage":"none",idbFailed:true,removedLegacy:false,migratePromise:Promise.resolve(false)};
+  }).catch(function(){
+    var legacy=readImStore();
+    return {data:legacy,source:legacy?"localStorage":"none",idbFailed:true,removedLegacy:false,migratePromise:Promise.resolve(false)};
+  });
+}
 function writeImStore(payload){
-  try{localStorage.setItem(IM_STORE,JSON.stringify(payload));}catch(e){}
+  if(payload&&Array.isArray(payload.rows)&&payload.rows.length){
+    lastImCache=payload;
+  }
+  return waitForCatalogIdb(600).then(function(mod){
+    if(mod&&mod.writeCatalogCache){
+      return mod.writeCatalogCache({key:IM_STORE,data:payload,storage:localStorage,timeoutMs:1500});
+    }
+    return {ok:false,target:"none",removedLegacy:false};
+  }).catch(function(){
+    return {ok:false,target:"none",removedLegacy:false};
+  });
 }
 function applyImCache(payload){
+  var opts=arguments[1]||{};
+  if(opts.fromCache&&(imAppliedFromNet||(opts.expectGen!=null&&imApplyGen>opts.expectGen))) return IM.loaded;
   if(!payload||!payload.rows||!payload.rows.length) return false;
+  imApplyGen++;
+  if(!opts.fromCache) imAppliedFromNet=true;
+  lastImCache=payload;
   if(window.CatalogCore&&CatalogCore.buildItemMasterIndex){
     IM.index=CatalogCore.buildItemMasterIndex(payload.rows);
   }else IM.index=null;
@@ -715,54 +786,79 @@ function fetchItemMasterAppsScript(){
 }
 function fetchItemMaster(force){
   if(IM.inflight) return IM.inflight;
-  var cached=readImStore();
-  var CATB=window.CatalogBackend;
-  var nowMs=Date.now();
-  var fresh=CATB&&CATB.shouldUseFreshImCache
-    ?CATB.shouldUseFreshImCache(cached, CATALOG_BACKEND, nowMs, {appscriptTtlMs:IM_TTL_MS, supabaseTtlMs:IM_SB_REVALIDATE_MS})
-    :(function(){
-      if(!cached||!Array.isArray(cached.rows)||!cached.rows.length) return false;
-      var savedAt=Number(cached.savedAt);
-      if(!isFinite(savedAt)||savedAt<=0) return false;
-      var age=nowMs-savedAt;
-      if(age<0) return false;
-      if(CATALOG_BACKEND==="supabase") return cached.source==="supabase"&&age<IM_SB_REVALIDATE_MS;
-      return cached.source!=="supabase"&&age<IM_TTL_MS;
-    })();
-  if(cached&&!IM.loaded) applyImCache(cached);
-  if(cached&&fresh&&!force&&IM.loaded) return Promise.resolve(cached);
-  IM.loading=true;
-  var req=CATB&&CATB.fetchCatalogWithFallback
-    ?CATB.fetchCatalogWithFallback({
-      mode:CATALOG_BACKEND,
-      cached:cached,
-      fetchSupabase:fetchItemMasterSupabase,
-      fetchAppsScript:fetchItemMasterAppsScript
-    })
-    :(CATALOG_BACKEND==="appscript"
-      ?fetchItemMasterAppsScript().then(function(d){return Object.assign({},d,{source:"appscript",version:0,notModified:false});})
-      :fetchItemMasterSupabase(
-          (cached&&cached.source==="supabase"&&Number(cached.version)>0&&Array.isArray(cached.rows)&&cached.rows.length)?Math.floor(Number(cached.version)):null,
-          cached
-        ).catch(function(){
-          return fetchItemMasterAppsScript().then(function(d){return Object.assign({},d,{source:"appscript",version:0,notModified:false});});
-        }));
-  IM.inflight=req.then(function(data){
-    if(!data||(!data.notModified&&(!Array.isArray(data.rows)||!data.rows.length))) throw new Error("bad item master");
-    var payload;
-    if(data.notModified&&cached&&Array.isArray(cached.rows)&&cached.rows.length){
-      payload={savedAt:Date.now(), source:cached.source||"supabase", version:Number(data.version)||Number(cached.version)||0, count:Number(data.count)||cached.rows.length, updated:data.updated||cached.updated||"", rows:cached.rows};
-      writeImStore(payload);
-      if(!IM.loaded) applyImCache(cached);
-    }else{
-      payload={savedAt:Date.now(), source:data.source||"", version:Number(data.version)||0, count:data.count||data.rows.length, updated:data.updated||"", rows:data.rows};
-      writeImStore(payload);
-      applyImCache(payload);
+  var startGen=imApplyGen;
+  var readCached=(lastImCache&&Array.isArray(lastImCache.rows)&&lastImCache.rows.length)
+    ?Promise.resolve({data:lastImCache,source:"mem"})
+    :readImStoreAsync();
+  IM.inflight=readCached.then(function(cacheRes){
+    var cached=cacheRes&&cacheRes.data?cacheRes.data:null;
+    var cacheSrc=(cacheRes&&cacheRes.source)||"";
+    var CATB=window.CatalogBackend;
+    var nowMs=Date.now();
+    var fresh=CATB&&CATB.shouldUseFreshImCache
+      ?CATB.shouldUseFreshImCache(cached, CATALOG_BACKEND, nowMs, {appscriptTtlMs:IM_TTL_MS, supabaseTtlMs:IM_SB_REVALIDATE_MS})
+      :(function(){
+        if(!cached||!Array.isArray(cached.rows)||!cached.rows.length) return false;
+        var savedAt=Number(cached.savedAt)||Number(cached.saved);
+        if(!isFinite(savedAt)||savedAt<=0) return false;
+        var age=nowMs-savedAt;
+        if(age<0) return false;
+        if(CATALOG_BACKEND==="supabase") return cached.source==="supabase"&&age<IM_SB_REVALIDATE_MS;
+        return cached.source!=="supabase"&&age<IM_TTL_MS;
+      })();
+    if(cached&&!IM.loaded&&!imAppliedFromNet&&imApplyGen===startGen){
+      applyImCache(cached,{fromCache:true,expectGen:startGen});
     }
-    IM.loading=false;
-    var pending=IM.pendingCodes.slice(); IM.pendingCodes=[];
-    pending.forEach(function(code){ resolveAndShow(code, {fromImRetry:true}); });
-    return payload;
+    if(cached&&fresh&&!force&&IM.loaded) return cached;
+    IM.loading=true;
+    var req=CATB&&CATB.fetchCatalogWithFallback
+      ?CATB.fetchCatalogWithFallback({
+        mode:CATALOG_BACKEND,
+        cached:cached,
+        fetchSupabase:fetchItemMasterSupabase,
+        fetchAppsScript:fetchItemMasterAppsScript
+      })
+      :(CATALOG_BACKEND==="appscript"
+        ?fetchItemMasterAppsScript().then(function(d){return Object.assign({},d,{source:"appscript",version:0,notModified:false});})
+        :fetchItemMasterSupabase(
+            (cached&&cached.source==="supabase"&&Number(cached.version)>0&&Array.isArray(cached.rows)&&cached.rows.length)?Math.floor(Number(cached.version)):null,
+            cached
+          ).catch(function(){
+            return fetchItemMasterAppsScript().then(function(d){return Object.assign({},d,{source:"appscript",version:0,notModified:false});});
+          }));
+    return req.then(function(data){
+      if(!data||(!data.notModified&&(!Array.isArray(data.rows)||!data.rows.length))) throw new Error("bad item master");
+      var cmp=(imAppliedFromNet&&lastImCache)?lastImCache:cached;
+      var payload;
+      if(data.notModified&&cmp&&Array.isArray(cmp.rows)&&cmp.rows.length){
+        imAppliedFromNet=true;
+        payload={savedAt:Date.now(), source:cmp.source||"supabase", version:Number(data.version)||Number(cmp.version)||0, count:Number(data.count)||cmp.rows.length, updated:data.updated||cmp.updated||"", rows:cmp.rows};
+        lastImCache=payload;
+        if(!IM.loaded) applyImCache(payload);
+        writeImStore(payload);
+      }else{
+        var dSrc=String(data.source||"");
+        var dVer=Number(data.version)||0;
+        var dCnt=Number(data.count)||data.rows.length;
+        var dUpd=String(data.updated||"");
+        var sameIm=!!(dSrc==="supabase"&&dVer>0&&cmp&&cacheSrc!=="localStorage"&&String(cmp.source||"")==="supabase"&&Number(cmp.version)===dVer&&Array.isArray(cmp.rows)&&cmp.rows.length===data.rows.length);
+        if(sameIm){
+          imAppliedFromNet=true;
+          payload={savedAt:Date.now(), source:dSrc, version:dVer, count:dCnt, updated:dUpd, rows:cmp.rows};
+          lastImCache=payload;
+          if(!IM.loaded) applyImCache(payload);
+          writeImStore(payload);
+        }else{
+          payload={savedAt:Date.now(), source:dSrc, version:dVer, count:dCnt, updated:dUpd, rows:data.rows};
+          applyImCache(payload);
+          writeImStore(payload);
+        }
+      }
+      IM.loading=false;
+      var pending=IM.pendingCodes.slice(); IM.pendingCodes=[];
+      pending.forEach(function(code){ resolveAndShow(code, {fromImRetry:true}); });
+      return payload;
+    });
   }).catch(function(){
     IM.loading=false;
     return null;
@@ -1335,6 +1431,13 @@ function searchManual(){
   stopCam();
 }
 function onCat(data){
+  var opts=arguments[1]||{};
+  if(opts.fromCache&&(catAppliedFromNet||(opts.expectGen!=null&&catApplyGen>opts.expectGen))) return;
+  catApplyGen++;
+  if(!opts.fromCache) catAppliedFromNet=true;
+  if(data&&Array.isArray(data.rows)&&data.rows.length){
+    lastCatalogCache={count:data.count||data.rows.length,rows:data.rows,updated:data.updated||"",saved:Number(data.saved)||Date.now()};
+  }
   buildIndex(data||SAMPLE);
   META.loadedAt=new Date();
   lastLoadedAt=Date.now();
@@ -1384,16 +1487,22 @@ function onCatFail(err){
   showBusy("โหลดข้อมูลไม่สำเร็จ", m);
 }
 function loadCatalog(){
-  var cached=readStore();
-  if(cached) onCat(cached);
+  var startGen=catApplyGen;
   setReloading(true);
-  fetchCatalog().then(function(data){
-    if(data&&data.error&&!(data.rows&&data.rows.length)) throw new Error(data.error);
-    writeStore(data);
-    onCat(data);
-  }, function(err){
-    if(cached){setReloading(false);return;}
-    onCatFail(err);
+  readStoreAsync().then(function(res){
+    var cached=res&&res.data?res.data:null;
+    if(cached&&!catAppliedFromNet&&catApplyGen===startGen){
+      onCat(cached,{fromCache:true,expectGen:startGen});
+      setReloading(true);
+    }
+    return fetchCatalog().then(function(data){
+      if(data&&data.error&&!(data.rows&&data.rows.length)) throw new Error(data.error);
+      onCat(data);
+      writeStore(data);
+    }, function(err){
+      if(cached||catLoaded){setReloading(false);return;}
+      onCatFail(err);
+    });
   });
 }
 function reloadCatalog(){
@@ -1401,8 +1510,8 @@ function reloadCatalog(){
   setReloading(true);
   fetchCatalog().then(function(data){
     if(data&&data.error&&!(data.rows&&data.rows.length)) throw new Error(data.error);
-    writeStore(data);
     onCat(data);
+    writeStore(data);
   }, onCatFail);
   fetchRootSoh(true);
   fetchItemMaster(true);

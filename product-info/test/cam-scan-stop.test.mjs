@@ -25,8 +25,8 @@ const PI_HTML = readFileSync(join(ROOT, "index.html"), "utf8");
 const ROOT_HTML = readFileSync(join(REPO, "index.html"), "utf8");
 const WORKER = readFileSync(join(ROOT, "lib/cam-zxing-worker.mjs"), "utf8");
 
-test("CamScan VERSION stays 20270101b", () => {
-  assert.equal(CamScan.VERSION, "20270101b");
+test("CamScan VERSION stays 20270101c", () => {
+  assert.equal(CamScan.VERSION, "20270101c");
 });
 
 test("isIosLikeUa detects iPhone / iPadOS desktop UA", () => {

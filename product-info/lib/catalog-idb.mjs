@@ -4,7 +4,7 @@
  * Stores structured-clone JS objects (no JSON.stringify/JSON.parse on main thread).
  * Bump VERSION with APP_VER in index.html.
  */
-export var VERSION = "20270101b";
+export var VERSION = "20270101c";
 export var CATALOG_IDB_NAME = "priceCheck.catalog.idb.v1";
 export var CATALOG_IDB_STORE = "catalogs";
 export var CATALOG_IDB_TIMEOUT_MS = 1500;
@@ -18,15 +18,29 @@ export function normalizeCatalogCacheRecord(data) {
   if (!data || !Array.isArray(data.rows) || !data.rows.length) return null;
   var ver = Number(data.version);
   var cnt = Number(data.count);
-  var saved = Number(data.saved);
-  return {
+  var savedRaw = Number(data.saved);
+  var savedAtRaw = Number(data.savedAt);
+  var hasSavedAt = isFinite(savedAtRaw) && savedAtRaw > 0;
+  var ts =
+    isFinite(savedRaw) && savedRaw > 0
+      ? savedRaw
+      : hasSavedAt
+        ? savedAtRaw
+        : Date.now();
+  var out = {
     source: String(data.source || ""),
     version: isFinite(ver) && ver > 0 ? Math.floor(ver) : 0,
     count: isFinite(cnt) && cnt > 0 ? Math.floor(cnt) : data.rows.length,
     rows: data.rows,
     updated: String(data.updated || ""),
-    saved: isFinite(saved) && saved > 0 ? saved : Date.now(),
+    saved: ts,
   };
+  if (hasSavedAt) out.savedAt = savedAtRaw;
+  return out;
+}
+
+function recSavedTs(rec) {
+  return (Number(rec && rec.saved) || Number(rec && rec.savedAt) || 0);
 }
 
 /**
@@ -58,7 +72,7 @@ export function isIdbCopyAtLeastAsFresh(idbRec, lsRec) {
       if (isFinite(u1) && isFinite(u2)) return u1 >= u2;
       return idbRec.updated >= lsRec.updated;
     }
-    return (Number(idbRec.saved) || 0) >= (Number(lsRec.saved) || 0);
+    return recSavedTs(idbRec) >= recSavedTs(lsRec);
   }
   // Compare updated timestamp / string when both present
   if (idbRec.updated && lsRec.updated && idbRec.updated !== lsRec.updated) {
@@ -69,10 +83,10 @@ export function isIdbCopyAtLeastAsFresh(idbRec, lsRec) {
   }
   if (idbRec.updated === lsRec.updated && idbRec.updated) {
     if (idbRec.count !== lsRec.count) {
-      return (Number(idbRec.saved) || 0) >= (Number(lsRec.saved) || 0);
+      return recSavedTs(idbRec) >= recSavedTs(lsRec);
     }
   }
-  return (Number(idbRec.saved) || 0) >= (Number(lsRec.saved) || 0);
+  return recSavedTs(idbRec) >= recSavedTs(lsRec);
 }
 
 /**
