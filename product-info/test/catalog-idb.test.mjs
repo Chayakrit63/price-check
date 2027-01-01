@@ -786,13 +786,11 @@ test("CatalogIdb #12 (PR #2): root waitForCatalogIdb bounds wait and readStoreAs
   assert.ok(storage.has("priceCheck.itemMaster.v1"));
 });
 
-test("CatalogIdb #13 (PR #2): late IDB read never overwrites network onCat or applyImCache, and unchanged network skips double buildIndex/write", async () => {
-  const stampsSrc = extractOptionalFn(ROOT_HTML, "pcCatalogStampsEqual");
+test("CatalogIdb #13 (PR #2): late IDB read never overwrites network onCat or applyImCache", async () => {
   const onCatSrc = extractFunction(ROOT_HTML, "onCat");
   const loadCatSrc = extractFunction(ROOT_HTML, "loadCatalog");
   const applyImSrc = extractFunction(ROOT_HTML, "applyImCache");
   const fetchImSrc = extractFunction(ROOT_HTML, "fetchItemMaster");
-  assert.ok(stampsSrc, "root index.html must define pcCatalogStampsEqual");
 
   const netCat = { ...SAMPLE_PC_CAT, updated: "2027-01-01T05:00:00Z", rows: [["NET-SKU", "NET", "NET", "B", "50ML", 1000, 900, 0.1, "1111111111111", "1111111111111"]], count: 1 };
   const staleCat = { ...SAMPLE_PC_CAT, updated: "2027-01-01T01:00:00Z", rows: [["OLD-SKU", "OLD", "OLD", "B", "50ML", 1000, 900, 0.1, "2222222222222", "2222222222222"]], count: 1 };
@@ -833,7 +831,7 @@ test("CatalogIdb #13 (PR #2): late IDB read never overwrites network onCat or ap
     startCam: () => {},
     readStoreAsync: () => new Promise((r) => { resolveIdbCat = r; }),
     writeStore: (d) => { catWrites.push(d.updated); return Promise.resolve({ ok: true }); },
-    fetchCatalog: () => Promise.resolve(netCat),
+    fetchCatalog: () => new Promise(() => {}),
     readImStoreAsync: () => new Promise((r) => { resolveIdbIm = r; }),
     writeImStore: (d) => { imWrites.push(d.version); return Promise.resolve({ ok: true }); },
     fetchItemMasterSupabase: () => Promise.resolve(netIm),
@@ -844,7 +842,7 @@ test("CatalogIdb #13 (PR #2): late IDB read never overwrites network onCat or ap
   sb.CatalogCore = sb.window.CatalogCore;
   sb.CatalogBackend = sb.window.CatalogBackend;
   vm.createContext(sb);
-  vm.runInContext(`${stampsSrc}\n${onCatSrc}\n${loadCatSrc}\n${applyImSrc}\n${fetchImSrc}`, sb);
+  vm.runInContext(`${onCatSrc}\n${loadCatSrc}\n${applyImSrc}\n${fetchImSrc}`, sb);
 
   // Catalog race: network finishes BEFORE slow IDB
   sb.loadCatalog();
@@ -866,11 +864,9 @@ test("CatalogIdb #13 (PR #2): late IDB read never overwrites network onCat or ap
 });
 
 test("CatalogIdb #14 (PR #2): PENDING_CODE scanned while async loadCatalog is pending auto-resolves once catalog loads", async () => {
-  const stampsSrc = extractOptionalFn(ROOT_HTML, "pcCatalogStampsEqual");
   const resolveSrc = extractFunction(ROOT_HTML, "resolveAndShow");
   const onCatSrc = extractFunction(ROOT_HTML, "onCat");
   const loadCatSrc = extractFunction(ROOT_HTML, "loadCatalog");
-  assert.ok(stampsSrc, "root index.html must define pcCatalogStampsEqual");
 
   let resolveIdb;
   const shownResults = [];
@@ -905,7 +901,7 @@ test("CatalogIdb #14 (PR #2): PENDING_CODE scanned while async loadCatalog is pe
     Date,
   };
   vm.createContext(sb);
-  vm.runInContext(`${stampsSrc}\n${resolveSrc}\n${onCatSrc}\n${loadCatSrc}`, sb);
+  vm.runInContext(`${resolveSrc}\n${onCatSrc}\n${loadCatSrc}`, sb);
 
   sb.loadCatalog();
   sb.resolveAndShow("3614273667562");
@@ -922,22 +918,21 @@ test("CatalogIdb #14 (PR #2): PENDING_CODE scanned while async loadCatalog is pe
   assert.equal(shownResults[0].row.sku, "LE883300");
 });
 
-test("CatalogIdb #15 (PR #2): reloadCatalog & fetchItemMaster(true) keep catLoaded=true and skip redundant IDB writes when unchanged", async () => {
-  const stampsSrc = extractOptionalFn(ROOT_HTML, "pcCatalogStampsEqual");
+test("CatalogIdb #15 (PR #2): reloadCatalog always applies/writes fresh catalog, keeps catLoaded=true, and IM notModified persists savedAt without rebuilding index", async () => {
   const onCatSrc = extractFunction(ROOT_HTML, "onCat");
   const reloadSrc = extractFunction(ROOT_HTML, "reloadCatalog");
   const applyImSrc = extractFunction(ROOT_HTML, "applyImCache");
   const fetchImSrc = extractFunction(ROOT_HTML, "fetchItemMaster");
-  assert.ok(stampsSrc, "root index.html must define pcCatalogStampsEqual");
 
   const catWrites = [];
   const imWrites = [];
   const builtCats = [];
+  let builtIms = 0;
   let nextCat = SAMPLE_PC_CAT;
   let nextIm = () => Promise.resolve({ ok: true, notModified: true, version: 42, count: 2, updated: SAMPLE_PC_IM.updated, rows: SAMPLE_PC_IM.rows });
 
   const sb = {
-    window: { CatalogCore: { buildItemMasterIndex: () => ({ byKey: {} }) }, CatalogBackend: { shouldUseFreshImCache } },
+    window: { CatalogCore: { buildItemMasterIndex: () => { builtIms++; return { byKey: {} }; } }, CatalogBackend: { shouldUseFreshImCache } },
     SAMPLE: SAMPLE_PC_CAT,
     META: { count: 2, updated: SAMPLE_PC_CAT.updated, loadedAt: new Date() },
     IM: { loaded: true, loading: false, index: { byKey: {} }, inflight: null, pendingCodes: [] },
@@ -966,7 +961,7 @@ test("CatalogIdb #15 (PR #2): reloadCatalog & fetchItemMaster(true) keep catLoad
     fetchCatalog: () => Promise.resolve(nextCat),
     writeStore: (d) => { catWrites.push(d.updated); return Promise.resolve({ ok: true }); },
     readImStoreAsync: () => Promise.resolve({ data: SAMPLE_PC_IM, source: "idb" }),
-    writeImStore: (d) => { imWrites.push(d.version); return Promise.resolve({ ok: true }); },
+    writeImStore: (d) => { imWrites.push({ version: d.version, savedAt: d.savedAt }); return Promise.resolve({ ok: true }); },
     fetchItemMasterSupabase: () => nextIm(),
     fetchItemMasterAppsScript: () => Promise.reject(new Error("no fallback")),
     onCatFail: (e) => { throw e; },
@@ -975,23 +970,29 @@ test("CatalogIdb #15 (PR #2): reloadCatalog & fetchItemMaster(true) keep catLoad
   sb.CatalogCore = sb.window.CatalogCore;
   sb.CatalogBackend = sb.window.CatalogBackend;
   vm.createContext(sb);
-  vm.runInContext(`${stampsSrc}\n${onCatSrc}\n${reloadSrc}\n${applyImSrc}\n${fetchImSrc}`, sb);
+  vm.runInContext(`${onCatSrc}\n${reloadSrc}\n${applyImSrc}\n${fetchImSrc}`, sb);
 
-  // Unchanged catalog + IM notModified -> ZERO IDB writes, ZERO index rebuild, catLoaded stays true
+  // Same updated+count catalog -> STILL applies & writes to IDB (same-day price changes must never be skipped);
+  // IM notModified -> ZERO index rebuild, persists bumped savedAt to IDB, catLoaded stays true
   sb.reloadCatalog();
   await new Promise((r) => setTimeout(r, 25));
   assert.equal(sb.catLoaded, true);
-  assert.equal(catWrites.length, 0, "unchanged catalog must NOT rewrite IDB");
-  assert.equal(builtCats.length, 0, "unchanged catalog must NOT rebuild index");
-  assert.equal(imWrites.length, 0, "notModified IM must NOT rewrite 3.9MB to IDB");
+  assert.deepEqual(catWrites, [SAMPLE_PC_CAT.updated], "network catalog must always persist to IDB");
+  assert.deepEqual(builtCats, [SAMPLE_PC_CAT.updated], "network catalog must always rebuild index");
+  assert.equal(builtIms, 0, "notModified IM must NOT rebuild IM.index when already loaded");
+  assert.equal(imWrites.length, 1, "notModified IM must persist bumped savedAt to IDB");
+  assert.equal(imWrites[0].version, 42);
+  assert.ok(imWrites[0].savedAt > SAMPLE_PC_IM.savedAt);
 
-  // Changed catalog + changed IM -> writes new versions to IDB
+  // Changed catalog + changed IM -> writes new versions and rebuilds IM.index
   nextCat = { ...SAMPLE_PC_CAT, updated: "2027-01-01T06:00:00Z" };
   nextIm = () => Promise.resolve({ ...SAMPLE_PC_IM, notModified: false, version: 43, updated: "2027-01-01T06:00:00Z" });
   sb.reloadCatalog();
   await new Promise((r) => setTimeout(r, 25));
-  assert.deepEqual(catWrites, ["2027-01-01T06:00:00Z"]);
-  assert.deepEqual(imWrites, [43]);
+  assert.deepEqual(catWrites, [SAMPLE_PC_CAT.updated, "2027-01-01T06:00:00Z"]);
+  assert.equal(builtIms, 1);
+  assert.equal(imWrites.length, 2);
+  assert.equal(imWrites[1].version, 43);
   assert.equal(sb.catLoaded, true);
 });
 
@@ -1033,4 +1034,264 @@ test("CatalogIdb #17 (PR #2): root index.html wires catalog-idb.mjs and keeps SO
   assert.match(ROOT_HTML, /function readSohStore\(\)\{\s*try\{\s*var s=localStorage\.getItem\(SOH_STORE\)/);
   assert.match(ROOT_HTML, /function writeSohStore\(payload\)\{\s*try\{localStorage\.setItem\(SOH_STORE/);
 });
+
+test("CatalogIdb #18a (PR #2 review): same-day catalog price change updates index & IDB on loadCatalog and reloadCatalog", async () => {
+  const mod = await loadCatalogIdbModule();
+  const idb = makeFakeIndexedDb();
+  const storage = makeMemStorage();
+  const client = mod.createCatalogIdbClient({ idb, timeoutMs: 500 });
+
+  const cachedSameDay = {
+    count: 2,
+    updated: "01/01/2027",
+    saved: Date.now() - 60000,
+    rows: [
+      ["L3720002", "CACHAREL ANAIS ANAIS EDT 50ML", "ANAIS ANAIS EDT", "CACHAREL", "50 ML", 2500, 800, 0.68, "3360374507206", "3360374507206"],
+      ["LE883300", "PRADA PARADOXE EDP 90ML", "PARADOXE EDP", "PRADA", "90 ML", 5900, 4720, 0.2, "3614273667562", "3614273667562"],
+    ],
+  };
+  await mod.writeCatalogCache({ key: "priceCheck.catalog.v1", data: cachedSameDay, idbClient: client, storage });
+
+  let netData = {
+    count: 2,
+    updated: "01/01/2027",
+    rows: [
+      ["L3720002", "CACHAREL ANAIS ANAIS EDT 50ML", "ANAIS ANAIS EDT", "CACHAREL", "50 ML", 2500, 1999, 0.2004, "3360374507206", "3360374507206"],
+      ["LE883300", "PRADA PARADOXE EDP 90ML", "PARADOXE EDP", "PRADA", "90 ML", 5900, 4720, 0.2, "3614273667562", "3614273667562"],
+    ],
+  };
+
+  const fns = [
+    extractOptionalFn(ROOT_HTML, "pcCatalogStampsEqual"),
+    extractFunction(ROOT_HTML, "waitForCatalogIdb"),
+    extractFunction(ROOT_HTML, "readStore"),
+    extractFunction(ROOT_HTML, "readStoreAsync"),
+    extractFunction(ROOT_HTML, "writeStore"),
+    extractFunction(ROOT_HTML, "unpack"),
+    extractFunction(ROOT_HTML, "norm"),
+    extractFunction(ROOT_HTML, "addKey"),
+    extractFunction(ROOT_HTML, "addBarcodeKeys"),
+    extractFunction(ROOT_HTML, "buildIndex"),
+    extractFunction(ROOT_HTML, "variants"),
+    extractFunction(ROOT_HTML, "findExact"),
+    extractFunction(ROOT_HTML, "skuToken"),
+    extractFunction(ROOT_HTML, "candidates"),
+    extractFunction(ROOT_HTML, "lookup"),
+    extractFunction(ROOT_HTML, "onCat"),
+    extractFunction(ROOT_HTML, "loadCatalog"),
+    extractFunction(ROOT_HTML, "reloadCatalog"),
+  ].filter(Boolean).join("\n");
+
+  const catalogIdbBinding = {
+    readCatalogCache: (opts) => mod.readCatalogCache({ ...opts, idbClient: client }),
+    writeCatalogCache: (opts) => mod.writeCatalogCache({ ...opts, idbClient: client }),
+  };
+
+  const sb = {
+    window: { CatalogIdb: catalogIdbBinding },
+    localStorage: storage,
+    STORE: "priceCheck.catalog.v1",
+    SAMPLE: cachedSameDay,
+    META: { count: 0, updated: "", loadedAt: null },
+    INDEX: {},
+    CATALOG: [],
+    PENDING_CODE: null,
+    catLoaded: false,
+    reloading: false,
+    lastLoadedAt: 0,
+    catApplyGen: 0,
+    catAppliedFromNet: false,
+    lastCatalogCache: null,
+    location: { search: "" },
+    $: () => ({ disabled: false, textContent: "", innerHTML: "" }),
+    setReloading: (v) => { sb.reloading = v; },
+    setFooter: () => {},
+    warmItemMaster: () => {},
+    resolveAndShow: () => {},
+    startCam: () => {},
+    fetchRootSoh: () => {},
+    fetchItemMaster: () => Promise.resolve(null),
+    fetchCatalog: () => Promise.resolve(netData),
+    onCatFail: (e) => { throw e; },
+    Date,
+    setTimeout,
+    clearTimeout,
+    URL,
+  };
+  vm.createContext(sb);
+  vm.runInContext(fns, sb);
+
+  // 1) loadCatalog with same updated date & same count, disc 800 -> 1999
+  sb.loadCatalog();
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(sb.catLoaded, true);
+  assert.equal(sb.lookup("L3720002").disc, 1999, "loadCatalog must update live index on same-day price change");
+  const afterLoad = await mod.readCatalogCache({ key: "priceCheck.catalog.v1", idbClient: client, storage });
+  assert.equal(afterLoad.data.rows[0][6], 1999, "loadCatalog must persist same-day price change to IDB");
+
+  // 2) reloadCatalog with same updated date & same count, disc 1999 -> 2499
+  netData = {
+    count: 2,
+    updated: "01/01/2027",
+    rows: [
+      ["L3720002", "CACHAREL ANAIS ANAIS EDT 50ML", "ANAIS ANAIS EDT", "CACHAREL", "50 ML", 2500, 2499, 0.0004, "3360374507206", "3360374507206"],
+      ["LE883300", "PRADA PARADOXE EDP 90ML", "PARADOXE EDP", "PRADA", "90 ML", 5900, 4720, 0.2, "3614273667562", "3614273667562"],
+    ],
+  };
+  sb.reloadCatalog();
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(sb.catLoaded, true, "reloadCatalog must keep catLoaded=true");
+  assert.equal(sb.lookup("L3720002").disc, 2499, "reloadCatalog must update live index on same-day price change");
+  const afterReload = await mod.readCatalogCache({ key: "priceCheck.catalog.v1", idbClient: client, storage });
+  assert.equal(afterReload.data.rows[0][6], 2499, "reloadCatalog must persist same-day price change to IDB");
+});
+
+test("CatalogIdb #18b (PR #2 review): IM notModified persists bumped savedAt to IDB without rebuilding IM.index", async () => {
+  const mod = await loadCatalogIdbModule();
+  const idb = makeFakeIndexedDb();
+  const storage = makeMemStorage();
+  const client = mod.createCatalogIdbClient({ idb, timeoutMs: 500 });
+
+  const oldTs = Date.now() - 10 * 60 * 1000;
+  const seededIm = { ...SAMPLE_PC_IM, source: "supabase", version: 42, savedAt: oldTs };
+  await mod.writeCatalogCache({ key: "priceCheck.itemMaster.v1", data: seededIm, idbClient: client, storage });
+
+  let buildCalls = 0;
+  const catalogIdbBinding = {
+    readCatalogCache: (opts) => mod.readCatalogCache({ ...opts, idbClient: client }),
+    writeCatalogCache: (opts) => mod.writeCatalogCache({ ...opts, idbClient: client }),
+  };
+
+  const fns = [
+    extractOptionalFn(ROOT_HTML, "pcCatalogStampsEqual"),
+    extractFunction(ROOT_HTML, "waitForCatalogIdb"),
+    extractFunction(ROOT_HTML, "readImStore"),
+    extractFunction(ROOT_HTML, "readImStoreAsync"),
+    extractFunction(ROOT_HTML, "writeImStore"),
+    extractFunction(ROOT_HTML, "applyImCache"),
+    extractFunction(ROOT_HTML, "fetchItemMaster"),
+  ].filter(Boolean).join("\n");
+
+  const sb = {
+    window: {
+      CatalogIdb: catalogIdbBinding,
+      CatalogCore: { buildItemMasterIndex: () => { buildCalls++; return { byKey: {} }; } },
+      CatalogBackend: { shouldUseFreshImCache },
+    },
+    localStorage: storage,
+    IM_STORE: "priceCheck.itemMaster.v1",
+    IM: { loaded: true, loading: false, index: { byKey: {} }, inflight: null, pendingCodes: [] },
+    IM_TTL_MS: 6 * 60 * 60 * 1000,
+    IM_SB_REVALIDATE_MS: 5 * 60 * 1000,
+    CATALOG_BACKEND: "supabase",
+    imApplyGen: 1,
+    imAppliedFromNet: true,
+    lastImCache: seededIm,
+    fetchItemMasterSupabase: () => Promise.resolve({
+      ok: true,
+      notModified: true,
+      version: 42,
+      count: seededIm.count,
+      updated: seededIm.updated,
+    }),
+    fetchItemMasterAppsScript: () => Promise.reject(new Error("no fallback")),
+    resolveAndShow: () => {},
+    Date,
+    setTimeout,
+    clearTimeout,
+  };
+  sb.CatalogCore = sb.window.CatalogCore;
+  sb.CatalogBackend = sb.window.CatalogBackend;
+  vm.createContext(sb);
+  vm.runInContext(fns, sb);
+
+  await sb.fetchItemMaster(true);
+  await new Promise((r) => setTimeout(r, 40));
+
+  assert.equal(buildCalls, 0, "notModified IM must NOT rebuild IM.index when already loaded");
+  const afterIdb = await mod.readCatalogCache({ key: "priceCheck.itemMaster.v1", idbClient: client, storage });
+  assert.ok(afterIdb.data.savedAt > oldTs, `notModified must persist bumped savedAt to IDB (${afterIdb.data.savedAt} > ${oldTs})`);
+  assert.equal(shouldUseFreshImCache(afterIdb.data, "supabase", Date.now()), true, "re-reading IDB after notModified must be fresh");
+});
+
+test("CatalogIdb #18c (PR #2 review): appscript IM same-day update (version 0, same updated+count) applies & writes to IDB", async () => {
+  const mod = await loadCatalogIdbModule();
+  const idb = makeFakeIndexedDb();
+  const storage = makeMemStorage();
+  const client = mod.createCatalogIdbClient({ idb, timeoutMs: 500 });
+
+  const oldRows = [
+    ["SKU1", "OLD NAME", "OLD NAME", "BRAND", "50ML", 1000, 800, 0.2, "1111111111111", "1111111111111"],
+    ["SKU2", "ITEM TWO", "ITEM TWO", "BRAND", "50ML", 2000, 1600, 0.2, "2222222222222", "2222222222222"],
+  ];
+  const newRows = [
+    ["SKU1", "NEW NAME", "NEW NAME", "BRAND", "50ML", 1000, 950, 0.05, "1111111111111", "1111111111111"],
+    ["SKU2", "ITEM TWO", "ITEM TWO", "BRAND", "50ML", 2000, 1600, 0.2, "2222222222222", "2222222222222"],
+  ];
+  const seededIm = {
+    source: "appscript",
+    version: 0,
+    count: 2,
+    updated: "01/01/2027 10:00",
+    savedAt: Date.now() - 60000,
+    rows: oldRows,
+  };
+  await mod.writeCatalogCache({ key: "priceCheck.itemMaster.v1", data: seededIm, idbClient: client, storage });
+
+  let builtWithRows = null;
+  const catalogIdbBinding = {
+    readCatalogCache: (opts) => mod.readCatalogCache({ ...opts, idbClient: client }),
+    writeCatalogCache: (opts) => mod.writeCatalogCache({ ...opts, idbClient: client }),
+  };
+
+  const fns = [
+    extractOptionalFn(ROOT_HTML, "pcCatalogStampsEqual"),
+    extractFunction(ROOT_HTML, "waitForCatalogIdb"),
+    extractFunction(ROOT_HTML, "readImStore"),
+    extractFunction(ROOT_HTML, "readImStoreAsync"),
+    extractFunction(ROOT_HTML, "writeImStore"),
+    extractFunction(ROOT_HTML, "applyImCache"),
+    extractFunction(ROOT_HTML, "fetchItemMaster"),
+  ].filter(Boolean).join("\n");
+
+  const sb = {
+    window: {
+      CatalogIdb: catalogIdbBinding,
+      CatalogCore: { buildItemMasterIndex: (rows) => { builtWithRows = rows; return { byKey: {} }; } },
+      CatalogBackend: { shouldUseFreshImCache },
+    },
+    localStorage: storage,
+    IM_STORE: "priceCheck.itemMaster.v1",
+    IM: { loaded: true, loading: false, index: { byKey: {} }, inflight: null, pendingCodes: [] },
+    IM_TTL_MS: 6 * 60 * 60 * 1000,
+    IM_SB_REVALIDATE_MS: 5 * 60 * 1000,
+    CATALOG_BACKEND: "appscript",
+    imApplyGen: 1,
+    imAppliedFromNet: true,
+    lastImCache: seededIm,
+    fetchItemMasterSupabase: () => Promise.reject(new Error("no supabase in appscript mode")),
+    fetchItemMasterAppsScript: () => Promise.resolve({
+      count: 2,
+      updated: "01/01/2027 10:00",
+      rows: newRows,
+    }),
+    resolveAndShow: () => {},
+    Date,
+    setTimeout,
+    clearTimeout,
+  };
+  sb.CatalogCore = sb.window.CatalogCore;
+  sb.CatalogBackend = sb.window.CatalogBackend;
+  vm.createContext(sb);
+  vm.runInContext(fns, sb);
+
+  await sb.fetchItemMaster(true);
+  await new Promise((r) => setTimeout(r, 40));
+
+  assert.ok(builtWithRows, "appscript IM update must rebuild IM.index even when updated+count match");
+  assert.equal(builtWithRows[0][1], "NEW NAME");
+  const afterIdb = await mod.readCatalogCache({ key: "priceCheck.itemMaster.v1", idbClient: client, storage });
+  assert.equal(afterIdb.data.rows[0][1], "NEW NAME", "appscript IM update must persist changed rows to IDB");
+});
+
 

@@ -321,14 +321,6 @@ function waitForCatalogIdb(maxMs){
     setTimeout(poll,15);
   });
 }
-function pcCatalogStampsEqual(a, b){
-  if(!a||!b) return false;
-  var au=String(a.updated||"").trim(), bu=String(b.updated||"").trim();
-  if(!au||!bu||au!==bu) return false;
-  var ac=Number(a.count)||(Array.isArray(a.rows)?a.rows.length:0);
-  var bc=Number(b.count)||(Array.isArray(b.rows)?b.rows.length:0);
-  return ac>0&&ac===bc;
-}
 function readStore(){
   try{
     var s=localStorage.getItem(STORE);
@@ -843,17 +835,19 @@ function fetchItemMaster(force){
         payload={savedAt:Date.now(), source:cmp.source||"supabase", version:Number(data.version)||Number(cmp.version)||0, count:Number(data.count)||cmp.rows.length, updated:data.updated||cmp.updated||"", rows:cmp.rows};
         lastImCache=payload;
         if(!IM.loaded) applyImCache(payload);
+        writeImStore(payload);
       }else{
         var dSrc=String(data.source||"");
         var dVer=Number(data.version)||0;
         var dCnt=Number(data.count)||data.rows.length;
         var dUpd=String(data.updated||"");
-        var sameIm=!!(cmp&&cacheSrc!=="localStorage"&&String(cmp.source||"")===dSrc&&(Number(cmp.version)||0)===dVer&&pcCatalogStampsEqual(cmp,{updated:dUpd,count:dCnt,rows:data.rows}));
+        var sameIm=!!(dSrc==="supabase"&&dVer>0&&cmp&&cacheSrc!=="localStorage"&&String(cmp.source||"")==="supabase"&&Number(cmp.version)===dVer&&Array.isArray(cmp.rows)&&cmp.rows.length===data.rows.length);
         if(sameIm){
           imAppliedFromNet=true;
           payload={savedAt:Date.now(), source:dSrc, version:dVer, count:dCnt, updated:dUpd, rows:cmp.rows};
           lastImCache=payload;
           if(!IM.loaded) applyImCache(payload);
+          writeImStore(payload);
         }else{
           payload={savedAt:Date.now(), source:dSrc, version:dVer, count:dCnt, updated:dUpd, rows:data.rows};
           applyImCache(payload);
@@ -1497,23 +1491,14 @@ function loadCatalog(){
   setReloading(true);
   readStoreAsync().then(function(res){
     var cached=res&&res.data?res.data:null;
-    var cacheSrc=(res&&res.source)||"";
     if(cached&&!catAppliedFromNet&&catApplyGen===startGen){
       onCat(cached,{fromCache:true,expectGen:startGen});
       setReloading(true);
     }
     return fetchCatalog().then(function(data){
       if(data&&data.error&&!(data.rows&&data.rows.length)) throw new Error(data.error);
-      var cmp=(catAppliedFromNet&&lastCatalogCache)?lastCatalogCache:cached;
-      var same=!!(cmp&&cacheSrc!=="localStorage"&&pcCatalogStampsEqual(cmp,data));
-      if(same){
-        catAppliedFromNet=true;
-        if(!catLoaded) onCat(cmp);
-        else { META.loadedAt=new Date(); lastLoadedAt=Date.now(); setReloading(false); setFooter(); }
-      }else{
-        onCat(data);
-        writeStore(data);
-      }
+      onCat(data);
+      writeStore(data);
     }, function(err){
       if(cached||catLoaded){setReloading(false);return;}
       onCatFail(err);
@@ -1525,10 +1510,6 @@ function reloadCatalog(){
   setReloading(true);
   fetchCatalog().then(function(data){
     if(data&&data.error&&!(data.rows&&data.rows.length)) throw new Error(data.error);
-    if(catLoaded&&pcCatalogStampsEqual(lastCatalogCache,data)){
-      META.loadedAt=new Date(); lastLoadedAt=Date.now(); setReloading(false); setFooter();
-      return;
-    }
     onCat(data);
     writeStore(data);
   }, onCatFail);
